@@ -342,7 +342,7 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   pushing to main). Branch deletion is blocked for Claude: tell the owner which branches to delete.
 - `versionName` is bumped by hand for a release (1.3 now). CI builds only `main` (plus branches run by
   hand from the Actions tab), skips docs-only pushes and cancels a superseded run; artifacts: APK 7 days; screenshots
-  and test report only when a build fails (3 / 7 days). **Actions storage counts against the owner's 0.5 GB
-  even for this public repo** (it hit 100% with ~70 GB of old screenshot bundles, deleted Nov 2026): keep
-  artifacts small. Make releases from a recent build (releases keep their own APK copies).
+  and test report only when a build fails (3 / 7 days). This repo is public, so its Actions minutes and storage
+  are free (billing shows a gross amount, billed $0); the owner's 0.5 GB included storage is used by their
+  private repos. Still keep artifacts small (~70 GB of old screenshot bundles were deleted in Nov 2026). Make releases from a recent build (releases keep their own APK copies).
 - Readability: import names instead of writing out `androidx.…` / `io.github.mustypit.…` inline.
