@@ -341,8 +341,8 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   don't open PRs unless asked. Prototypes the owner wants to see first go on a branch (GIFs before
   pushing to main). Branch deletion is blocked for Claude: tell the owner which branches to delete.
 - `versionName` is bumped by hand for a release (1.3 now). CI builds only `main` (plus branches run by
-  hand from the Actions tab), skips docs-only pushes and cancels a superseded run; artifacts: APK 14 days,
-  screenshots (screens only, no animation frames) 5 days, test report only on failure. Make releases
-  from a recent build. (Owner hit 90% of the monthly Actions quota; this repo is public, so the minutes
-  are free, but each run used to upload ~1.3 GB of frames.)
+  hand from the Actions tab), skips docs-only pushes and cancels a superseded run; artifacts: APK 7 days; screenshots
+  and test report only when a build fails (3 / 7 days). **Actions storage counts against the owner's 0.5 GB
+  even for this public repo** (it hit 100% with ~70 GB of old screenshot bundles, deleted Nov 2026): keep
+  artifacts small. Make releases from a recent build (releases keep their own APK copies).
 - Readability: import names instead of writing out `androidx.…` / `io.github.mustypit.…` inline.

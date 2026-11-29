@@ -39,13 +39,13 @@ jobs:
           path: app/build/reports/tests/
           retention-days: 7
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: failure()
         with:
-          # The screens only (~40 MB); the animation frames (over 1 GB) stay on the runner.
+          # Only when something fails (~200 MB): Actions storage is limited (0.5 GB on the owner's plan).
           name: screenshots
           path: |
             app/screenshots/*.png
-          retention-days: 5
+          retention-days: 3
       - name: Build APK
         run: ./gradlew assembleDebug --no-daemon
       - name: Check the APK can update the installed app
@@ -62,4 +62,4 @@ jobs:
           name: rifttracker-apk
           path: rifttracker-${{ github.run_number }}.apk
           # Releases keep the APKs worth keeping; the Release workflow picks from recent builds.
-          retention-days: 14
+          retention-days: 7
