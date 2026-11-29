@@ -1,3 +1,5 @@
+<p align="center"><img src="design/icon/logo.png" alt="RiftTracker" width="160"></p>
+
 # RiftTracker
 
 An unofficial Android companion for the Riftbound card game: count points at the table, keep every
