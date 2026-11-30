@@ -316,11 +316,15 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   in `AppShell`), tabs inside a screen slide (`tabSlide`); score-chart rows draw in top to bottom (`rowReveal`); win rates count up
   (`countUpPercent`). `AppTest.pointPopAnimationFrames` / `screenAnimationFrames` record frames to
   `app/screenshots/anim/` (paused `mainClock`, 20 ms steps): turn them into a GIF to show the owner.
-- **App icon** (owner's pick, after flat marks and 2D rune sketches): a real 3D render of a flat golden
-  rune (faceted gold diamond, teal crystal) on navy, long lens, slight turn. Source and how to
-  re-render: `design/icon/`. Adaptive icon: foreground = the render (`mipmap-*/ic_launcher_foreground.webp`,
-  gem ≈ 48% of the layer), background `@color/icon_background`, monochrome = flat outline vector. Not the
-  Riftbound logo: Riot's policy forbids using its logos/trademarks, so marks must be original.
+- **App icon** (owner's pick "Royal Ruby", Nov 2026; replaced the golden rune, kept in `design/icon/rune/`):
+  three fanned gold cards (owner's Houdini model: LoR-style chamfered frames, ruby in a setting at the top)
+  with a glowing gold vortex on the centre card, rendered in Blender Cycles. The logo's caps are metal and only
+  its side walls emit, so it glows without going flat; the bloom comes from the emission pass. Source, scene and
+  how to re-render: `design/icon/cards/`. Adaptive icon: foreground = the render with its background
+  (`mipmap-*/ic_launcher_foreground.webp`), the **whole fan inside the 66 dp safe circle** (checked under circle,
+  squircle, rounded-square and teardrop masks), background `@color/icon_background` #060712 (the render's edge),
+  monochrome = the vortex. README logo = the 72 dp viewport. Not the Riftbound logo: Riot's policy forbids using
+  its logos/trademarks, so marks must be original (the vortex is an original design).
 - No ads or tracking. Matches and decks stay on the phone; the app's only network use is OpenRift's
   card data and pictures (INTERNET permission, added for that).
 

@@ -1,13 +1,14 @@
-# App icon: the golden rune
+# App icon: Royal Ruby
 
-A real 3D model rendered with three.js (`rune.html`): a flat faceted gold diamond (depth 0.35) with a
-teal crystal, studio-lit, bloom, on the navy background. Owner-approved view: long lens, slight turn.
+Three fanned gold cards with ruby gems and a glowing gold vortex on the centre card, rendered in Blender
+Cycles. The owner modelled and laid out the scene in Houdini; `cards/` rebuilds it with the same camera.
 
-- `rune_layer.png`: the adaptive-icon layer (1728 px, gem ≈ 48% of the height so it sits in the safe
-  zone). Exported to `app/src/main/res/mipmap-*/ic_launcher_foreground.webp` (108 dp at each density).
-- `rune_navy.png`: the full-size render.
-- Themed (monochrome) icon: `res/drawable/ic_launcher_monochrome.xml`, the flat outline.
+- `cards_layer.png`: the adaptive-icon layer (1728 px = 108 dp). The whole fan sits inside the 66 dp safe
+  circle, so no launcher mask cuts it. Exported to `app/src/main/res/mipmap-*/ic_launcher_foreground.webp`.
+  The background colour `@color/icon_background` (#060712) is the render's edge colour.
+- `logo.png`: the README logo (the 72 dp visible viewport, 320 px).
+- Themed (monochrome) icon: `res/drawable/ic_launcher_monochrome.xml`, the vortex (`cards/vortex.py`
+  geometry, 50 dp across).
+- `cards/`: everything needed to re-render (see its README). `rune/`: the previous icon (golden rune).
 
-Re-render: `npm i three@0.160.0` next to `rune.html`, serve the folder (`python3 -m http.server`), open
-`rune.html?size=1728&bg=navy&depth=0.35&fov=9.65` in Chromium and call `draw(-0.22, 0.09)`.
-Riot's logos are not used (their policy forbids it); the rune is an original mark.
+Riot's logos are not used (their policy forbids it); the cards, gem and vortex are original.

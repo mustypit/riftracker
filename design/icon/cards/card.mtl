@@ -1,0 +1,48 @@
+newmtl PaleGold
+Kd 0.89 0.7 0.33
+Ks 1 1 1
+Ns 312
+Pm 1.0
+Pr 0.22
+Ke 0 0 0
+
+newmtl Gold
+Kd 0.97 0.8 0.45
+Ks 1 1 1
+Ns 328
+Pm 1.0
+Pr 0.18
+Ke 0 0 0
+
+newmtl Bronze
+Kd 0.66 0.5 0.25
+Ks 1 1 1
+Ns 263
+Pm 1.0
+Pr 0.34
+Ke 0 0 0
+
+newmtl Steel
+Kd 0.3 0.35 0.55
+Ks 1 1 1
+Ns 260
+Pm 1.0
+Pr 0.35
+Ke 0 0 0
+
+newmtl Panel
+Kd 0.067 0.082 0.11
+Ks 1 1 1
+Ns 160
+Pm 0.0
+Pr 0.6
+Ke 0 0 0
+
+newmtl Crystal
+Kd 0.1 0.76 0.71
+Ks 1 1 1
+Ns 368
+Pm 0.1
+Pr 0.08
+Ke 0.1 0.76 0.71
+

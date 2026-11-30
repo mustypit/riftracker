@@ -1,0 +1,10 @@
+*.exr
+layer.png
+masks.png
+safezone.png
+*.blend1
+*.blend
+*.usd
+*.usda
+*.usdc
+*.usdnc
