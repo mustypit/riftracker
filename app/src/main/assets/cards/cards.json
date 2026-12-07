@@ -9953,7 +9953,7 @@
    {
     "code": "OGN-299*",
     "set": "Origins",
-    "imageId": "b3317f35-d4f0-4b77-b1a5-7989ca7fac30",
+    "imageId": "01a250b1-7d72-746b-b3ba-9be38cf241f8",
     "rarity": "showcase",
     "artist": "Jason Chan",
     "kind": "signed",
@@ -10081,7 +10081,7 @@
    {
     "code": "OGN-300*",
     "set": "Origins",
-    "imageId": "925966e5-b1e7-4798-829d-da491fc5b80c",
+    "imageId": "01a250b1-7f85-772d-8ef6-f52faf1b2560",
     "rarity": "showcase",
     "artist": "Alex Flores",
     "kind": "signed",
@@ -10207,7 +10207,7 @@
    {
     "code": "OGN-301*",
     "set": "Origins",
-    "imageId": "019d1a69-405b-79e7-9372-e027273e0f5b",
+    "imageId": "01a250b1-8148-780b-b395-f470eb40c6fa",
     "rarity": "showcase",
     "artist": "Sean Yang",
     "kind": "signed",
@@ -10475,7 +10475,7 @@
    {
     "code": "OGN-303*",
     "set": "Origins",
-    "imageId": "019d1a6c-1735-78c1-8839-9d8a9b4f606d",
+    "imageId": "01a250b1-8392-790d-939a-08e695faf781",
     "rarity": "showcase",
     "artist": "Airi Pan",
     "kind": "signed",
@@ -10603,7 +10603,7 @@
    {
     "code": "OGN-304*",
     "set": "Origins",
-    "imageId": "62efd933-a8af-4994-b372-6290fa66b7bc",
+    "imageId": "01a250b1-858b-734a-ae2f-9d8fb5dab63a",
     "rarity": "showcase",
     "artist": "Loiza Chen",
     "kind": "signed",
@@ -10730,7 +10730,7 @@
    {
     "code": "OGN-305*",
     "set": "Origins",
-    "imageId": "d4f33ebb-cedf-462f-af4a-798ce00d9ac4",
+    "imageId": "01a250b1-87f4-73d7-b8ee-f687356df7e5",
     "rarity": "showcase",
     "artist": "Quy Ho",
     "kind": "signed",
@@ -10995,7 +10995,7 @@
    {
     "code": "OGN-307*",
     "set": "Origins",
-    "imageId": "b3cad7fb-7e49-452d-a519-d60dc6067cbf",
+    "imageId": "01a250b1-8a76-70b3-ba2d-20cb73fbc029",
     "rarity": "showcase",
     "artist": "Jordan Yoon",
     "kind": "signed",
@@ -11261,7 +11261,7 @@
    {
     "code": "OGN-309*",
     "set": "Origins",
-    "imageId": "cdf87dc1-1978-4e6f-ac9f-2bb435fa7069",
+    "imageId": "01a250b1-8cbd-70ec-8b1b-cad78177c426",
     "rarity": "showcase",
     "artist": "Mindy Kang",
     "kind": "signed",
@@ -12969,9 +12969,7 @@
   "slug": "dark-child-starter",
   "name": "Dark Child, Starter",
   "type": "legend",
-  "superTypes": [
-   "champion"
-  ],
+  "superTypes": [],
   "domains": [
    "fury",
    "chaos"
@@ -13096,9 +13094,7 @@
   "slug": "wuju-bladesman-starter",
   "name": "Wuju Bladesman, Starter",
   "type": "legend",
-  "superTypes": [
-   "champion"
-  ],
+  "superTypes": [],
   "domains": [
    "calm",
    "body"
@@ -13225,9 +13221,7 @@
   "slug": "lady-of-luminosity-starter",
   "name": "Lady of Luminosity, Starter",
   "type": "legend",
-  "superTypes": [
-   "champion"
-  ],
+  "superTypes": [],
   "domains": [
    "mind",
    "order"
@@ -13354,9 +13348,7 @@
   "slug": "might-of-demacia-starter",
   "name": "Might of Demacia, Starter",
   "type": "legend",
-  "superTypes": [
-   "champion"
-  ],
+  "superTypes": [],
   "domains": [
    "body",
    "order"
@@ -14085,20 +14077,20 @@
    {
     "code": "RAD-015",
     "set": "Radiance",
-    "imageId": "01a14ff8-d485-71a5-a19f-7fa81fbca4e6",
-    "rarity": "rare",
-    "artist": "Luscinia Studio",
-    "kind": "promo",
-    "id": "01a14ff8-d473-7070-a488-a0d8386cfa9c"
-   },
-   {
-    "code": "RAD-015",
-    "set": "Radiance",
     "imageId": "01a14ff8-d32d-7069-bc83-fca3b3ce75df",
     "rarity": "rare",
     "artist": "Luscinia Studio",
     "kind": "promo",
     "id": "01a14ff8-d319-7dc1-83e6-2fb7854a6d4b"
+   },
+   {
+    "code": "RAD-015",
+    "set": "Radiance",
+    "imageId": "01a14ff8-d485-71a5-a19f-7fa81fbca4e6",
+    "rarity": "rare",
+    "artist": "Luscinia Studio",
+    "kind": "promo",
+    "id": "01a14ff8-d473-7070-a488-a0d8386cfa9c"
    }
   ],
   "image": "akali-brash.webp"
@@ -21036,6 +21028,15 @@
     "id": "019cfc3b-03d1-7eb9-b5d5-588deb7bd4a7"
    },
    {
+    "code": "RAD-R01c",
+    "set": "Radiance",
+    "imageId": "01a242d5-3629-7ff8-b402-fd70c31a7b35",
+    "rarity": "common",
+    "artist": "Greg Ghielmetti & Leah Chen",
+    "kind": "promo",
+    "id": "01a1f9b2-0770-73d0-a7d7-590f8ab5ce8e"
+   },
+   {
     "code": "RAD-R01b",
     "set": "Radiance",
     "imageId": "01a14ff9-20c5-7498-b4e2-3c2505d4a12e",
@@ -21211,6 +21212,15 @@
     "artist": "Zhongqi Li",
     "kind": "altart",
     "id": "019cfc3b-03d2-7b02-a66e-7db4eb910bd0"
+   },
+   {
+    "code": "RAD-R02c",
+    "set": "Radiance",
+    "imageId": "01a242d4-51e3-7065-8760-a0c452ab45b4",
+    "rarity": "common",
+    "artist": "Greg Ghielmetti & Leah Chen",
+    "kind": "promo",
+    "id": "01a1f9b2-09a4-794c-a106-ad267c1b76db"
    },
    {
     "code": "RAD-R02b",
@@ -21390,6 +21400,15 @@
     "id": "019cfc3b-03d3-708f-b569-06643a109ec2"
    },
    {
+    "code": "RAD-R03c",
+    "set": "Radiance",
+    "imageId": "01a242d4-e6d9-75d9-b7c2-1083ceeef69a",
+    "rarity": "common",
+    "artist": "Greg Ghielmetti & Leah Chen",
+    "kind": "promo",
+    "id": "01a1f9b2-0ba9-7da0-928a-b211a46d6a38"
+   },
+   {
     "code": "RAD-R03b",
     "set": "Radiance",
     "imageId": "01a14ff9-2299-71d1-992f-f118c62d0901",
@@ -21565,6 +21584,15 @@
     "artist": "Fairfoul",
     "kind": "altart",
     "id": "019cfc3b-03d6-7acf-a015-dbc6a0fe5d98"
+   },
+   {
+    "code": "RAD-R04c",
+    "set": "Radiance",
+    "imageId": "01a242d2-1aef-7614-9fd4-d0887ca0c9f2",
+    "rarity": "common",
+    "artist": "Greg Ghielmetti & Leah Chen",
+    "kind": "promo",
+    "id": "01a1f9b2-0e22-781d-a3fc-b2590a45baa5"
    },
    {
     "code": "RAD-R04b",
@@ -21744,6 +21772,15 @@
     "id": "019cfc3b-03d6-7cf1-b1ea-776e95e87e32"
    },
    {
+    "code": "RAD-R05c",
+    "set": "Radiance",
+    "imageId": "01a242d4-99f5-7657-ad4d-9e8093bfdfcc",
+    "rarity": "common",
+    "artist": "Greg Ghielmetti & Leah Chen",
+    "kind": "promo",
+    "id": "01a1f9b2-1142-7ff4-acd0-c8382ed1fd14"
+   },
+   {
     "code": "RAD-R05b",
     "set": "Radiance",
     "imageId": "01a14ff9-24a6-7799-977a-d5cdf39afb5d",
@@ -21921,6 +21958,15 @@
     "id": "019cfc3b-03d3-7f08-835c-1a9705326848"
    },
    {
+    "code": "RAD-R06c",
+    "set": "Radiance",
+    "imageId": "01a242d7-8613-75da-84c4-3fb9c270920d",
+    "rarity": "common",
+    "artist": "Greg Ghielmetti & Leah Chen",
+    "kind": "promo",
+    "id": "01a1f9b2-1350-7c3a-b3a2-b9872408810b"
+   },
+   {
     "code": "RAD-R06b",
     "set": "Radiance",
     "imageId": "01a14ff9-258d-7270-8998-c2031ef27e7e",
@@ -22044,7 +22090,7 @@
     "rarity": "common",
     "artist": "Fireball Studio",
     "kind": "altart",
-    "id": "01a1590a-3212-7f16-91ed-2b117a61a73e"
+    "id": "01a1590a-31ff-7ba1-959c-ff532c53a815"
    },
    {
     "code": "SGN-T02",
@@ -22053,7 +22099,7 @@
     "rarity": "common",
     "artist": "Fireball Studio",
     "kind": "altart",
-    "id": "01a1590a-3216-715a-a4da-58825b3bd67e"
+    "id": "01a1590a-321c-7ff9-ba16-d484340b14ae"
    }
   ],
   "image": "bird.webp"
@@ -22154,7 +22200,7 @@
     "rarity": "common",
     "artist": "League Splash Team",
     "kind": "normal",
-    "id": "01a1590f-ff7a-7960-828e-7e8504f51e06"
+    "id": "01a1590f-ff78-7ba3-ad9a-b63b7b6612f7"
    },
    {
     "code": "SFD",
@@ -22163,7 +22209,7 @@
     "rarity": "common",
     "artist": "League Splash Team",
     "kind": "normal",
-    "id": "01a1590f-ff55-76ad-95e7-c0817fed527a"
+    "id": "01a1590f-ff58-756c-9470-a38300e00563"
    },
    {
     "code": "OGN",
@@ -22172,7 +22218,7 @@
     "rarity": "common",
     "artist": "League Splash Team",
     "kind": "normal",
-    "id": "01a1590f-ff2c-797d-b811-a10074719e7b"
+    "id": "01a1590f-ff29-7725-8d70-5b181be646c0"
    },
    {
     "code": "OGN",
@@ -22191,7 +22237,7 @@
   "name": "Empowered",
   "type": "other",
   "superTypes": [
-   "basic"
+   "token"
   ],
   "domains": [
    "colorless"
@@ -22231,7 +22277,7 @@
     "rarity": "common",
     "artist": "Six More Vodka",
     "kind": "normal",
-    "id": "01a1590f-ffb3-7bc3-813c-7ff41d0ad954"
+    "id": "01a1590f-ffae-79b2-a48a-f370e24f0aa8"
    }
   ],
   "image": "empowered.webp"
@@ -24431,20 +24477,20 @@
    {
     "code": "SFD-051",
     "set": "Spiritforged",
-    "imageId": "019d2e70-e9f2-7061-a846-4b7178468cf1",
-    "rarity": "rare",
-    "artist": "黯荧岛Dark Glow",
-    "kind": "promo",
-    "id": "019d2e70-0a20-7eed-bf7d-f69e756de216"
-   },
-   {
-    "code": "SFD-051",
-    "set": "Spiritforged",
     "imageId": "019d49d2-65ee-76b2-8dfe-cebf9465ee7b",
     "rarity": "rare",
     "artist": "黯荧岛Dark Glow",
     "kind": "promo",
     "id": "019d49d2-17bb-7979-8c45-09c2cee065ce"
+   },
+   {
+    "code": "SFD-051",
+    "set": "Spiritforged",
+    "imageId": "019d2e70-e9f2-7061-a846-4b7178468cf1",
+    "rarity": "rare",
+    "artist": "黯荧岛Dark Glow",
+    "kind": "promo",
+    "id": "019d2e70-0a20-7eed-bf7d-f69e756de216"
    }
   ],
   "image": "guardian-angel.webp"
@@ -28247,20 +28293,20 @@
    {
     "code": "SFD-139",
     "set": "Spiritforged",
-    "imageId": "019d2f82-60c7-7fa5-a542-9c259b0e338b",
-    "rarity": "rare",
-    "artist": "黯荧岛Dark Glow",
-    "kind": "promo",
-    "id": "019d2f7f-b133-7406-877f-4ab733dd8e38"
-   },
-   {
-    "code": "SFD-139",
-    "set": "Spiritforged",
     "imageId": "019d2f82-f910-7df5-b3b6-7a1c7dc1792f",
     "rarity": "rare",
     "artist": "黯荧岛Dark Glow",
     "kind": "promo",
     "id": "019d2f81-f236-766f-9fab-b1929a59af3b"
+   },
+   {
+    "code": "SFD-139",
+    "set": "Spiritforged",
+    "imageId": "019d2f82-60c7-7fa5-a542-9c259b0e338b",
+    "rarity": "rare",
+    "artist": "黯荧岛Dark Glow",
+    "kind": "promo",
+    "id": "019d2f7f-b133-7406-877f-4ab733dd8e38"
    }
   ],
   "image": "edge-of-night.webp"
@@ -34327,20 +34373,20 @@
    {
     "code": "UNL-058",
     "set": "Unleashed",
-    "imageId": "019d9b9f-fe4c-7e4b-99dd-c738562af966",
-    "rarity": "epic",
-    "artist": "League Splash Team",
-    "kind": "promo",
-    "id": "019d9b9f-fe1c-79d9-a374-84bb6eb41f1d"
-   },
-   {
-    "code": "UNL-058",
-    "set": "Unleashed",
     "imageId": "019d9b9f-1964-715f-bc96-3d7cdc4e5f24",
     "rarity": "epic",
     "artist": "League Splash Team",
     "kind": "promo",
     "id": "019d9b9f-1943-7f4f-b957-2af2c62c325d"
+   },
+   {
+    "code": "UNL-058",
+    "set": "Unleashed",
+    "imageId": "019d9b9f-fe4c-7e4b-99dd-c738562af966",
+    "rarity": "epic",
+    "artist": "League Splash Team",
+    "kind": "promo",
+    "id": "019d9b9f-fe1c-79d9-a374-84bb6eb41f1d"
    }
   ],
   "image": "lillia-protector-of-dreams.webp"
@@ -36972,20 +37018,20 @@
    {
     "code": "UNL-120",
     "set": "Unleashed",
-    "imageId": "019f3e97-4a3f-7839-9ff7-41d74bf7d0e7",
-    "rarity": "epic",
-    "artist": "TSWCK逍",
-    "kind": "promo",
-    "id": "019d49d5-f4f3-7ca6-919f-ff98ffadb99b"
-   },
-   {
-    "code": "UNL-120",
-    "set": "Unleashed",
     "imageId": "019d9b96-84a9-774c-9cda-aaed9e20f7df",
     "rarity": "epic",
     "artist": "TSWCK逍",
     "kind": "promo",
     "id": "019d9b96-8483-7f4d-83f3-d175a3a1d932"
+   },
+   {
+    "code": "UNL-120",
+    "set": "Unleashed",
+    "imageId": "019f3e97-4a3f-7839-9ff7-41d74bf7d0e7",
+    "rarity": "epic",
+    "artist": "TSWCK逍",
+    "kind": "promo",
+    "id": "019d49d5-f4f3-7ca6-919f-ff98ffadb99b"
    }
   ],
   "image": "rengar-trophy-hunter.webp"
@@ -41620,7 +41666,7 @@
     "rarity": "common",
     "artist": "Kudos Productions",
     "kind": "normal",
-    "id": "01a1590f-ff7e-71af-9589-339b8d2d32e1"
+    "id": "01a1590f-ff70-7ba3-a2f0-6324a4480a06"
    }
   ],
   "image": "gold.webp"
