@@ -1030,7 +1030,7 @@
    {
     "code": "OGN-027a",
     "set": "Origins",
-    "imageId": "48eb213b-f4e4-4bea-9e33-4499f44b10f2",
+    "imageId": "01a2604d-035d-714d-9a2b-284b4b53b3d8",
     "rarity": "showcase",
     "artist": "League Splash Team",
     "kind": "altart",
@@ -1179,7 +1179,7 @@
    {
     "code": "OGN-030a",
     "set": "Origins",
-    "imageId": "73255522-282a-4b03-b586-d5b73569fc3b",
+    "imageId": "01a2604d-1281-7904-9e1a-d709a1429752",
     "rarity": "showcase",
     "artist": "League Splash Team",
     "kind": "altart",
@@ -1365,8 +1365,7 @@
   ],
   "tags": [
    "Vayne",
-   "Demacia",
-   "Sentinel"
+   "Demacia"
   ],
   "text": "[Assault 3] _(+3 :rb_might: while I’m an attacker.)_\nIf an opponent controls a battlefield, I enter ready.\nWhen I conquer, you may pay :rb_energy_1: to return me to my owner’s hand.",
   "set": "Origins",
@@ -1643,7 +1642,7 @@
    {
     "code": "OGN-041a",
     "set": "Origins",
-    "imageId": "aead1c0e-852e-4ef8-b6f8-8e659ae9e99f",
+    "imageId": "01a2604d-609f-7ecd-9544-573d2b55f3df",
     "rarity": "showcase",
     "artist": "League Splash Team",
     "kind": "altart",
@@ -2576,7 +2575,7 @@
    {
     "code": "OGN-066a",
     "set": "Origins",
-    "imageId": "d2508136-5ec1-4414-803a-1ae61574b11d",
+    "imageId": "01a2604c-eed9-7c86-9cc7-dce084207bab",
     "rarity": "showcase",
     "artist": "Wild Rift",
     "kind": "altart",
@@ -2966,7 +2965,7 @@
    {
     "code": "OGN-076a",
     "set": "Origins",
-    "imageId": "7c905918-06fd-46b5-8e5b-d34afc4aea39",
+    "imageId": "01a2604d-6880-77ac-95d3-b85743bad319",
     "rarity": "showcase",
     "artist": "League Splash Team",
     "kind": "altart",
@@ -3054,7 +3053,7 @@
    {
     "code": "OGN-078a",
     "set": "Origins",
-    "imageId": "a27b6c95-9593-4cf2-9d54-f0c079777308",
+    "imageId": "01a2604d-1c24-7d34-9618-04f413f4e642",
     "rarity": "showcase",
     "artist": "League Splash Team",
     "kind": "altart",
@@ -3112,7 +3111,7 @@
    {
     "code": "OGN-079a",
     "set": "Origins",
-    "imageId": "ab347706-b89f-44fb-a303-d45bfaf85177",
+    "imageId": "01a2604d-2398-71a9-bbc6-b19665edc5f9",
     "rarity": "showcase",
     "artist": "Six More Vodka",
     "kind": "altart",
@@ -4399,7 +4398,7 @@
    {
     "code": "OGN-112a",
     "set": "Origins",
-    "imageId": "75f708de-a60f-412a-8bb2-eb9ea38acb6b",
+    "imageId": "01a2604d-1788-7137-a856-58bbe616ee35",
     "rarity": "showcase",
     "artist": "League Splash Team",
     "kind": "altart",
@@ -4611,7 +4610,7 @@
    {
     "code": "OGN-117a",
     "set": "Origins",
-    "imageId": "3000163f-4126-4352-b3c6-fa96c0ea3f0f",
+    "imageId": "01a2604d-57eb-7896-8a49-174a4093bc8d",
     "rarity": "showcase",
     "artist": "League Splash Team",
     "kind": "altart",
@@ -4761,7 +4760,7 @@
    {
     "code": "OGN-121a",
     "set": "Origins",
-    "imageId": "c5ee1efe-c6da-43dc-a889-9411a2e1af2b",
+    "imageId": "01a2604d-4ae2-7c67-a7be-ffa78eaec52b",
     "rarity": "showcase",
     "artist": "League Splash Team",
     "kind": "altart",
@@ -5891,7 +5890,7 @@
    {
     "code": "OGN-151a",
     "set": "Origins",
-    "imageId": "10a957c1-fdd9-4c69-a6ad-6b5aa550b656",
+    "imageId": "01a2604d-1efe-7e85-bc2a-48f0c21d7cd0",
     "rarity": "showcase",
     "artist": "League Splash Team",
     "kind": "altart",
@@ -6180,7 +6179,7 @@
    {
     "code": "OGN-158a",
     "set": "Origins",
-    "imageId": "f3a0046d-483a-4ca7-9a83-8d52d91842cf",
+    "imageId": "01a2604d-645c-7bd1-98d2-a62e07ce8b0a",
     "rarity": "showcase",
     "artist": "Wild Rift Splash Team",
     "kind": "altart",
@@ -6359,7 +6358,7 @@
    {
     "code": "OGN-162a",
     "set": "Origins",
-    "imageId": "bcc8f5cb-f110-4057-ae0f-2737bd7abffd",
+    "imageId": "01a2604d-2e48-72d6-9ecc-1eab70c99eeb",
     "rarity": "showcase",
     "artist": "League Splash Team",
     "kind": "altart",
@@ -7552,7 +7551,7 @@
    {
     "code": "OGN-193a",
     "set": "Origins",
-    "imageId": "019f28d1-f7e2-7051-acfa-3a8311fbf40a",
+    "imageId": "01a2604f-fa8b-7220-8a67-c4aa8bbb4dca",
     "rarity": "showcase",
     "artist": "Pandart Studio",
     "kind": "altart",
@@ -7750,7 +7749,7 @@
    {
     "code": "OGN-197a",
     "set": "Origins",
-    "imageId": "1ee602a4-0ace-48c2-9f3e-35e3be8dc63a",
+    "imageId": "01a2604d-4873-70a8-81ad-884a43a9ff1f",
     "rarity": "showcase",
     "artist": "League Splash Team",
     "kind": "altart",
@@ -7968,7 +7967,7 @@
    {
     "code": "OGN-202a",
     "set": "Origins",
-    "imageId": "d31962f9-3e69-4c47-a2dc-fb26806a810e",
+    "imageId": "01a2604d-150e-703c-af51-22ba3ccca185",
     "rarity": "showcase",
     "artist": "League Splash Team",
     "kind": "altart",
@@ -9441,7 +9440,7 @@
    {
     "code": "OGN-238a",
     "set": "Origins",
-    "imageId": "ec74a270-fbfa-46dc-b57b-8ad98bd0399a",
+    "imageId": "01a2604d-2165-7496-b0ed-d68acfce48ad",
     "rarity": "showcase",
     "artist": "League Splash Team",
     "kind": "altart",
@@ -9693,7 +9692,7 @@
    {
     "code": "OGN-243a",
     "set": "Origins",
-    "imageId": "f906dbaa-0bd4-4f79-bb3c-d4a5fd639f1e",
+    "imageId": "01a2604d-0096-7991-a0ea-275d211e12a1",
     "rarity": "showcase",
     "artist": "League Splash Team",
     "kind": "altart",
@@ -9837,7 +9836,7 @@
    {
     "code": "OGN-246a",
     "set": "Origins",
-    "imageId": "843d48b0-7080-4a8d-8c9d-01bf737817cc",
+    "imageId": "01a2604d-5dd8-73f2-afc1-a8e171823009",
     "rarity": "showcase",
     "artist": "League Splash Team",
     "kind": "altart",
@@ -9917,7 +9916,7 @@
    {
     "code": "OGN-299",
     "set": "Origins",
-    "imageId": "0ae90a73-3858-465d-abe2-519a1fe6981e",
+    "imageId": "01a2604d-06a1-7a03-a373-78deb7e8df78",
     "rarity": "showcase",
     "artist": "Jason Chan",
     "kind": "overnumbered",
@@ -10045,7 +10044,7 @@
    {
     "code": "OGN-300",
     "set": "Origins",
-    "imageId": "82deda4b-f58b-46d3-ac5d-3ab609c61440",
+    "imageId": "01a2604d-3a4d-7a2c-8234-2dab9e9f2ddd",
     "rarity": "showcase",
     "artist": "Alex Flores",
     "kind": "overnumbered",
@@ -10171,7 +10170,7 @@
    {
     "code": "OGN-301",
     "set": "Origins",
-    "imageId": "3f7c4ca6-ab4c-4db0-8351-7a5022d3490c",
+    "imageId": "01a2604d-27a6-72f7-b1bf-8637bd99dc8f",
     "rarity": "showcase",
     "artist": "Sean Yang",
     "kind": "overnumbered",
@@ -10300,7 +10299,7 @@
    {
     "code": "OGN-302",
     "set": "Origins",
-    "imageId": "ebc5534a-51f4-44d1-8619-4b259cfaa09f",
+    "imageId": "01a2604d-0b25-7d39-a167-d9530abd8fa3",
     "rarity": "showcase",
     "artist": "Peter Kim",
     "kind": "overnumbered",
@@ -10439,7 +10438,7 @@
    {
     "code": "OGN-303",
     "set": "Origins",
-    "imageId": "55763249-e67d-474b-98a3-83eddbfd1912",
+    "imageId": "01a26043-b4ae-748d-81a8-d55285654fc6",
     "rarity": "showcase",
     "artist": "Airi Pan",
     "kind": "overnumbered",
@@ -10567,7 +10566,7 @@
    {
     "code": "OGN-304",
     "set": "Origins",
-    "imageId": "e5bae2de-1a98-4788-87e1-0a2de561554e",
+    "imageId": "01a2604c-f46c-751e-9c59-e1c6b1ad7ec7",
     "rarity": "showcase",
     "artist": "Loiza Chen",
     "kind": "overnumbered",
@@ -10694,7 +10693,7 @@
    {
     "code": "OGN-305",
     "set": "Origins",
-    "imageId": "35e636ef-44a1-4c58-b013-b683b75b8e8a",
+    "imageId": "01a2604d-540a-7f6f-8a26-9435d739fd65",
     "rarity": "showcase",
     "artist": "Quy Ho",
     "kind": "overnumbered",
@@ -10830,7 +10829,7 @@
    {
     "code": "OGN-306",
     "set": "Origins",
-    "imageId": "cf164fbf-25ed-4003-bab8-92b1779b8dae",
+    "imageId": "01a2604d-3626-77a7-a9af-8526df06b61f",
     "rarity": "showcase",
     "artist": "Su Ke",
     "kind": "overnumbered",
@@ -10959,7 +10958,7 @@
    {
     "code": "OGN-307",
     "set": "Origins",
-    "imageId": "5c5f71d9-5526-43e8-9683-31d18e30b2b4",
+    "imageId": "01a2604d-45a7-7219-8c01-12176846c904",
     "rarity": "showcase",
     "artist": "Jordan Yoon",
     "kind": "overnumbered",
@@ -11096,7 +11095,7 @@
    {
     "code": "OGN-308",
     "set": "Origins",
-    "imageId": "35c7e8e6-3337-4f9f-a4cd-5780c3c5cf29",
+    "imageId": "01a2604d-0fa7-7d7a-b196-34db64265523",
     "rarity": "showcase",
     "artist": "Rudy Siswanto",
     "kind": "overnumbered",
@@ -11225,7 +11224,7 @@
    {
     "code": "OGN-309",
     "set": "Origins",
-    "imageId": "9e661684-ef79-4795-bc4c-73ed1fec5aa8",
+    "imageId": "01a2604c-f981-7058-b37c-8a1df2714bbb",
     "rarity": "showcase",
     "artist": "Mindy Kang",
     "kind": "overnumbered",
@@ -11352,7 +11351,7 @@
    {
     "code": "OGN-310",
     "set": "Origins",
-    "imageId": "2e1de0db-b976-4550-8ffc-ea914d0b6341",
+    "imageId": "01a2604d-505e-7b4d-8498-ca225dcaa5c8",
     "rarity": "showcase",
     "artist": "Gem Lim",
     "kind": "overnumbered",
@@ -11688,12 +11687,12 @@
   "maxCopies": null,
   "banned": false,
   "codes": [],
-  "imageId": "01a0f6e0-1d52-76e6-adb2-f59a11261d8a",
+  "imageId": "01a26040-5e70-79bf-832a-36afd219cd86",
   "printings": [
    {
     "code": "OGN-281",
     "set": "Origins",
-    "imageId": "01a0f6e0-1d52-76e6-adb2-f59a11261d8a",
+    "imageId": "01a26040-5e70-79bf-832a-36afd219cd86",
     "rarity": "uncommon",
     "artist": "Kudos Productions",
     "kind": "normal",
@@ -20748,15 +20747,6 @@
     "id": "01a1a366-fce5-7802-b1b5-ecda85326451"
    },
    {
-    "code": "RAD-184",
-    "set": "Radiance",
-    "imageId": "01a11548-6cfc-7ca2-9678-e4cb550d3c12",
-    "rarity": "showcase",
-    "artist": "Fish Art Studio",
-    "kind": "overnumbered",
-    "id": "01a11548-6ce6-7542-8d94-e8957f73bb57"
-   },
-   {
     "code": "RAD-164a",
     "set": "Radiance",
     "imageId": "01a1f9cb-a4a3-7335-a6de-72a3be3d89ff",
@@ -20764,6 +20754,15 @@
     "artist": "Sang Lâm",
     "kind": "altart",
     "id": "01a1f9c1-e124-71ec-a553-76d2b51d8a0a"
+   },
+   {
+    "code": "RAD-184",
+    "set": "Radiance",
+    "imageId": "01a11548-6cfc-7ca2-9678-e4cb550d3c12",
+    "rarity": "showcase",
+    "artist": "Fish Art Studio",
+    "kind": "overnumbered",
+    "id": "01a11548-6ce6-7542-8d94-e8957f73bb57"
    },
    {
     "code": "RAD-164",
@@ -21021,7 +21020,7 @@
    {
     "code": "OGN-007a",
     "set": "Origins",
-    "imageId": "48bf20fa-b0c7-40fb-85e8-75577b008025",
+    "imageId": "01a2604d-08fb-7cc8-9b41-2e4a5db1e98a",
     "rarity": "showcase",
     "artist": "Fairfoul",
     "kind": "altart",
@@ -21207,7 +21206,7 @@
    {
     "code": "OGN-042a",
     "set": "Origins",
-    "imageId": "0b4493f3-7cb3-43ae-beb5-1aded636fab2",
+    "imageId": "01a2604c-fbe6-7f90-b23e-37b036e216ee",
     "rarity": "showcase",
     "artist": "Zhongqi Li",
     "kind": "altart",
@@ -21393,7 +21392,7 @@
    {
     "code": "OGN-089a",
     "set": "Origins",
-    "imageId": "9a22e760-1db3-4ac0-859f-94809b9ac664",
+    "imageId": "01a2604d-2b14-75af-9c7d-a4c5956ef139",
     "rarity": "showcase",
     "artist": "Fairfoul",
     "kind": "altart",
@@ -21579,7 +21578,7 @@
    {
     "code": "OGN-126a",
     "set": "Origins",
-    "imageId": "3106ba3e-6911-4b49-94f4-8c8e35b850d9",
+    "imageId": "01a2604c-f719-7c06-bc9c-44897fd892c0",
     "rarity": "showcase",
     "artist": "Fairfoul",
     "kind": "altart",
@@ -21765,7 +21764,7 @@
    {
     "code": "OGN-166a",
     "set": "Origins",
-    "imageId": "396cf2ba-8f70-4dd0-bc02-7e3a244eef38",
+    "imageId": "01a2604c-fe6c-7118-aa31-4a896a81db2e",
     "rarity": "showcase",
     "artist": "Fairfoul",
     "kind": "altart",
@@ -21951,7 +21950,7 @@
    {
     "code": "OGN-214a",
     "set": "Origins",
-    "imageId": "597a722a-9bfa-4d73-a01e-b70acc756802",
+    "imageId": "01a2604d-32c0-7819-be16-5aec4b4de731",
     "rarity": "showcase",
     "artist": "Fairfoul",
     "kind": "altart",
@@ -22063,7 +22062,7 @@
     "rarity": "common",
     "artist": "Six More Vodka",
     "kind": "normal",
-    "id": "01a15981-ef70-77c7-a069-ad72ae416372"
+    "id": "01a2180b-daba-7c39-b192-e0f1e3477917"
    },
    {
     "code": "UNL-T02",
@@ -22072,7 +22071,7 @@
     "rarity": "common",
     "artist": "Six More Vodka",
     "kind": "normal",
-    "id": "01a1590f-ff72-7c95-aad7-e31964cdb55d"
+    "id": "01a1590f-ff76-7c26-b8bd-18f9fb1ae291"
    },
    {
     "code": "UNL-T02",
@@ -22090,7 +22089,7 @@
     "rarity": "common",
     "artist": "Fireball Studio",
     "kind": "altart",
-    "id": "01a1590a-31ff-7ba1-959c-ff532c53a815"
+    "id": "01a1590a-320f-74e4-9609-00b3df4d44ae"
    },
    {
     "code": "SGN-T02",
@@ -22099,7 +22098,7 @@
     "rarity": "common",
     "artist": "Fireball Studio",
     "kind": "altart",
-    "id": "01a1590a-321c-7ff9-ba16-d484340b14ae"
+    "id": "01a1590a-3216-715a-a4da-58825b3bd67e"
    }
   ],
   "image": "bird.webp"
@@ -22200,7 +22199,7 @@
     "rarity": "common",
     "artist": "League Splash Team",
     "kind": "normal",
-    "id": "01a1590f-ff78-7ba3-ad9a-b63b7b6612f7"
+    "id": "01a1590f-ff7c-7491-88c7-0b1742b2ec40"
    },
    {
     "code": "SFD",
@@ -22218,7 +22217,7 @@
     "rarity": "common",
     "artist": "League Splash Team",
     "kind": "normal",
-    "id": "01a1590f-ff29-7725-8d70-5b181be646c0"
+    "id": "01a1590f-ff1d-752e-954f-cd531182d071"
    },
    {
     "code": "OGN",
@@ -22259,12 +22258,12 @@
   "codes": [
    "VEN-T01"
   ],
-  "imageId": "01a1846c-c0d1-758f-ac81-d814d83b379e",
+  "imageId": "01a25c5f-dead-7647-bb97-3da35cecc781",
   "printings": [
    {
     "code": "RAD-T04",
     "set": "Radiance",
-    "imageId": "01a1846c-c0d1-758f-ac81-d814d83b379e",
+    "imageId": "01a25c5f-dead-7647-bb97-3da35cecc781",
     "rarity": "common",
     "artist": "Six More Vodka",
     "kind": "normal",
@@ -22273,11 +22272,11 @@
    {
     "code": "VEN-T01",
     "set": "Vendetta",
-    "imageId": "019fae5f-d7de-703f-9595-0c23435e3ea3",
+    "imageId": "01a26040-5993-7f5e-b829-41e440d6c281",
     "rarity": "common",
     "artist": "Six More Vodka",
     "kind": "normal",
-    "id": "01a1590f-ffae-79b2-a48a-f370e24f0aa8"
+    "id": "01a1590f-ffb1-7528-ac00-09a0122e24c1"
    }
   ],
   "image": "empowered.webp"
@@ -22324,7 +22323,7 @@
    {
     "code": "VEN-T03",
     "set": "Vendetta",
-    "imageId": "019fae61-1229-7348-8d61-e313bf322567",
+    "imageId": "01a26040-6bec-7c46-8246-29fb16e7a452",
     "rarity": "common",
     "artist": "Dao Trong Le",
     "kind": "normal",
@@ -22333,7 +22332,7 @@
    {
     "code": "SFD-T01",
     "set": "Spiritforged",
-    "imageId": "01a0affe-4f3a-71ff-90b8-dc724c1f7af7",
+    "imageId": "01a26040-6916-7301-bb12-d998c5464627",
     "rarity": "common",
     "artist": "Dao Trong Le",
     "kind": "normal",
@@ -24477,20 +24476,20 @@
    {
     "code": "SFD-051",
     "set": "Spiritforged",
-    "imageId": "019d49d2-65ee-76b2-8dfe-cebf9465ee7b",
-    "rarity": "rare",
-    "artist": "黯荧岛Dark Glow",
-    "kind": "promo",
-    "id": "019d49d2-17bb-7979-8c45-09c2cee065ce"
-   },
-   {
-    "code": "SFD-051",
-    "set": "Spiritforged",
     "imageId": "019d2e70-e9f2-7061-a846-4b7178468cf1",
     "rarity": "rare",
     "artist": "黯荧岛Dark Glow",
     "kind": "promo",
     "id": "019d2e70-0a20-7eed-bf7d-f69e756de216"
+   },
+   {
+    "code": "SFD-051",
+    "set": "Spiritforged",
+    "imageId": "019d49d2-65ee-76b2-8dfe-cebf9465ee7b",
+    "rarity": "rare",
+    "artist": "黯荧岛Dark Glow",
+    "kind": "promo",
+    "id": "019d49d2-17bb-7979-8c45-09c2cee065ce"
    }
   ],
   "image": "guardian-angel.webp"
@@ -28293,20 +28292,20 @@
    {
     "code": "SFD-139",
     "set": "Spiritforged",
-    "imageId": "019d2f82-f910-7df5-b3b6-7a1c7dc1792f",
-    "rarity": "rare",
-    "artist": "黯荧岛Dark Glow",
-    "kind": "promo",
-    "id": "019d2f81-f236-766f-9fab-b1929a59af3b"
-   },
-   {
-    "code": "SFD-139",
-    "set": "Spiritforged",
     "imageId": "019d2f82-60c7-7fa5-a542-9c259b0e338b",
     "rarity": "rare",
     "artist": "黯荧岛Dark Glow",
     "kind": "promo",
     "id": "019d2f7f-b133-7406-877f-4ab733dd8e38"
+   },
+   {
+    "code": "SFD-139",
+    "set": "Spiritforged",
+    "imageId": "019d2f82-f910-7df5-b3b6-7a1c7dc1792f",
+    "rarity": "rare",
+    "artist": "黯荧岛Dark Glow",
+    "kind": "promo",
+    "id": "019d2f81-f236-766f-9fab-b1929a59af3b"
    }
   ],
   "image": "edge-of-night.webp"
@@ -37018,20 +37017,20 @@
    {
     "code": "UNL-120",
     "set": "Unleashed",
-    "imageId": "019d9b96-84a9-774c-9cda-aaed9e20f7df",
-    "rarity": "epic",
-    "artist": "TSWCK逍",
-    "kind": "promo",
-    "id": "019d9b96-8483-7f4d-83f3-d175a3a1d932"
-   },
-   {
-    "code": "UNL-120",
-    "set": "Unleashed",
     "imageId": "019f3e97-4a3f-7839-9ff7-41d74bf7d0e7",
     "rarity": "epic",
     "artist": "TSWCK逍",
     "kind": "promo",
     "id": "019d49d5-f4f3-7ca6-919f-ff98ffadb99b"
+   },
+   {
+    "code": "UNL-120",
+    "set": "Unleashed",
+    "imageId": "019d9b96-84a9-774c-9cda-aaed9e20f7df",
+    "rarity": "epic",
+    "artist": "TSWCK逍",
+    "kind": "promo",
+    "id": "019d9b96-8483-7f4d-83f3-d175a3a1d932"
    }
   ],
   "image": "rengar-trophy-hunter.webp"
@@ -41666,7 +41665,7 @@
     "rarity": "common",
     "artist": "Kudos Productions",
     "kind": "normal",
-    "id": "01a1590f-ff70-7ba3-a2f0-6324a4480a06"
+    "id": "01a1590f-ff7e-71af-9589-339b8d2d32e1"
    }
   ],
   "image": "gold.webp"
@@ -45337,8 +45336,7 @@
   ],
   "tags": [
    "Gangplank",
-   "Bilgewater",
-   "Pirate"
+   "Bilgewater"
   ],
   "text": "[Empower :rb_rune_body: :rb_rune_body:] _(:rb_rune_body: :rb_rune_body:: Empower me. Use only if not Empowered.)_\n[Empowered][>] If a spell or ability that chooses me would stun me, give me -:rb_might:, or return me to hand, give me +3 :rb_might: instead.",
   "set": "Vendetta",
@@ -48585,12 +48583,12 @@
   "maxCopies": null,
   "banned": false,
   "codes": [],
-  "imageId": "019f67ce-4b66-7d67-ac6b-9d84cdd2573b",
+  "imageId": "01a26040-54c2-7f21-9332-91479393bfd0",
   "printings": [
    {
     "code": "VEN-157",
     "set": "Vendetta",
-    "imageId": "019f67ce-4b66-7d67-ac6b-9d84cdd2573b",
+    "imageId": "01a26040-54c2-7f21-9332-91479393bfd0",
     "rarity": "uncommon",
     "artist": "Kudos Productions",
     "kind": "normal",
@@ -48622,12 +48620,12 @@
   "maxCopies": null,
   "banned": false,
   "codes": [],
-  "imageId": "019f4606-8f1f-709b-837b-e5ed5e249467",
+  "imageId": "01a26040-6158-7b82-b7b0-5113e809c064",
   "printings": [
    {
     "code": "VEN-158",
     "set": "Vendetta",
-    "imageId": "019f4606-8f1f-709b-837b-e5ed5e249467",
+    "imageId": "01a26040-6158-7b82-b7b0-5113e809c064",
     "rarity": "uncommon",
     "artist": "Envar Studio",
     "kind": "normal",
@@ -48659,12 +48657,12 @@
   "maxCopies": null,
   "banned": false,
   "codes": [],
-  "imageId": "019f6d1b-c3af-7569-9d36-2af525269548",
+  "imageId": "01a26040-64fd-715e-927d-5c485b144635",
   "printings": [
    {
     "code": "VEN-159",
     "set": "Vendetta",
-    "imageId": "019f6d1b-c3af-7569-9d36-2af525269548",
+    "imageId": "01a26040-64fd-715e-927d-5c485b144635",
     "rarity": "uncommon",
     "artist": "Grafit Studio",
     "kind": "normal",
@@ -48696,12 +48694,12 @@
   "maxCopies": null,
   "banned": false,
   "codes": [],
-  "imageId": "019f67e7-7d94-71c8-8e4d-8eba960de5d7",
+  "imageId": "01a26040-6eeb-734c-a10f-1cd751ab9f45",
   "printings": [
    {
     "code": "VEN-160",
     "set": "Vendetta",
-    "imageId": "019f67e7-7d94-71c8-8e4d-8eba960de5d7",
+    "imageId": "01a26040-6eeb-734c-a10f-1cd751ab9f45",
     "rarity": "uncommon",
     "artist": "Caravan Studio",
     "kind": "normal",
@@ -48731,12 +48729,12 @@
   "maxCopies": null,
   "banned": false,
   "codes": [],
-  "imageId": "019f4633-e036-75c2-aad1-f3c9bbb402f7",
+  "imageId": "01a26040-73a9-7d48-a2a4-2d36aadd1200",
   "printings": [
    {
     "code": "VEN-161",
     "set": "Vendetta",
-    "imageId": "019f4633-e036-75c2-aad1-f3c9bbb402f7",
+    "imageId": "01a26040-73a9-7d48-a2a4-2d36aadd1200",
     "rarity": "uncommon",
     "artist": "Kudos Productions",
     "kind": "normal",
@@ -48766,12 +48764,12 @@
   "maxCopies": null,
   "banned": false,
   "codes": [],
-  "imageId": "019f67f1-5a5f-75c6-b787-9eda63ff4003",
+  "imageId": "01a26040-77d6-7e28-b9eb-33575af9238b",
   "printings": [
    {
     "code": "VEN-162",
     "set": "Vendetta",
-    "imageId": "019f67f1-5a5f-75c6-b787-9eda63ff4003",
+    "imageId": "01a26040-77d6-7e28-b9eb-33575af9238b",
     "rarity": "uncommon",
     "artist": "Polar Engine Studio",
     "kind": "normal",
@@ -48803,12 +48801,12 @@
   "maxCopies": null,
   "banned": false,
   "codes": [],
-  "imageId": "019f45ae-d5a5-7bb5-8730-d1dd8b0ed2d7",
+  "imageId": "01a26040-7bf6-751a-8d84-8546de0a1a40",
   "printings": [
    {
     "code": "VEN-163",
     "set": "Vendetta",
-    "imageId": "019f45ae-d5a5-7bb5-8730-d1dd8b0ed2d7",
+    "imageId": "01a26040-7bf6-751a-8d84-8546de0a1a40",
     "rarity": "uncommon",
     "artist": "Kudos Productions",
     "kind": "normal",
@@ -48875,12 +48873,12 @@
   "maxCopies": null,
   "banned": false,
   "codes": [],
-  "imageId": "019f7142-28af-7bef-bc6f-1a60f9cd4199",
+  "imageId": "01a26040-827b-7659-b5d0-af92e0051147",
   "printings": [
    {
     "code": "VEN-165",
     "set": "Vendetta",
-    "imageId": "019f7142-28af-7bef-bc6f-1a60f9cd4199",
+    "imageId": "01a26040-827b-7659-b5d0-af92e0051147",
     "rarity": "uncommon",
     "artist": "Grafit Studio",
     "kind": "normal",
@@ -48912,12 +48910,12 @@
   "maxCopies": null,
   "banned": false,
   "codes": [],
-  "imageId": "019f6d35-719f-7071-b5c5-82c86ebe0dec",
+  "imageId": "01a26040-885e-7949-96dc-0c1b0e24e639",
   "printings": [
    {
     "code": "VEN-166",
     "set": "Vendetta",
-    "imageId": "019f6d35-719f-7071-b5c5-82c86ebe0dec",
+    "imageId": "01a26040-885e-7949-96dc-0c1b0e24e639",
     "rarity": "uncommon",
     "artist": "Envar Studio",
     "kind": "normal",
@@ -48979,7 +48977,7 @@
    {
     "code": "OGN-039a",
     "set": "Origins",
-    "imageId": "659c4b8d-2907-4aef-bb92-6becf6b1d5ee",
+    "imageId": "01a2604d-19c6-7f22-81ec-5f688aeac7be",
     "rarity": "showcase",
     "artist": "Envar Studio",
     "kind": "altart",
@@ -49109,7 +49107,7 @@
    {
     "code": "OGN-119a",
     "set": "Origins",
-    "imageId": "cdda650f-1d57-4a5d-bbe9-d51321fccee5",
+    "imageId": "01a2604c-f1f9-7566-bb6b-2a2669ff4663",
     "rarity": "showcase",
     "artist": "Kudos Productions",
     "kind": "altart",
@@ -49188,7 +49186,7 @@
    {
     "code": "OGN-164a",
     "set": "Origins",
-    "imageId": "a287a86f-d107-4124-9058-ff9ad0738052",
+    "imageId": "01a2604d-3edd-7afc-8be6-b188d3fcc5ea",
     "rarity": "showcase",
     "artist": "Kudos Productions",
     "kind": "altart",
@@ -49341,7 +49339,7 @@
   ],
   "energy": null,
   "power": null,
-  "might": null,
+  "might": 0,
   "keywords": [
    "Assault"
   ],
@@ -49354,12 +49352,12 @@
   "maxCopies": null,
   "banned": false,
   "codes": [],
-  "imageId": "01a18891-2c62-7396-ad89-6fec3a531a46",
+  "imageId": "01a2604d-433a-7d1f-a9ee-d3b4d7e69ad8",
   "printings": [
    {
     "code": "VEN-T05",
     "set": "Vendetta",
-    "imageId": "01a18891-2c62-7396-ad89-6fec3a531a46",
+    "imageId": "01a2604d-433a-7d1f-a9ee-d3b4d7e69ad8",
     "rarity": "common",
     "artist": "Six More Vodka",
     "kind": "normal",

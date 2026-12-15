@@ -102,7 +102,7 @@
   "set": "Vendetta",
   "artist": "Kudos Productions",
   "image": "dragon_roost.jpg",
-  "imageId": "019f67ce-4b66-7d67-ac6b-9d84cdd2573b"
+  "imageId": "01a26040-54c2-7f21-9332-91479393bfd0"
  },
  {
   "name": "Durand Memorial",
@@ -200,14 +200,14 @@
   "set": "Origins",
   "artist": "Kudos Productions",
   "image": "hallowed_tomb.jpg",
-  "imageId": "01a0f6e0-1d52-76e6-adb2-f59a11261d8a"
+  "imageId": "01a26040-5e70-79bf-832a-36afd219cd86"
  },
  {
   "name": "Heisho, Shell of the World",
   "set": "Vendetta",
   "artist": "Envar Studio",
   "image": "heisho_shell_of_the_world.jpg",
-  "imageId": "019f4606-8f1f-709b-837b-e5ed5e249467"
+  "imageId": "01a26040-6158-7b82-b7b0-5113e809c064"
  },
  {
   "name": "Hunters' Circle",
@@ -221,7 +221,7 @@
   "set": "Vendetta",
   "artist": "Grafit Studio",
   "image": "kinkou_temple.jpg",
-  "imageId": "019f6d1b-c3af-7569-9d36-2af525269548"
+  "imageId": "01a26040-64fd-715e-927d-5c485b144635"
  },
  {
   "name": "Marai Spire",
@@ -249,7 +249,7 @@
   "set": "Vendetta",
   "artist": "Caravan Studio",
   "image": "mystic_vortex.jpg",
-  "imageId": "019f67e7-7d94-71c8-8e4d-8eba960de5d7"
+  "imageId": "01a26040-6eeb-734c-a10f-1cd751ab9f45"
  },
  {
   "name": "Navori Fighting Pit",
@@ -284,7 +284,7 @@
   "set": "Vendetta",
   "artist": "Kudos Productions",
   "image": "piltovan_forge.jpg",
-  "imageId": "019f4633-e036-75c2-aad1-f3c9bbb402f7"
+  "imageId": "01a26040-73a9-7d48-a2a4-2d36aadd1200"
  },
  {
   "name": "Power Nexus",
@@ -298,7 +298,7 @@
   "set": "Vendetta",
   "artist": "Polar Engine Studio",
   "image": "protective_sands.jpg",
-  "imageId": "019f67f1-5a5f-75c6-b787-9eda63ff4003"
+  "imageId": "01a26040-77d6-7e28-b9eb-33575af9238b"
  },
  {
   "name": "Rakelstake",
@@ -340,7 +340,7 @@
   "set": "Vendetta",
   "artist": "Kudos Productions",
   "image": "risen_altar.jpg",
-  "imageId": "019f45ae-d5a5-7bb5-8730-d1dd8b0ed2d7"
+  "imageId": "01a26040-7bf6-751a-8d84-8546de0a1a40"
  },
  {
   "name": "Rockfall Path",
@@ -375,7 +375,7 @@
   "set": "Vendetta",
   "artist": "Grafit Studio",
   "image": "shadow_temple.jpg",
-  "imageId": "019f7142-28af-7bef-bc6f-1a60f9cd4199"
+  "imageId": "01a26040-827b-7659-b5d0-af92e0051147"
  },
  {
   "name": "Sigil of the Storm",
@@ -459,7 +459,7 @@
   "set": "Vendetta",
   "artist": "Envar Studio",
   "image": "threshold_of_the_gray.jpg",
-  "imageId": "019f6d35-719f-7071-b5c5-82c86ebe0dec"
+  "imageId": "01a26040-885e-7949-96dc-0c1b0e24e639"
  },
  {
   "name": "Trapping Grounds",
