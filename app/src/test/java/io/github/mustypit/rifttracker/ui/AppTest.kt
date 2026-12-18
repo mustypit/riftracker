@@ -873,25 +873,6 @@ open class AppTest {
         }
     }
 
-    /** TEMPORARY: button-distance mockups for the owner (removed before merging). */
-    @Test
-    fun buttonDistanceMockups() {
-        for ((name, margin) in listOf("now" to 58.dp, "a" to 64.dp, "b" to 70.dp, "c" to 76.dp)) {
-            BUTTON_EDGE_MARGIN = margin
-            launch()
-            pickLegend("Your legend", "Ahri"); pickLegend("Their legend", "Jinx")
-            click("Best of 1")
-            click("START"); click("YOU")
-            press("You", "HOLD", 3); press("Jinx", "CONQUER", 2); press("You", "ABILITY")
-            screenShot("mock_buttons_$name")
-            rule.onNode(hasContentDescription("Match options")).performClick(); rule.waitForIdle()
-            click("Abandon match"); click("DISCARD")
-            rule.waitFor("Log a past match")
-            scenario?.close()
-        }
-        BUTTON_EDGE_MARGIN = 70.dp
-    }
-
     /** The middle capsule with different legends (screenshots capsule_*): colours, dots, both sides. */
     @Test
     fun capsuleWithLegends() {

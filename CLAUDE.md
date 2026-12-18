@@ -273,8 +273,8 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   finished games still count in per-game stats (legends' games, battlefields).
 - **Extras panel** (Lotus-style): a handle at each half's inner edge, at that player's left (the capsule
   holds the middle); drag it towards your edge (or tap) to open, back to close. Holds XP for now (`Game.xp`); a
-  badge shows XP while closed. Buttons keep `OUTER_EDGE_MARGIN` free at each half's outer edge for
-  the home bar / camera notch.
+  badge shows XP while closed. Buttons keep `BUTTON_EDGE_MARGIN` free at each half's outer edge for
+  the home bar / camera.
 - **Match review score chart** (`ScoreChart`): lanes per player, running score on a line coloured by
   the leader, lead changes outlined, breakdown by point kind, lead changes and longest run
   (`GameRules.chart/breakdown/longestRun`).
@@ -313,8 +313,12 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
 - **Counter layout** is the owner's, made in the "Scoring layout" editor artifact
   (claude.ai/artifact/YcBpvMzscdAD2BFuJx8e8A; saved to its `layouts/latest` doc, read with
   ArtifactData; dp centres inside a 360x378 half, y from the middle bar): score 189 sp centred 36%
-  down the half (`SCORE_SIZE`, `SCORE_CENTRE`), side track `top 22 / bottom OUTER_EDGE_MARGIN+120 /
-  end 17`, XP badge `start 16 / top 38` (moved from 36/20 to clear the capsule), buttons unchanged. For layout changes, ask the
+  down the half (`SCORE_SIZE`, `SCORE_CENTRE`), side track `top 22 / bottom BUTTON_EDGE_MARGIN+130 /
+  end 17`, XP badge `start 16 / top 38` (moved from 36/20 to clear the capsule). **Point buttons** (Dec 2026, owner's
+  pick "C" of three distances: opponents' taps kept landing on the camera): 84 dp (was 78), `BUTTON_EDGE_MARGIN` 76 dp
+  from the outer edge (was 58), side track bottom = that + 130 dp. On short phones `scoreFit` moves the score up and
+  shrinks it so it never covers the buttons (`AppTest.pointButtonsOnASmallPhone`, 360×720 dp: every tap scores);
+  on a Pixel 7 the owner's score position and size are unchanged. For layout changes, ask the
   owner to edit and save there, then read the doc.
 - **Motion** (`Motion.kt`, all short): the score rolls like a wheel (`RollingNumber`: up = old
   number down and out, new from the top; down = the reverse); a scored point's icon pops onto the

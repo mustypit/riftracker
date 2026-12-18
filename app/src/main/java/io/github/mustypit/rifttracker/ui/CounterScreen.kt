@@ -522,11 +522,11 @@ internal fun scoreFit(halfHeight: Dp, size: Dp): ScoreFit {
 }
 
 /**
- * The point buttons: a bit bigger than they were (78 dp) and further in from the outer edge (was 58 dp),
+ * The point buttons: a bit bigger than they were (78 dp) and further in from the outer edge (was 58 dp; owner's pick "C"),
  * so the opponent's taps don't land on the camera at the top of the phone.
  */
 internal val POINT_BUTTON_SIZE = 84.dp
-internal var BUTTON_EDGE_MARGIN = 70.dp
+internal val BUTTON_EDGE_MARGIN = 76.dp
 
 /**
  * The hidden panel of a half, Lotus-style: a handle at the half's inner edge, right by the middle
