@@ -172,8 +172,17 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   (none for 1); stacked counts sit bottom-centre; the energy curve is tall with counts on the bars; tap a row to open −/+,
   ⇄ Move, Card. A round + (accent) opens add cards. No Stacks views or card-size stepper (owner).
   Adding cards:
-  `CardsScreen(deckId=…)` (library limited to allowed cards, tap adds, "n×" badge pops, a "−" on cards
-  in the deck takes one out, counts dock). Motion: counts and copy numbers roll, curve bars grow,
+  `CardsScreen(deckId=…)`: the library limited to allowed cards, "n×" badges, and the **deck tray** (`ui/DeckTray.kt`,
+  owner's pick "A3", Dec 2026: the old screen felt clunky without seeing the deck). The tray is a dark panel docked at the
+  bottom: champion, the board's count and bar, Main · Side · Maybe switch; then the board as **piles, one per energy cost,
+  names A–Z, no cost markers** (the order is the cue; `trayPiles`), in a sideways-scrolling row (piles' strips thin out
+  when a cost has many cards). Tap a library card to add one; **long-press and drag it onto the tray** to drop it in (the
+  tray lights up, a "+1" slot shows where it sorts in; `Modifier.dragToTray`: a long press released without moving opens
+  the card page, moving first scrolls). The tray scrolls to the pile of a card just added. **Tap a tray card**: it rises
+  a little and its ×n count slides from the top-right corner into a − ×n + stepper centred on its top edge (`TrayCard`,
+  240 ms; + greys out at the copy limit; placed with `layout`, not offset, so it stays centred). Back returns to the deck
+  (no Done button). `AppTest.deckBuilder` covers the stepper, the drag, screenshots `24b_tray_stepper` / `24c_tray_drag`
+  and frames `anim/tray_*`. Motion: counts and copy numbers roll, curve bars grow,
   views crossfade, + buttons squish. `AppTest.deckAnimationFrames` records `anim/deck*` frames. `MainViewModel.editDeck` keeps drafts and saves after each
   change. **Banlist**: `Card.banned` comes from OpenRift's `bans` (importer, refreshed weekly). Banned
   cards carry a red "BANNED" tag (`BannedTag`: on card pictures via `CardImage(showBanned)`, deck rows,
@@ -185,7 +194,7 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   tournament rules; was 8), only cards the deck may hold, copy limit counts main + side (`Deck.copies`),
   banned counts; more than 10 is labelled "Side n/10". Maybe: no limits, never illegal, not in deck codes.
   `DeckRules.add/remove(deck, board, c)`, `move(deck, c, from, to, all)` (main↔side keeps the total; out of
-  maybe obeys the copy limit). Deck page: SIDEBOARD n/10 and MAYBEBOARD (faded) under the main deck; ⇄ on any row opens `MoveSheet` (1 / All to each other board, card page). Add cards: the dock is a
+  maybe obeys the copy limit). Deck page: SIDEBOARD n/10 and MAYBEBOARD (faded) under the main deck; ⇄ on any row opens `MoveSheet` (1 / All to each other board, card page). Add cards: the tray has a
   Main · Side · Maybe switch (`MainViewModel.addBoard`) choosing where taps go; badges "n×" main, "n S"
   side, "n M" maybe. Text export has "Sideboard:"; import reads Sideboard/Maybeboard sections.
   **No sideboarding inside a match** (owner): the sideboard is for deckbuilding on the go. During a

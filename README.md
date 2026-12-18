@@ -18,7 +18,8 @@ match, browse the cards and build decks. Not affiliated with Riot Games.
   arrive on their own: the app checks [OpenRift](https://openrift.app) when it opens. Every printing of
   a card (alternate arts, overnumbered, signed, promos) with its Cardmarket price and a link to the shop.
 - **Decks:** build decks with the Riftbound rules checked as you go (copies, domains, signatures,
-  runes, battlefields, banlist), with a sideboard and a maybeboard. View a deck as a list, a grid of
+  runes, battlefields, banlist), with a sideboard and a maybeboard. While adding cards the deck stays in
+  view in a tray, piled by energy cost: tap or drag a card in, tap one in the tray for − / +. View a deck as a list, a grid of
   every card, or stacked with counts; group by type or cost and sort by energy or name. Energy curve,
   power vs runes, and each battlefield with what it does. Import and export **deck codes** (the format
   Piltover Archive, Riftmana and other deck sites use) or plain card lists. Pick a deck when you start

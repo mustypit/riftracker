@@ -1,60 +1,31 @@
 @file:OptIn(ExperimentalFoundationApi::class)
 package io.github.mustypit.rifttracker.ui
 
-import android.graphics.BitmapFactory
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
-import java.util.concurrent.Executors
 import android.util.LruCache
-import androidx.compose.foundation.Image
-import androidx.compose.animation.core.tween
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.spring
-import io.github.mustypit.rifttracker.game.DeckRules
-import io.github.mustypit.rifttracker.game.Board
-import io.github.mustypit.rifttracker.game.Printing
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.launch
-import androidx.compose.runtime.rememberCoroutineScope
-import java.net.URLEncoder
-import io.github.mustypit.rifttracker.game.Prices
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.ui.text.style.TextAlign
-import io.github.mustypit.rifttracker.data.CardUpdates
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.foundation.layout.wrapContentSize
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.ui.input.pointer.pointerInput
-import io.github.mustypit.rifttracker.game.StatFilter
-import io.github.mustypit.rifttracker.game.Stat
-import io.github.mustypit.rifttracker.game.Compare
-import io.github.mustypit.rifttracker.game.CardSort
-import io.github.mustypit.rifttracker.game.CardQuery
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -64,73 +35,108 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import io.github.mustypit.rifttracker.data.CardUpdates
+import io.github.mustypit.rifttracker.game.Board
 import io.github.mustypit.rifttracker.game.Card
+import io.github.mustypit.rifttracker.game.CardQuery
+import io.github.mustypit.rifttracker.game.CardSort
 import io.github.mustypit.rifttracker.game.CardType
 import io.github.mustypit.rifttracker.game.Cards
+import io.github.mustypit.rifttracker.game.Compare
+import io.github.mustypit.rifttracker.game.DeckRules
 import io.github.mustypit.rifttracker.game.Domain
+import io.github.mustypit.rifttracker.game.Prices
+import io.github.mustypit.rifttracker.game.Printing
 import io.github.mustypit.rifttracker.game.RulesText
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.TextStyle
+import io.github.mustypit.rifttracker.game.Stat
+import io.github.mustypit.rifttracker.game.StatFilter
+import java.net.URLEncoder
+import java.util.concurrent.Executors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Whole-card images from assets/cards, decoded on a background thread and kept in a small cache. The
@@ -289,6 +295,14 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
     val results = if (deck == null) all else all.filter { DeckRules.allowed(deck, it) }
     val board by vm.addBoard.collectAsState()
     val grid = if (deckId == null) vm.cardsGrid else rememberLazyGridState()
+    // The deck tray: a card being dragged onto it (root position), where the tray is, the last card added.
+    var dragged by remember { mutableStateOf<Card?>(null) }
+    var dragAt by remember { mutableStateOf(Offset.Zero) }
+    var trayBounds by remember { mutableStateOf(Rect.Zero) }
+    var rootAt by remember { mutableStateOf(Offset.Zero) }
+    var lastAdded by remember { mutableStateOf<Card?>(null) }
+    val overTray = dragged != null && trayBounds.contains(dragAt)
+    fun addToDeck(c: Card) { deck?.let { d -> vm.editDeck(d.id) { DeckRules.add(it, board, c) }; lastAdded = c } }
     fun update(f: (CardQuery) -> CardQuery) { vm.cardSearch.value = f(vm.cardSearch.value) }
     BackHandler(enabled = filtersOpen) { vm.cardFiltersOpen.value = false }
     // Scrolling back up brings the search bar down over the grid; scrolling on down tucks it away.
@@ -303,9 +317,9 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
         }
     }
 
-    Box(modifier.fillMaxSize().nestedScroll(scrollWatch)) {
+    Box(modifier.fillMaxSize().nestedScroll(scrollWatch).onGloballyPositioned { rootAt = it.positionInRoot() }) {
         LazyVerticalGrid(
-            columns = GridCells.Fixed(3), state = grid, modifier = Modifier.fillMaxSize().padding(bottom = if (deck != null) 72.dp else 0.dp),
+            columns = GridCells.Fixed(3), state = grid, modifier = Modifier.fillMaxSize().padding(bottom = if (deck != null) DECK_TRAY_HEIGHT - 20.dp else 0.dp),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -357,14 +371,21 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
                 EmptyState("No cards", "Try fewer filters.", Modifier.fillMaxWidth())
             }
             items(results, key = { it.slug }, span = { GridItemSpan(if (it.landscape) maxLineSpan else 1) }) { c ->
-                Box {
+                var at by remember { mutableStateOf<LayoutCoordinates?>(null) }
+                Box(Modifier.onGloballyPositioned { at = it }.graphicsLayer { alpha = if (dragged?.slug == c.slug) 0.4f else 1f }) {
                     CardImage(
                         c,
                         Modifier.shadow(2.dp, RoundedCornerShape(7.dp))
-                            .combinedClickable(
-                                onClick = { if (deck != null) vm.editDeck(deck.id) { DeckRules.add(it, board, c) } else vm.push(Screen.CardDetail(c.slug)) },
-                                onLongClick = { vm.push(Screen.CardDetail(c.slug)) },
-                            )
+                            .let { m ->
+                                if (deck == null) m.combinedClickable(onClick = { vm.push(Screen.CardDetail(c.slug)) }, onLongClick = { vm.push(Screen.CardDetail(c.slug)) })
+                                // Adding to a deck: tap adds; long press lifts it to drag onto the tray.
+                                else m.dragToTray(
+                                    c.slug, toRoot = { p -> at?.localToRoot(p) ?: p },
+                                    onTap = { addToDeck(c) }, onOpen = { dragged = null; vm.push(Screen.CardDetail(c.slug)) },
+                                    onLift = { p -> dragged = c; dragAt = p }, onMove = { p -> dragAt = p },
+                                    onDrop = { if (trayBounds.contains(dragAt)) addToDeck(c); dragged = null },
+                                )
+                            }
                             .semantics { contentDescription = "Card ${c.name}" },
                     )
                     // Where the card is: n× main (accent), n S side (outlined), n M maybe (dashed grey).
@@ -375,46 +396,29 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
                             BoardBadge(deck.count(Board.MAYBE, c.slug), "M", "maybe", C.Muted)
                         }
                     }
-                    // Take a copy back out (of the board taps go to), without leaving the library.
-                    val inDeck = deck?.count(board, c.slug) ?: 0
-                    AnimatedVisibility(
-                        inDeck > 0, Modifier.align(Alignment.TopStart).offset(x = (-4).dp, y = (-4).dp),
-                        enter = scaleIn(spring(dampingRatio = 0.5f, stiffness = 600f)), exit = scaleOut(tween(120)),
-                    ) {
-                        Box(
-                            Modifier.size(26.dp).clip(CircleShape).background(C.Solid)
-                                .clickable { deck?.let { d -> vm.editDeck(d.id) { DeckRules.remove(it, board, c) } } }
-                                .semantics { contentDescription = "Remove one ${c.name}" },
-                            contentAlignment = Alignment.Center,
-                        ) { Text("−", color = C.OnSolid, fontWeight = FontWeight.Black, fontSize = 16.sp, lineHeight = 16.sp) }
-                    }
                 }
             }
         }
         if (deck != null) {
-            Row(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(72.dp).background(C.Card).padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                // Taps go to the board picked here.
-                Row(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(C.Track).padding(3.dp)) {
-                    Board.entries.forEach { b ->
-                        val n = when (b) { Board.MAIN -> deck.mainSize; Board.SIDE -> deck.sideSize; Board.MAYBE -> deck.maybeSize }
-                        val on = b == board
-                        val bad = (b == Board.MAIN && n > DeckRules.MAIN_SIZE) || (b == Board.SIDE && n > DeckRules.SIDEBOARD)
-                        Row(
-                            Modifier.weight(1f).clip(RoundedCornerShape(9.dp)).background(if (on) C.Accent else Color.Transparent)
-                                .clickable { vm.addBoard.value = b }.semantics(mergeDescendants = true) { contentDescription = "Add to ${b.label.lowercase()}, $n" + if (on) ", on" else "" }
-                                .padding(vertical = 8.dp),
-                            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(b.label + " ", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = if (on) C.OnAccent else C.Muted)
-                            RollingNumber(n) { Text("$it", fontWeight = FontWeight.Black, fontSize = 13.sp, color = if (on) C.OnAccent else if (bad) C.Red else C.Ink) }
-                        }
-                    }
-                }
-                Text("Done", fontWeight = FontWeight.Black, color = C.OnSolid, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(C.Solid).clickable { vm.back() }.padding(horizontal = 16.dp, vertical = 10.dp))
-            }
+            DeckTray(
+                deck, board, onBoard = { vm.addBoard.value = it },
+                onAdd = { addToDeck(it) }, onRemove = { c -> vm.editDeck(deck.id) { DeckRules.remove(it, board, c) } },
+                dropping = overTray, ghost = dragged, scrollTo = if (overTray) dragged else lastAdded,
+                onBounds = { trayBounds = it }, modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
+        // The card being dragged, under the finger, tilted and lifted.
+        dragged?.let { c ->
+            val density = LocalDensity.current
+            val w = 104.dp
+            val h = w * (1039f / 744f)
+            CardImage(
+                c,
+                Modifier.zIndex(10f).offset {
+                    IntOffset((dragAt.x - rootAt.x - with(density) { w.toPx() } / 2).toInt(), (dragAt.y - rootAt.y - with(density) { h.toPx() } * 0.7f).toInt())
+                }.width(w).graphicsLayer { rotationZ = -7f; scaleX = 1.04f; scaleY = 1.04f; shadowElevation = 22.dp.toPx(); shape = RoundedCornerShape(9.dp); clip = true },
+                corner = 9.dp,
+            )
         }
         AnimatedVisibility(
             barShown && headerGone, modifier = Modifier.align(Alignment.TopCenter),

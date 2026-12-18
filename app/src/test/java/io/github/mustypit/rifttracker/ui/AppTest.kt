@@ -125,6 +125,8 @@ open class AppTest {
     /** Scrolls to the node first when it's inside a scrolling list. */
     private fun SemanticsNodeInteraction.scrollIfNeeded(): SemanticsNodeInteraction = apply { runCatching { performScrollTo() } }
 
+    /** Leave the add-cards screen (the tray has no Done button: back returns to the deck). */
+    private fun doneAdding() { rule.onAllNodes(hasContentDescription("Back")).onFirst().performClick(); rule.waitForIdle() }
     private fun click(text: String) { rule.onNode(hasText(text)).scrollIfNeeded().performClick(); rule.waitForIdle() }
 
     /** Taps by semantics, for things a floating button may cover on screen. */
@@ -725,9 +727,43 @@ open class AppTest {
             repeat(4) { rule.onNode(hasContentDescription("Card ${c.name}")).performClick(); rule.waitForIdle() }
             rule.onNode(hasContentDescription("3 in deck")).assertExists()
         }
-        // − on a card in the deck takes a copy back out.
+        // The tray shows the deck while adding. Tapping a card there turns its count into − / +:
+        // − takes a copy back out, + puts it back (greyed at the copy limit).
+        rule.onNode(hasContentDescription("Tray card ${picks.last().name}, 3")).performClick(); rule.waitForIdle()
+        settleImages()
+        shot("24b_tray_stepper")
+        // Frames of the count turning into the stepper (anim/tray_*, for a GIF): close it, then tap again.
+        rule.onNode(hasContentDescription("Tray card ${picks.last().name}, 3")).performClick(); rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        rule.onNode(hasContentDescription("Tray card ${picks.last().name}, 3")).performClick()
+        repeat(18) { i -> rule.onRoot().captureRoboImage("screenshots/anim/tray_%03d.png".format(i)); rule.mainClock.advanceTimeBy(20) }
+        rule.mainClock.autoAdvance = true; rule.waitForIdle()
+        rule.onNode(hasContentDescription("Add one ${picks.last().name}")).assertDoesNotExist() // at the limit
         rule.onNode(hasContentDescription("Remove one ${picks.last().name}")).performClick(); rule.waitForIdle()
         rule.onNode(hasContentDescription("2 in deck")).assertExists()
+        rule.onNode(hasContentDescription("Add one ${picks.last().name}")).performClick(); rule.waitForIdle()
+        rule.onNode(hasContentDescription("Tray card ${picks.last().name}, 3")).assertExists()
+        // Long press a library card and drag it onto the tray: it's added, and sorts into its pile.
+        val dragMe = io.github.mustypit.rifttracker.game.Cards.all.first { io.github.mustypit.rifttracker.game.DeckRules.allowed(probe, it) && !it.isChampion && it.energy == 1 && it !in picks }
+        rule.onNode(hasSetTextAction() and hasText("Search cards", substring = true)).performTextClearance()
+        type("Search cards", dragMe.name)
+        val from = rule.onNode(hasContentDescription("Card ${dragMe.name}")).fetchSemanticsNode().boundsInRoot.center
+        val to = rule.onNode(hasContentDescription("Deck tray")).fetchSemanticsNode().boundsInRoot.center
+        rule.onNode(hasContentDescription("Card ${dragMe.name}")).performTouchInput {
+            down(center); advanceEventTime(800)
+            repeat(10) { k -> moveTo(center + (to - from) * ((k + 1) / 10f)) }
+        }
+        rule.waitForIdle(); rule.onNode(hasContentDescription("Drop here")).assertExists()
+        settleImages()
+        shot("24c_tray_drag")
+        rule.onNode(hasContentDescription("Card ${dragMe.name}")).performTouchInput { up() }; rule.waitForIdle()
+        rule.onNode(hasContentDescription("Tray card ${dragMe.name}, 1")).assertExists()
+        rule.onNode(hasContentDescription("Remove one ${dragMe.name}")).assertDoesNotExist()
+        rule.onNode(hasContentDescription("Tray card ${dragMe.name}, 1")).performClick(); rule.waitForIdle()
+        rule.onNode(hasContentDescription("Remove one ${dragMe.name}")).performClick(); rule.waitForIdle()
+        rule.onNode(hasContentDescription("Tray card ${dragMe.name}", substring = true)).assertDoesNotExist()
+        rule.onNode(hasSetTextAction() and hasText("Search cards", substring = true)).performTextClearance(); rule.waitForIdle()
+        type("Search cards", picks.last().name)
         rule.onNode(hasContentDescription("Card ${picks.last().name}")).performClick(); rule.waitForIdle()
         rule.onNode(hasSetTextAction() and hasText("Search cards", substring = true)).performTextClearance(); rule.waitForIdle()
         val offDomain = io.github.mustypit.rifttracker.game.Cards.all.first { it.type == "unit" && it.domainList == listOf(io.github.mustypit.rifttracker.game.Domain.CALM) }
@@ -736,7 +772,7 @@ open class AppTest {
         rule.onNode(hasSetTextAction() and hasText("Search cards", substring = true)).performTextClearance(); rule.waitForIdle()
         settleImages()
         shot("24_deck_add_cards")
-        click("Done")
+        doneAdding()
         rule.onNode(hasContentDescription("Main 10 of 40")).assertExists()
         settleImages()
         shot("25_deck_main")
@@ -829,7 +865,7 @@ open class AppTest {
             type("Search cards", c.name)
             repeat(2) { rule.onNode(hasContentDescription("Card ${c.name}")).performClick(); rule.waitForIdle() }
         }
-        click("Done"); settleImages()
+        doneAdding(); settleImages()
         // 2. Runes: + on each side, then the divider, bar slides and numbers roll.
         rule.onNode(hasContentDescription("More fury runes")).performScrollTo(); rule.waitForIdle()
         rule.mainClock.autoAdvance = false
@@ -1149,7 +1185,7 @@ open class AppTest {
         rule.onNode(hasContentDescription("1 in maybe")).assertExists()
         settleImages()
         shot("48_add_cards_boards")
-        click("Done")
+        doneAdding()
         rule.onNode(hasContentDescription("Side 8 of 10")).assertExists()
         // The deck code copies out and reads back the same.
         tap("Copy deck code")
