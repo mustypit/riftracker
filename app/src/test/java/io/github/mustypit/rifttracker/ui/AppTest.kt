@@ -7,6 +7,8 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -844,6 +846,50 @@ open class AppTest {
             rule.onNode(hasContentDescription(v, substring = true)).performClick(); frames("deckviews", 16, true)
         }
         rule.mainClock.autoAdvance = true
+    }
+
+    /**
+     * The point buttons on a small phone: big, well in from both outer edges (owner: the opponent's taps
+     * kept landing on the camera at the top), and still clear of the score on both sides.
+     */
+    @Test
+    @Config(qualifiers = "w360dp-h720dp")
+    fun pointButtonsOnASmallPhone() {
+        launch()
+        pickLegend("Your legend", "Ahri"); pickLegend("Their legend", "Jinx")
+        click("Best of 1")
+        click("START"); click("YOU")
+        press("You", "HOLD", 7); press("Jinx", "CONQUER", 7)
+        shot("05c_counter_small_phone")
+        // Every tap scored: the buttons aren't covered by the score (a tap on it would take a point off).
+        rule.onNode(hasContentDescription("You score 7")).assertExists()
+        rule.onNode(hasContentDescription("Jinx score 7")).assertExists()
+        val screen = rule.onRoot().getBoundsInRoot()
+        for (who in listOf("You", "Jinx")) {
+            val hold = rule.onNode(hasContentDescription("$who HOLD")).getBoundsInRoot()
+            assertTrue("$who button size", hold.right - hold.left >= 84.dp)
+            if (who == "You") assertTrue("your buttons in from the bottom edge", screen.bottom - hold.bottom >= 80.dp)
+            else assertTrue("their buttons in from the top edge (camera)", hold.top - screen.top >= 80.dp)
+        }
+    }
+
+    /** TEMPORARY: button-distance mockups for the owner (removed before merging). */
+    @Test
+    fun buttonDistanceMockups() {
+        for ((name, margin) in listOf("now" to 58.dp, "a" to 64.dp, "b" to 70.dp, "c" to 76.dp)) {
+            BUTTON_EDGE_MARGIN = margin
+            launch()
+            pickLegend("Your legend", "Ahri"); pickLegend("Their legend", "Jinx")
+            click("Best of 1")
+            click("START"); click("YOU")
+            press("You", "HOLD", 3); press("Jinx", "CONQUER", 2); press("You", "ABILITY")
+            screenShot("mock_buttons_$name")
+            rule.onNode(hasContentDescription("Match options")).performClick(); rule.waitForIdle()
+            click("Abandon match"); click("DISCARD")
+            rule.waitFor("Log a past match")
+            scenario?.close()
+        }
+        BUTTON_EDGE_MARGIN = 70.dp
     }
 
     /** The middle capsule with different legends (screenshots capsule_*): colours, dots, both sides. */

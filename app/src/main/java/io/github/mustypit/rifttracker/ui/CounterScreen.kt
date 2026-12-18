@@ -98,6 +98,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -428,48 +429,54 @@ private fun PlayerHalf(
         // The veil: darkest behind the score, lighter towards the edges so the art shows (Settings).
         Box(Modifier.matchParentSize().legendVeil(darkness))
         // Top (the inner edge, by the middle bar) leaves room for the panel handle; the bottom (the
-        // outer edge) keeps the buttons clear of the phone's home bar, or the camera notch on the
-        // opponent's side.
-        Column(Modifier.fillMaxSize().padding(top = 36.dp, bottom = OUTER_EDGE_MARGIN), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) {
+        // outer edge) keeps the buttons well clear of the phone's home bar, or the camera on the
+        // opponent's side (owner: taps near the camera kept missing).
+        Column(Modifier.fillMaxSize().padding(top = 36.dp, bottom = BUTTON_EDGE_MARGIN), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) {
             Spacer(Modifier.height(2.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(26.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
                 PointButton(RiftIcons.Conquer, "CONQUER", "${match.nameOf(side)} CONQUER", c1, enabled) { onPoint(PointKind.CONQUER) }
                 PointButton(RiftIcons.Hold, "HOLD", "${match.nameOf(side)} HOLD", c1, enabled) { onPoint(PointKind.HOLD) }
                 PointButton(RiftIcons.Ability, "ABILITY", "${match.nameOf(side)} ABILITY", c1, enabled) { onPoint(PointKind.ABILITY) }
             }
         }
-        // The score, centred SCORE_CENTRE of the way down from the inner edge (owner's layout).
+        // The score, centred SCORE_CENTRE of the way down from the inner edge (owner's layout). On a
+        // short screen it moves up and shrinks just enough to end above the point buttons.
         // Tapping it takes one point off (the middle bar then offers to undo it).
         // It rolls like a wheel: up when scoring, down when a point comes off.
-        RollingNumber(
-            score,
-            Modifier
-                .layout { m, c ->
-                    val p = m.measure(c.copy(minWidth = 0, minHeight = 0))
-                    layout(c.maxWidth, c.maxHeight) { p.place((c.maxWidth - p.width) / 2, (c.maxHeight * SCORE_CENTRE).toInt() - p.height / 2) }
-                }
-                .clip(RoundedCornerShape(24.dp))
-                .clickable(enabled = enabled && score > 0, onClickLabel = "take one point off") { onPoint(PointKind.CORRECTION) }
-                .padding(horizontal = 18.dp)
-                .semantics(mergeDescendants = true) { contentDescription = "${match.nameOf(side)} score $score" },
-        ) { shown ->
-            Text(
-                "$shown",
-                style = TextStyle(
-                    fontSize = SCORE_SIZE, fontWeight = FontWeight.Black, color = Color.White, letterSpacing = (-6).sp,
-                    shadow = Shadow(Color.Black.copy(alpha = 0.5f), blurRadius = 28f),
-                    // Only the digits' own height, so the bigger number keeps clear of the panel handle.
-                    lineHeight = SCORE_SIZE * 0.82f,
-                    lineHeightStyle = LineHeightStyle(
-                        LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both,
+        BoxWithConstraints(Modifier.matchParentSize()) {
+            val density = LocalDensity.current
+            val fit = scoreFit(maxHeight, with(density) { SCORE_SIZE.toDp() })
+            val fontSize = with(density) { fit.digitSize.toSp() }
+            RollingNumber(
+                score,
+                Modifier
+                    .layout { m, c ->
+                        val p = m.measure(c.copy(minWidth = 0, minHeight = 0))
+                        layout(c.maxWidth, c.maxHeight) { p.place((c.maxWidth - p.width) / 2, fit.centre.roundToPx() - p.height / 2) }
+                    }
+                    .clip(RoundedCornerShape(24.dp))
+                    .clickable(enabled = enabled && score > 0, onClickLabel = "take one point off") { onPoint(PointKind.CORRECTION) }
+                    .padding(horizontal = 18.dp)
+                    .semantics(mergeDescendants = true) { contentDescription = "${match.nameOf(side)} score $score" },
+            ) { shown ->
+                Text(
+                    "$shown",
+                    style = TextStyle(
+                        fontSize = fontSize, fontWeight = FontWeight.Black, color = Color.White, letterSpacing = (-6).sp,
+                        shadow = Shadow(Color.Black.copy(alpha = 0.5f), blurRadius = 28f),
+                        // Only the digits' own height, so the bigger number keeps clear of the panel handle.
+                        lineHeight = fontSize * 0.82f,
+                        lineHeightStyle = LineHeightStyle(
+                            LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both,
+                        ),
                     ),
-                ),
-            )
+                )
+            }
         }
         SideTrack(
             game?.let { GameRules.scoredKinds(it, side) }.orEmpty(), c1 to c2,
             // Between the panel handle (inner edge) and the buttons, so it never runs into them.
-            Modifier.align(Alignment.TopEnd).padding(top = 22.dp, bottom = OUTER_EDGE_MARGIN + 120.dp, end = 17.dp),
+            Modifier.align(Alignment.TopEnd).padding(top = 22.dp, bottom = BUTTON_EDGE_MARGIN + 130.dp, end = 17.dp),
             name = match.nameOf(side), enabled = enabled, onRemove = onRemovePoint,
         )
         // XP at a glance when the panel is closed.
@@ -494,8 +501,32 @@ private fun PlayerHalf(
 private val SCORE_SIZE = 189.sp
 private const val SCORE_CENTRE = 0.36f
 
-/** Space kept free at a half's outer edge: the home bar (bottom) or camera notch (top). */
-private val OUTER_EDGE_MARGIN = 58.dp
+/** Where the score's centre sits and how tall its digits are, in a half [halfHeight] tall. */
+internal data class ScoreFit(val centre: Dp, val digitSize: Dp)
+
+/**
+ * The owner's layout (centre SCORE_CENTRE down, digits SCORE_SIZE) when it fits; on a shorter half the
+ * score moves up, then shrinks, so the digits stay between the panel handle and the point buttons.
+ */
+internal fun scoreFit(halfHeight: Dp, size: Dp): ScoreFit {
+    val top = 30.dp                                                        // below the panel handle
+    val bottom = halfHeight - (BUTTON_EDGE_MARGIN + POINT_BUTTON_SIZE + 34.dp) // above the buttons and their labels
+    val digits = size * 0.82f
+    val room = bottom - top
+    if (room <= 0.dp) return ScoreFit(halfHeight / 2, size / 2)
+    val scale = minOf(1f, room / digits)
+    val h = digits * scale
+    val wanted = halfHeight * SCORE_CENTRE
+    val centre = wanted.coerceIn(top + h / 2, bottom - h / 2)
+    return ScoreFit(centre, size * scale)
+}
+
+/**
+ * The point buttons: a bit bigger than they were (78 dp) and further in from the outer edge (was 58 dp),
+ * so the opponent's taps don't land on the camera at the top of the phone.
+ */
+internal val POINT_BUTTON_SIZE = 84.dp
+internal var BUTTON_EDGE_MARGIN = 70.dp
 
 /**
  * The hidden panel of a half, Lotus-style: a handle at the half's inner edge, right by the middle
@@ -563,12 +594,12 @@ private fun PointButton(icon: ImageVector, label: String, description: String, c
     val source = remember { MutableInteractionSource() }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
     Box(
-        Modifier.size(78.dp).squishWhenPressed(source).clip(CircleShape).background(color.copy(alpha = if (enabled) 0.9f else 0.35f))
+        Modifier.size(POINT_BUTTON_SIZE).squishWhenPressed(source).clip(CircleShape).background(color.copy(alpha = if (enabled) 0.9f else 0.35f))
             .border(1.5.dp, Color.White.copy(alpha = 0.25f), CircleShape)
             .clickable(interactionSource = source, indication = ripple(), enabled = enabled, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(38.dp)) }
+    ) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(43.dp)) }
     // What the button scores, under it (white with a soft shadow, readable on any art).
     Text(
         label, color = Color.White.copy(alpha = if (enabled) 0.92f else 0.45f),
