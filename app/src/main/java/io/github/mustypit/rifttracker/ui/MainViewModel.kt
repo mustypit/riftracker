@@ -211,12 +211,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         persist()
     }
 
-    fun abandonMatch() = viewModelScope.launch {
+    /**
+     * Ends the running match early. [save] keeps it in history with the games played so far (the rest
+     * marked "not played", no winner) and goes back to Play like a finished match; otherwise it's deleted.
+     */
+    fun abandonMatch(save: Boolean = false) = viewModelScope.launch {
         saving.withLock {
-            _active.value?.takeIf { it.id != 0L }?.let { store.delete(it.id) }
+            val m = _active.value
+            if (m != null && save) store.save(MatchRules.abandon(m, now))
+            else m?.takeIf { it.id != 0L }?.let { store.delete(it.id) }
             _active.value = null
             _roll.value = null
         }
+        if (save) { _tab.value = Tab.Play; _stack.value = emptyList() }
     }
 
     /**

@@ -48,7 +48,7 @@ report as artifacts.
 | `game/CatalogImportTest` | OpenRift's catalog (sample fixture) to the app's libraries: original normal printing, other printings' codes, bans, straight apostrophes, legends named for their champion, battlefields, image ids |
 | `data/CardUpdatesTest` | In-app updates with a fake network: saved and installed, at most hourly, ETag and 304, "Check now", failures and too-little data keep the current data, pictures fetched once (404s not retried), new legend art cropped |
 | `stats/StatsTest` | Win rate (draw = a third), legends and opponents, decks, best run, going first vs second, evenings and months, periods |
-| `ui/AppTest` | Real app on Robolectric with a fixed clock: a full best-of-3 played through the counter, the dice, undo, restart mid-match (saved state), abandon, draw, history and stats screens, logging a past match, card library and filters, deck builder (views, runes, battlefields, sideboard/maybe, deck codes, banned cards), decks in matches, settings and accent, empty states; screenshots of each, and animation frames for GIFs. `AppDarkTest` reruns it all in dark mode |
+| `ui/AppTest` | Real app on Robolectric with a fixed clock: a full best-of-3 played through the counter, the dice, undo, restart mid-match (saved state), the match menu, abandon (discard, or save with the rest "not played"), draw, history and stats screens, logging a past match, card library and filters, deck builder (views, runes, battlefields, sideboard/maybe, deck codes, banned cards), decks in matches, settings and accent, empty states; screenshots of each, and animation frames for GIFs. `AppDarkTest` reruns it all in dark mode |
 
 Robolectric quirk: at phone sizes, **dialogs containing a text field never go idle**. The app has
 none: setup forms and the legend picker are screens/overlays, not dialogs. Dialogs without text fields
@@ -264,6 +264,13 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   player (tinted in their legend's first domain colour; game dots in a best of 3, filled per game won;
   the game time), and the match menu. After a tap on a score, both tiers read "−1 … · TAP TO UNDO".
   The dice roll under it. Point buttons carry their label underneath (CONQUER · HOLD · ABILITY).
+- **Match menu** (the capsule's ⋮; owner: the stock white dropdown looked off on the table): `MatchMenu`, a dark
+  panel in the capsule's style dropping into the owner's half, icon rows Draw game · Abandon match (red) · Settings.
+  **Abandon** asks (`AbandonPrompt`, title + "n games finished"): SAVE MATCH keeps it (`MatchRules.abandon`:
+  finished games stay, the game in progress and the rest of the format are "not played", `Match.abandoned`, JSON
+  field) or DISCARD deletes it. An abandoned match has **no winner**: grey "–" block in history, "ABANDONED"
+  header, hollow dots and "Not played" cards for the missing games; `Stats.record/form/bestRun` skip it, while its
+  finished games still count in per-game stats (legends' games, battlefields).
 - **Extras panel** (Lotus-style): a handle at each half's inner edge, at that player's left (the capsule
   holds the middle); drag it towards your edge (or tap) to open, back to close. Holds XP for now (`Game.xp`); a
   badge shows XP while closed. Buttons keep `OUTER_EDGE_MARGIN` free at each half's outer edge for

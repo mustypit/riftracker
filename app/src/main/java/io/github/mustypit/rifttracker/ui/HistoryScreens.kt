@@ -167,9 +167,9 @@ fun MatchDetailScreen(vm: MainViewModel, id: Long) {
     Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
-            HeaderBlock(onBack = { vm.back() }, color = C.outcome(r), ink = C.Black) {
+            HeaderBlock(onBack = { vm.back() }, color = if (m.abandoned) C.DrawGrey else C.outcome(r), ink = C.Black) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(when (r) { Outcome.WIN -> "VICTORY"; Outcome.LOSS -> "DEFEAT"; Outcome.DRAW -> "DRAW" }, style = Caps, color = C.Black, modifier = Modifier.weight(1f))
+                    Text(if (m.abandoned) "ABANDONED" else when (r) { Outcome.WIN -> "VICTORY"; Outcome.LOSS -> "DEFEAT"; Outcome.DRAW -> "DRAW" }, style = Caps, color = C.Black, modifier = Modifier.weight(1f))
                     Box {
                         IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Match options", tint = C.Black) }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -222,6 +222,18 @@ fun MatchDetailScreen(vm: MainViewModel, id: Long) {
                         ScoreChart(g, m.oppName.ifBlank { m.oppLegend })
                     }
                 }
+            }
+        }
+        // An abandoned match: the games it never got to.
+        items(MatchRules.notPlayed(m)) { k ->
+            Row(
+                Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                    .border(1.5.dp, C.Line, RoundedCornerShape(18.dp)).padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(12.dp).border(1.5.dp, C.Line, CircleShape))
+                Text("GAME ${m.games.size + k + 1}", style = Caps, color = C.Muted, modifier = Modifier.padding(start = 8.dp).weight(1f))
+                Text("Not played", color = C.Muted, fontWeight = FontWeight.Bold, fontSize = 13.sp)
             }
         }
         item {

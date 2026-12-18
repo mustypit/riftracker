@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onLast
@@ -40,6 +41,7 @@ import io.github.mustypit.rifttracker.game.Game
 import io.github.mustypit.rifttracker.game.Match
 import io.github.mustypit.rifttracker.game.MatchRules
 import io.github.mustypit.rifttracker.game.Outcome
+import io.github.mustypit.rifttracker.stats.Stats
 import io.github.mustypit.rifttracker.game.PointEvent
 import io.github.mustypit.rifttracker.game.PointKind
 import io.github.mustypit.rifttracker.game.Side
@@ -305,10 +307,10 @@ open class AppTest {
         rule.onNode(hasContentDescription("Zed score 2")).assertExists()
         rule.onAllNodes(hasContentDescription("Game time")).assertCountEquals(1)
 
-        // Abandon it: nothing saved.
+        // Abandon it without saving: nothing kept.
         rule.onNode(hasContentDescription("Match options")).performClick(); rule.waitForIdle()
         click("Abandon match")
-        click("Abandon")
+        click("DISCARD")
         rule.waitFor("Log a past match")
         assertTrue(saved().isEmpty())
         assertNull(runBlocking(Dispatchers.IO) { store.activeNow() })
@@ -327,6 +329,43 @@ open class AppTest {
         click("SAVE MATCH")
         rule.waitUntil(10_000) { saved().isNotEmpty() }
         assertEquals(Outcome.DRAW, MatchRules.result(saved().single()))
+    }
+
+    /**
+     * The match menu (dark panel) and abandoning a best of 3 after game 1, keeping it: the finished game
+     * stays, the game in progress and the one after are "not played", and it has no winner.
+     */
+    @Test
+    fun abandonAndSaveABestOfThree() {
+        launch()
+        pickLegend("Your legend", "Ahri"); pickLegend("Their legend", "Jinx")
+        click("START"); click("YOU")
+        press("You", "HOLD", 8)
+        rule.waitFor("YOU WIN GAME 1")
+        rule.onNode(hasText("JINX", substring = true)).performClick(); rule.waitForIdle()
+        press("Jinx", "CONQUER", 2)
+        rule.onNode(hasContentDescription("Match options")).performClick(); rule.waitForIdle()
+        screenShot("match_menu")
+        click("Abandon match")
+        rule.waitFor("1 game finished")
+        screenShot("abandon_prompt")
+        click("SAVE MATCH")
+        rule.waitUntil(10_000) { saved().isNotEmpty() }
+        val m = saved().single()
+        assertTrue(m.abandoned)
+        assertEquals(1, m.games.size)
+        assertEquals(2, MatchRules.notPlayed(m))
+        assertEquals(0, Stats.record(listOf(m)).total)
+        rule.waitFor("Log a past match")
+        click("Matches")
+        rule.onNode(hasContentDescription("Abandoned")).assertExists()
+        shot("history_abandoned")
+        rule.onNode(hasContentDescription("Abandoned")).performClick(); rule.waitForIdle()
+        rule.waitFor("ABANDONED")
+        shot("match_abandoned")
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("GAME 3"))
+        rule.onAllNodes(hasText("Not played")).assertCountEquals(2)
+        shot("match_abandoned_games")
     }
 
     @Test
@@ -829,7 +868,7 @@ open class AppTest {
             if (i % 2 == 1) rule.onNode(hasContentDescription("You games 1")).assertExists()
             shot("capsule_${i + 1}")
             rule.onNode(hasContentDescription("Match options")).performClick(); rule.waitForIdle()
-            click("Abandon match"); click("Abandon")
+            click("Abandon match"); click("DISCARD")
             rule.waitFor("Log a past match")
         }
     }

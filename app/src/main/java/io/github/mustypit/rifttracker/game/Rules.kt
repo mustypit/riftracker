@@ -151,6 +151,16 @@ object MatchRules {
         else -> Outcome.DRAW
     }
 
+    /**
+     * Ends the match early but keeps it: the finished games stay, the game in progress (if any) and
+     * the rest of the format are "not played", and the match gets no winner (see [Stats]).
+     */
+    fun abandon(m: Match, now: Long): Match =
+        m.copy(games = m.games.filter { it.isOver }, endedAt = now, abandoned = true)
+
+    /** How many games of an abandoned match were never played (0 for any other match). */
+    fun notPlayed(m: Match): Int = if (m.abandoned) (m.format.maxGames - m.games.size).coerceAtLeast(0) else 0
+
     /** "2–1", or "1–1–1" when there were draws. */
     fun scoreLine(m: Match): String {
         val d = draws(m)

@@ -1,45 +1,33 @@
 package io.github.mustypit.rifttracker.ui
 
-import androidx.compose.foundation.background
 import android.app.Activity
 import android.content.ContextWrapper
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.layout
-import kotlinx.coroutines.launch
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.offset
 import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.border
-import androidx.compose.ui.BiasAlignment
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
-import io.github.mustypit.rifttracker.game.Battlefields
-import io.github.mustypit.rifttracker.game.Dice
-import io.github.mustypit.rifttracker.game.D20
-import io.github.mustypit.rifttracker.game.V3
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.nativeCanvas
-import io.github.mustypit.rifttracker.game.Legends
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -47,77 +35,95 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Handshake
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import io.github.mustypit.rifttracker.game.Battlefields
+import io.github.mustypit.rifttracker.game.D20
+import io.github.mustypit.rifttracker.game.Dice
 import io.github.mustypit.rifttracker.game.Format
 import io.github.mustypit.rifttracker.game.Game
 import io.github.mustypit.rifttracker.game.GameRules
+import io.github.mustypit.rifttracker.game.Legends
 import io.github.mustypit.rifttracker.game.Match
 import io.github.mustypit.rifttracker.game.MatchRules
 import io.github.mustypit.rifttracker.game.Outcome
 import io.github.mustypit.rifttracker.game.PointKind
 import io.github.mustypit.rifttracker.game.Side
+import io.github.mustypit.rifttracker.game.V3
 import io.github.mustypit.rifttracker.game.formatDuration
 import kotlinx.coroutines.delay
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.material3.ripple
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.text.style.LineHeightStyle
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
+import kotlinx.coroutines.launch
 
 private fun Match.nameOf(side: Side) = if (side == Side.ME) "You" else oppName.ifBlank { oppLegend.ifBlank { "Opponent" } }
 
@@ -683,20 +689,77 @@ private fun MiddleCapsule(vm: MainViewModel, match: Match, game: Game?) {
         }
         Box {
             CapsuleButton(Icons.Default.MoreVert, "Match options", enabled = true) { menu = true }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text("Draw game") }, enabled = running, onClick = { menu = false; vm.drawGame() })
-                DropdownMenuItem(text = { Text("Abandon match") }, onClick = { menu = false; confirmAbandon = true })
-                DropdownMenuItem(text = { Text("Settings") }, onClick = { menu = false; vm.push(Screen.Settings) })
-            }
+            if (menu) MatchMenu(
+                running = running,
+                onDismiss = { menu = false },
+                onDraw = { menu = false; vm.drawGame() },
+                onAbandon = { menu = false; confirmAbandon = true },
+                onSettings = { menu = false; vm.push(Screen.Settings) },
+            )
         }
     }
-    if (confirmAbandon) {
-        AlertDialog(
-            onDismissRequest = { confirmAbandon = false },
-            title = { Text("Abandon this match?") },
-            confirmButton = { TextButton(onClick = { confirmAbandon = false; vm.abandonMatch() }) { Text("Abandon") } },
-            dismissButton = { TextButton(onClick = { confirmAbandon = false }) { Text("Cancel") } },
-        )
+    if (confirmAbandon) AbandonPrompt(
+        played = match.games.count { it.isOver },
+        onSave = { confirmAbandon = false; vm.abandonMatch(save = true) },
+        onDiscard = { confirmAbandon = false; vm.abandonMatch(save = false) },
+        onCancel = { confirmAbandon = false },
+    )
+}
+
+/**
+ * The match menu: a dark panel in the capsule's style that drops into the phone owner's half
+ * (the stock white dropdown looked out of place on the table).
+ */
+@Composable
+private fun MatchMenu(running: Boolean, onDismiss: () -> Unit, onDraw: () -> Unit, onAbandon: () -> Unit, onSettings: () -> Unit) {
+    val shape = RoundedCornerShape(22.dp)
+    val below = with(LocalDensity.current) { 50.dp.roundToPx() }
+    Popup(alignment = Alignment.TopEnd, offset = IntOffset(0, below), onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
+        Column(
+            Modifier.width(236.dp).shadow(18.dp, shape).clip(shape).background(Color(0xFF151618))
+                .border(1.dp, Color.White.copy(alpha = 0.12f), shape).padding(vertical = 6.dp),
+        ) {
+            MenuRow(Icons.Default.Handshake, "Draw game", Color.White, enabled = running, onClick = onDraw)
+            MenuRow(Icons.Default.Flag, "Abandon match", C.Red, enabled = true, onClick = onAbandon)
+            Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.1f)))
+            MenuRow(Icons.Default.Settings, "Settings", Color.White, enabled = true, onClick = onSettings)
+        }
+    }
+}
+
+@Composable
+private fun MenuRow(icon: ImageVector, label: String, tint: Color, enabled: Boolean, onClick: () -> Unit) {
+    val alpha = if (enabled) 1f else 0.35f
+    Row(
+        Modifier.fillMaxWidth().height(52.dp).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.size(34.dp).clip(CircleShape).background(tint.copy(alpha = 0.16f * alpha)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = tint.copy(alpha = alpha), modifier = Modifier.size(19.dp))
+        }
+        Text(label, color = Color.White.copy(alpha = alpha), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+    }
+}
+
+/** Ending a match early: keep it (games played so far, the rest "not played") or throw it away. */
+@Composable
+private fun AbandonPrompt(played: Int, onSave: () -> Unit, onDiscard: () -> Unit, onCancel: () -> Unit) {
+    Dialog(onDismissRequest = onCancel, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            Modifier.padding(horizontal = 24.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(C.Card).padding(22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text("Abandon match?", fontWeight = FontWeight.Black, fontSize = 22.sp, color = C.Ink, textAlign = TextAlign.Center)
+            Text(
+                if (played == 0) "No games finished" else "$played game${if (played == 1) "" else "s"} finished",
+                color = C.Muted, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp),
+            )
+            Spacer(Modifier.height(18.dp))
+            BigButton("SAVE MATCH", C.Solid, C.OnSolid, onClick = onSave)
+            Spacer(Modifier.height(10.dp))
+            BigButton("DISCARD", C.Red, C.Black, onClick = onDiscard)
+            TextButton(onClick = onCancel, modifier = Modifier.padding(top = 6.dp)) { Text("Cancel", color = C.Muted, fontWeight = FontWeight.Bold) }
+        }
     }
 }
 

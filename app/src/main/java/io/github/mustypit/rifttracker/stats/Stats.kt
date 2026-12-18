@@ -53,9 +53,11 @@ object Stats {
     fun deckMatches(matches: List<Match>, deckId: Long): List<Match> = matches.filter { it.deck?.id == deckId }.sortedByDescending { it.startedAt }
 
     /** The last [n] results, newest first. */
-    fun form(matches: List<Match>, n: Int = 5): List<Outcome> = matches.sortedByDescending { it.startedAt }.take(n).map { MatchRules.result(it) }
+    fun form(matches: List<Match>, n: Int = 5): List<Outcome> =
+        matches.filterNot { it.abandoned }.sortedByDescending { it.startedAt }.take(n).map { MatchRules.result(it) }
 
-    fun record(matches: List<Match>) = matches.fold(Record()) { r, m -> r + MatchRules.result(m) }
+    /** Abandoned matches have no winner, so they don't count here (their finished games still do, per game). */
+    fun record(matches: List<Match>) = matches.filterNot { it.abandoned }.fold(Record()) { r, m -> r + MatchRules.result(m) }
 
     fun inPeriod(matches: List<Match>, period: Period, now: Long): List<Match> {
         val days = period.days ?: return matches
@@ -84,7 +86,7 @@ object Stats {
     fun bestRun(matches: List<Match>): Int {
         var best = 0
         var run = 0
-        matches.sortedBy { it.startedAt }.forEach { m ->
+        matches.filterNot { it.abandoned }.sortedBy { it.startedAt }.forEach { m ->
             run = if (MatchRules.result(m) == Outcome.WIN) run + 1 else 0
             best = maxOf(best, run)
         }

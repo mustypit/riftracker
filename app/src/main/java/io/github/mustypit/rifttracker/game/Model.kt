@@ -61,6 +61,8 @@ data class Match(
     val logged: Boolean = false,
     /** The deck played, as it was when the match started (later edits don't change it). */
     val deck: Deck? = null,
+    /** Ended early from the match menu and saved: the games after the finished ones weren't played. */
+    val abandoned: Boolean = false,
 ) {
     val isFinished get() = endedAt != null
     fun durationMs(now: Long): Long = (endedAt ?: now) - startedAt

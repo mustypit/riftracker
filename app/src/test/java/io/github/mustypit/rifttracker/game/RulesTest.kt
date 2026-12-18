@@ -285,4 +285,20 @@ class MatchRulesTest {
         assertEquals("Jinx", bo3().opponentLabel)
         assertEquals("Morgan (Jinx)", bo3().copy(oppName = "Morgan").opponentLabel)
     }
+
+    @Test
+    fun abandoningKeepsFinishedGamesAndMarksTheRestNotPlayed() {
+        val g1 = Game(startedAt = 0, endedAt = 10, outcome = Outcome.WIN)
+        val inProgress = Game(startedAt = 20, events = listOf(PointEvent(OPP, CONQUER, 2, 5)))
+        val m = Match(format = Format.BO3, myLegend = "Ahri", oppLegend = "Jinx", startedAt = 0, games = listOf(g1, inProgress))
+        val a = MatchRules.abandon(m, now = 99)
+        assertTrue(a.abandoned)
+        assertEquals(99L, a.endedAt)
+        assertEquals(listOf(g1), a.games)       // the game in progress isn't kept
+        assertEquals(2, MatchRules.notPlayed(a)) // games 2 and 3
+        assertEquals(0, MatchRules.notPlayed(m)) // only abandoned matches have unplayed games
+        // Best of 1 abandoned mid-game: its only game is not played.
+        val bo1 = MatchRules.abandon(m.copy(format = Format.BO1, games = listOf(inProgress)), now = 5)
+        assertEquals(1, MatchRules.notPlayed(bo1))
+    }
 }

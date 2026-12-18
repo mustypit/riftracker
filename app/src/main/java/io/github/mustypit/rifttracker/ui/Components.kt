@@ -2,6 +2,8 @@ package io.github.mustypit.rifttracker.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -103,8 +105,12 @@ fun MatchRow(m: Match, onClick: () -> Unit, showMyLegend: Boolean = true) {
         Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.Card).clickable(onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(54.dp).height(64.dp).background(C.outcome(r)), contentAlignment = Alignment.Center) {
-            Text(when (r) { Outcome.WIN -> "W"; Outcome.LOSS -> "L"; Outcome.DRAW -> "D" }, fontWeight = FontWeight.Black, fontSize = 22.sp, color = C.Black)
+        Box(
+            Modifier.width(54.dp).height(64.dp).background(if (m.abandoned) C.DrawGrey else C.outcome(r)).semantics { if (m.abandoned) contentDescription = "Abandoned" },
+            contentAlignment = Alignment.Center,
+        ) {
+            // An abandoned match has no winner: a neutral block with a dash.
+            Text(if (m.abandoned) "–" else when (r) { Outcome.WIN -> "W"; Outcome.LOSS -> "L"; Outcome.DRAW -> "D" }, fontWeight = FontWeight.Black, fontSize = 22.sp, color = C.Black)
         }
         LegendAvatar(m.oppLegend, 40.dp, Modifier.padding(start = 12.dp))
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
@@ -116,6 +122,8 @@ fun MatchRow(m: Match, onClick: () -> Unit, showMyLegend: Boolean = true) {
             Text(MatchRules.scoreLine(m), fontWeight = FontWeight.Black, fontSize = 18.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.padding(top = 4.dp)) {
                 m.games.forEach { g -> Box(Modifier.size(8.dp).clip(RoundedCornerShape(2.dp)).background(g.outcome?.let(C::outcome) ?: C.Line)) }
+                // Games an abandoned match never got to: hollow squares.
+                repeat(MatchRules.notPlayed(m)) { Box(Modifier.size(8.dp).border(1.5.dp, C.Line, RoundedCornerShape(2.dp))) }
             }
         }
     }

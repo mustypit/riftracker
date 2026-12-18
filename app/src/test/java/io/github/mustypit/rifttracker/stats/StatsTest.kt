@@ -154,4 +154,15 @@ class BattlefieldStatsTest {
         assertEquals("Altar of Blood", game.battlefieldOf(Side.ME))
         assertNull(game.withBattlefield(Side.ME, null).battlefieldOf(Side.ME))
     }
+
+    @Test
+    fun abandonedMatchesHaveNoResultInTheRecordFormAndRuns() {
+        val won = m(WIN, time = "2026-11-06T20:00")
+        val abandoned = m(WIN, time = "2026-11-06T21:00").copy(abandoned = true)
+        val won2 = m(WIN, time = "2026-11-06T22:00")
+        val all = listOf(won, abandoned, won2)
+        assertEquals(2, Stats.record(all).total)
+        assertEquals(listOf(WIN, WIN), Stats.form(all))
+        assertEquals(2, Stats.bestRun(all)) // an abandoned match neither extends nor breaks a run
+    }
 }
