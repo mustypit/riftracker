@@ -19,8 +19,8 @@ match, browse the cards and build decks. Not affiliated with Riot Games.
   a card (alternate arts, overnumbered, signed, promos) with its Cardmarket price and a link to the shop.
 - **Decks:** build decks with the Riftbound rules checked as you go (copies, domains, signatures,
   runes, battlefields, banlist), with a sideboard and a maybeboard. While adding cards the deck stays in
-  view in a tray, piled by energy cost: tap or drag a card in, tap one in the tray for − / +, drag one out or onto another
-  board, pull the tray up for bigger cards, tap the champion to change it. View a deck as a list, a grid of
+  view in a tray, as a grid or in piles, grouped by type or by cost: tap or drag a card in, tap one in the tray for − / +, drag
+  one out or onto another board, pull the tray up to fan the piles out, tap the champion to change it. View a deck as a list, a grid of
   every card, or stacked with counts; group by type or cost and sort by energy or name. Energy curve,
   power vs runes, and each battlefield with what it does. Import and export **deck codes** (the format
   Piltover Archive, Riftmana and other deck sites use) or plain card lists. Pick a deck when you start

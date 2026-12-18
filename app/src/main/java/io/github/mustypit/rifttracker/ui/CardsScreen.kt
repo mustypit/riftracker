@@ -419,6 +419,8 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
             }
         }
         if (deck != null) {
+            val trayGrid by vm.trayGrid.collectAsState()
+            val trayByType by vm.trayByType.collectAsState()
             DeckTray(
                 deck, board, onBoard = { vm.addBoard.value = it },
                 onAdd = { c -> vm.editDeck(deck.id) { DeckRules.add(it, board, c) } }, onRemove = { c -> vm.editDeck(deck.id) { DeckRules.remove(it, board, c) } },
@@ -428,6 +430,7 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
                 onDragStart = { d, p -> drag = d; dragAt = p }, onDragMove = { dragAt = it }, onDrop = { drop() },
                 onBounds = { trayBounds = it }, onTabBounds = { b, r -> tabBounds[b] = r },
                 maxHeight = screenHeight, modifier = Modifier.align(Alignment.BottomCenter),
+                grid = trayGrid, onGrid = { vm.trayGrid.value = it }, byType = trayByType, onByType = { vm.trayByType.value = it },
             )
         }
         // The card being dragged, under the finger, tilted and lifted; dragged out of the tray it shows −1.

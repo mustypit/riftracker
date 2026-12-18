@@ -261,6 +261,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val deckSort = MutableStateFlow(DeckSort.Energy)
     /** Grid: one card per name with its count (Piltover's "stack duplicates"), else every copy. */
     val deckStacked = MutableStateFlow(false)
+    /** The deck tray's view (grid by default, owner) and grouping (by type by default, owner). */
+    val trayGrid = MutableStateFlow(true)
+    val trayByType = MutableStateFlow(true)
     /** Where taps go when adding cards: main deck, sideboard or maybeboard. */
     val addBoard = MutableStateFlow(Board.MAIN)
 

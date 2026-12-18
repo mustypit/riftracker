@@ -799,9 +799,28 @@ open class AppTest {
         tapTray(second, 1)
         repeat(2) { rule.onNode(hasContentDescription("Add one $second")).performClick(); rule.waitForIdle() }
         rule.onNode(hasContentDescription("Tray card $second, 3")).assertExists()
-        // The handle pulls the tray up: bigger cards.
-        rule.onNode(hasContentDescription("Expand tray")).performClick(); rule.waitForIdle()
+        // The tray opens as a grid grouped by type; Stacks lays it out as piles by cost (cards fly over:
+        // frames anim/tray_view_*), and pulled up by the handle the piles fan out (anim/tray_fan_*).
+        rule.onNode(hasContentDescription("Grid, on")).assertExists()
+        rule.onNode(hasContentDescription("Group by type")).assertExists()
+        fun frames(name: String, n: Int, action: () -> Unit) {
+            rule.mainClock.autoAdvance = false
+            action()
+            repeat(n) { i -> rule.onRoot().captureRoboImage("screenshots/anim/${name}_%03d.png".format(i)); rule.mainClock.advanceTimeBy(20) }
+            rule.mainClock.autoAdvance = true; rule.waitForIdle()
+        }
+        frames("tray_view", 28) { rule.onNode(hasContentDescription("Stacks")).performClick() }
+        rule.onNode(hasContentDescription("Stacks, on")).assertExists()
+        frames("tray_fan", 30) { rule.onNode(hasContentDescription("Expand tray")).performClick() }
         settleImages(); shot("24f_tray_expanded")
+        // One tap groups by cost only (and back).
+        frames("tray_group", 28) { rule.onNode(hasContentDescription("Group by type")).performClick() }
+        rule.onNode(hasContentDescription("Group by cost")).assertExists()
+        rule.onNode(hasContentDescription("Tray card $second, 3")).assertExists()
+        settleImages(); shot("24h_tray_by_cost")
+        rule.onNode(hasContentDescription("Group by cost")).performClick(); rule.waitForIdle()
+        rule.onNode(hasContentDescription("Grid")).performClick(); rule.waitForIdle()
+        settleImages(); shot("24i_tray_grid_up")
         rule.onNode(hasContentDescription("Shrink tray")).performClick(); rule.waitForIdle()
         // Tap the champion to pick another one, and back.
         rule.onNode(hasContentDescription("Change champion")).performClick(); rule.waitForIdle()
@@ -1184,6 +1203,41 @@ open class AppTest {
         rule.onNode(hasContentDescription("Matches tab", substring = true)).performClick(); rule.waitForIdle()
         rule.onNode(hasText("vs Mordekaiser")).assertExists()
         shot("36_deck_matches_tab")
+    }
+
+    /**
+     * The deck tray with a full deck: grid by type (the default), stacks, pulled up (piles fan out), by cost.
+     * Frames anim/trayfull_* (for GIFs) and screenshots 49*.
+     */
+    @Test
+    fun trayWithAFullDeck() {
+        val code = "CIAAAAAAAAAQCAAAA4AACAIAABMQAAILAAAAICIMDMOVOX3AM5UHIAIDAAACO6XYAEAQKAAABX3QDGACUABKIAQAAEBQAAAWDBOQCAQAABMHE"
+        launch()
+        click("Decks"); click("Import")
+        rule.onNode(hasSetTextAction() and hasText("Deck code or list", substring = true)).performTextInput(code); rule.waitForIdle()
+        click("IMPORT"); rule.waitFor("Imported deck")
+        addCards(); rule.waitFor("Search cards")
+        rule.onNode(hasContentDescription("Main 40 of 40")).assertExists()
+        settleImages(); shot("49_tray_full_grid")
+        var frame = 0
+        fun frames(n: Int, action: () -> Unit) {
+            rule.mainClock.autoAdvance = false
+            action()
+            // Frames once, from the light run (the dark run would write over them).
+            repeat(n) { if (prefix.isEmpty()) { if (it % 4 == 0) Thread.sleep(60); rule.onRoot().captureRoboImage("screenshots/anim/trayfull_%03d.png".format(frame++)) }; rule.mainClock.advanceTimeBy(20) }
+            rule.mainClock.autoAdvance = true; rule.waitForIdle()
+        }
+        frames(10) {}
+        frames(36) { rule.onNode(hasContentDescription("Stacks")).performClick() }
+        settleImages(); shot("49b_tray_full_stacks")
+        frames(40) { rule.onNode(hasContentDescription("Expand tray")).performClick() }
+        settleImages(); shot("49c_tray_full_fanned")
+        frames(36) { rule.onNode(hasContentDescription("Group by type")).performClick() }
+        settleImages(); shot("49d_tray_full_by_cost")
+        frames(36) { rule.onNode(hasContentDescription("Group by cost")).performClick() }
+        frames(36) { rule.onNode(hasContentDescription("Shrink tray")).performClick() }
+        frames(36) { rule.onNode(hasContentDescription("Grid")).performClick() }
+        frames(10) {}
     }
 
     /** Importing a deck code from a deck site, its sideboard and maybeboard. */
