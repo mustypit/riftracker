@@ -174,15 +174,21 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   Adding cards:
   `CardsScreen(deckId=…)`: the library limited to allowed cards, "n×" badges, and the **deck tray** (`ui/DeckTray.kt`,
   owner's pick "A3", Dec 2026: the old screen felt clunky without seeing the deck). The tray is a dark panel docked at the
-  bottom: champion, the board's count and bar, Main · Side · Maybe switch; then the board as **piles, one per energy cost,
-  names A–Z, no cost markers** (the order is the cue; `trayPiles`), in a sideways-scrolling row (piles' strips thin out
-  when a cost has many cards). Tap a library card to add one; **long-press and drag it onto the tray** to drop it in (the
-  tray lights up, a "+1" slot shows where it sorts in; `Modifier.dragToTray`: a long press released without moving opens
-  the card page, moving first scrolls). The tray scrolls to the pile of a card just added. **Tap a tray card**: it rises
-  a little and its ×n count slides from the top-right corner into a − ×n + stepper centred on its top edge (`TrayCard`,
-  240 ms; + greys out at the copy limit; placed with `layout`, not offset, so it stays centred). Back returns to the deck
-  (no Done button). `AppTest.deckBuilder` covers the stepper, the drag, screenshots `24b_tray_stepper` / `24c_tray_drag`
-  and frames `anim/tray_*`. Motion: counts and copy numbers roll, curve bars grow,
+  bottom: champion (tap: the legend's champions replace the piles, the chosen one outlined; `DeckRules.changeChampion`),
+  the board's count (no bar: owner, the number says it), Main · Side · Maybe tabs (no counts); then the board as **piles,
+  one per energy cost, names A–Z, no cost markers** (the order is the cue; `trayPiles`), in a sideways-scrolling row (strips
+  thin out when a cost has many cards). **The handle and header drag the tray** between collapsed (header only), normal and
+  pulled up (~86% of the screen), settling at the nearest; a tap on the handle toggles normal / up. Cards are 84 dp at
+  normal and grow to 128 dp as it's pulled up. Tap a library card to add one; **long-press and drag**: a library card onto
+  the tray adds it (tray lights up, a "+1" slot where it sorts in) or onto a tab adds it to that board; a tray card dragged
+  out of the tray takes a copy out ("−1" on it) or onto another tab moves it there (`DeckRules.move`). `Modifier.dragToTray`:
+  a long press released without moving opens the card page, moving first scrolls; taps are consumed. The dragged card
+  floats above the finger. The tray scrolls to the pile of a card just added. **Tap a tray card**: it rises a little and
+  its ×n count slides from the top-right corner into a − ×n + stepper centred on its top edge (`TrayCard`, 240 ms; + greys
+  out at the copy limit; placed with `layout`, not offset, so it stays centred); tapping it again, another card, or adding
+  closes it. Back returns to the deck (no Done button). `AppTest.deckBuilder` covers the stepper, drags in, out and to the
+  side, expanding and the champion (tests tap pile cards on their visible strip: lower down the next card covers them),
+  screenshots `24b`–`24g`   and frames `anim/tray_*`. Motion: counts and copy numbers roll, curve bars grow,
   views crossfade, + buttons squish. `AppTest.deckAnimationFrames` records `anim/deck*` frames. `MainViewModel.editDeck` keeps drafts and saves after each
   change. **Banlist**: `Card.banned` comes from OpenRift's `bans` (importer, refreshed weekly). Banned
   cards carry a red "BANNED" tag (`BannedTag`: on card pictures via `CardImage(showBanned)`, deck rows,

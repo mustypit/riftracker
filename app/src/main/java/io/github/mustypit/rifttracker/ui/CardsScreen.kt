@@ -68,6 +68,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -296,13 +297,28 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
     val board by vm.addBoard.collectAsState()
     val grid = if (deckId == null) vm.cardsGrid else rememberLazyGridState()
     // The deck tray: a card being dragged onto it (root position), where the tray is, the last card added.
-    var dragged by remember { mutableStateOf<Card?>(null) }
+    var drag by remember { mutableStateOf<TrayDrag?>(null) }
     var dragAt by remember { mutableStateOf(Offset.Zero) }
     var trayBounds by remember { mutableStateOf(Rect.Zero) }
+    val tabBounds = remember { mutableStateMapOf<Board, Rect>() }
     var rootAt by remember { mutableStateOf(Offset.Zero) }
     var lastAdded by remember { mutableStateOf<Card?>(null) }
-    val overTray = dragged != null && trayBounds.contains(dragAt)
-    fun addToDeck(c: Card) { deck?.let { d -> vm.editDeck(d.id) { DeckRules.add(it, board, c) }; lastAdded = c } }
+    val overTab = drag?.let { tabBounds.entries.firstOrNull { (_, r) -> r.contains(dragAt) }?.key }
+    val overTray = drag != null && overTab == null && trayBounds.contains(dragAt)
+    fun addToDeck(c: Card, to: Board = board) { deck?.let { d -> vm.editDeck(d.id) { DeckRules.add(it, to, c) }; if (to == board) lastAdded = c } }
+    // Letting go of a dragged card: onto a board's tab (a library card is added there, a tray card moves
+    // there), onto the tray (a library card is added), or anywhere else (a tray card comes out, one copy).
+    fun drop() {
+        val d = drag ?: return
+        val dk = deck ?: return
+        when {
+            overTab != null && d.fromTray -> if (overTab != board) vm.editDeck(dk.id) { DeckRules.move(it, d.card, board, overTab) }
+            overTab != null -> addToDeck(d.card, overTab)
+            overTray -> if (!d.fromTray) addToDeck(d.card)
+            d.fromTray -> vm.editDeck(dk.id) { DeckRules.remove(it, board, d.card) }
+        }
+        drag = null
+    }
     fun update(f: (CardQuery) -> CardQuery) { vm.cardSearch.value = f(vm.cardSearch.value) }
     BackHandler(enabled = filtersOpen) { vm.cardFiltersOpen.value = false }
     // Scrolling back up brings the search bar down over the grid; scrolling on down tucks it away.
@@ -317,9 +333,12 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
         }
     }
 
-    Box(modifier.fillMaxSize().nestedScroll(scrollWatch).onGloballyPositioned { rootAt = it.positionInRoot() }) {
+    val density = LocalDensity.current
+    BoxWithConstraints(modifier.fillMaxSize().nestedScroll(scrollWatch).onGloballyPositioned { rootAt = it.positionInRoot() }) {
+        val screenHeight = maxHeight
+        val trayHeight = with(density) { trayBounds.height.toDp() }
         LazyVerticalGrid(
-            columns = GridCells.Fixed(3), state = grid, modifier = Modifier.fillMaxSize().padding(bottom = if (deck != null) DECK_TRAY_HEIGHT - 20.dp else 0.dp),
+            columns = GridCells.Fixed(3), state = grid, modifier = Modifier.fillMaxSize().padding(bottom = if (deck != null) (trayHeight - 20.dp).coerceAtLeast(0.dp) else 0.dp),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -372,7 +391,7 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
             }
             items(results, key = { it.slug }, span = { GridItemSpan(if (it.landscape) maxLineSpan else 1) }) { c ->
                 var at by remember { mutableStateOf<LayoutCoordinates?>(null) }
-                Box(Modifier.onGloballyPositioned { at = it }.graphicsLayer { alpha = if (dragged?.slug == c.slug) 0.4f else 1f }) {
+                Box(Modifier.onGloballyPositioned { at = it }.graphicsLayer { alpha = if (drag?.fromTray == false && drag?.card?.slug == c.slug) 0.4f else 1f }) {
                     CardImage(
                         c,
                         Modifier.shadow(2.dp, RoundedCornerShape(7.dp))
@@ -381,9 +400,9 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
                                 // Adding to a deck: tap adds; long press lifts it to drag onto the tray.
                                 else m.dragToTray(
                                     c.slug, toRoot = { p -> at?.localToRoot(p) ?: p },
-                                    onTap = { addToDeck(c) }, onOpen = { dragged = null; vm.push(Screen.CardDetail(c.slug)) },
-                                    onLift = { p -> dragged = c; dragAt = p }, onMove = { p -> dragAt = p },
-                                    onDrop = { if (trayBounds.contains(dragAt)) addToDeck(c); dragged = null },
+                                    onTap = { addToDeck(c) }, onOpen = { drag = null; vm.push(Screen.CardDetail(c.slug)) },
+                                    onLift = { p -> drag = TrayDrag(c, fromTray = false); dragAt = p }, onMove = { p -> dragAt = p },
+                                    onDrop = { drop() },
                                 )
                             }
                             .semantics { contentDescription = "Card ${c.name}" },
@@ -402,23 +421,33 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
         if (deck != null) {
             DeckTray(
                 deck, board, onBoard = { vm.addBoard.value = it },
-                onAdd = { addToDeck(it) }, onRemove = { c -> vm.editDeck(deck.id) { DeckRules.remove(it, board, c) } },
-                dropping = overTray, ghost = dragged, scrollTo = if (overTray) dragged else lastAdded,
-                onBounds = { trayBounds = it }, modifier = Modifier.align(Alignment.BottomCenter),
+                onAdd = { c -> vm.editDeck(deck.id) { DeckRules.add(it, board, c) } }, onRemove = { c -> vm.editDeck(deck.id) { DeckRules.remove(it, board, c) } },
+                onChampion = { c -> vm.editDeck(deck.id) { DeckRules.changeChampion(it, c) } }, onOpen = { vm.push(Screen.CardDetail(it.slug)) },
+                drag = drag, dropping = overTray, hoverBoard = overTab?.takeIf { it != board || drag?.fromTray == false },
+                scrollTo = if (overTray) drag?.card else lastAdded,
+                onDragStart = { d, p -> drag = d; dragAt = p }, onDragMove = { dragAt = it }, onDrop = { drop() },
+                onBounds = { trayBounds = it }, onTabBounds = { b, r -> tabBounds[b] = r },
+                maxHeight = screenHeight, modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
-        // The card being dragged, under the finger, tilted and lifted.
-        dragged?.let { c ->
-            val density = LocalDensity.current
+        // The card being dragged, under the finger, tilted and lifted; dragged out of the tray it shows −1.
+        drag?.let { d ->
             val w = 104.dp
             val h = w * (1039f / 744f)
-            CardImage(
-                c,
+            val out = d.fromTray && !trayBounds.contains(dragAt) && overTab == null
+            Box(
                 Modifier.zIndex(10f).offset {
-                    IntOffset((dragAt.x - rootAt.x - with(density) { w.toPx() } / 2).toInt(), (dragAt.y - rootAt.y - with(density) { h.toPx() } * 0.7f).toInt())
-                }.width(w).graphicsLayer { rotationZ = -7f; scaleX = 1.04f; scaleY = 1.04f; shadowElevation = 22.dp.toPx(); shape = RoundedCornerShape(9.dp); clip = true },
-                corner = 9.dp,
-            )
+                    // Above the finger, so what's under it (the tray, a board's tab) stays visible.
+                    IntOffset((dragAt.x - rootAt.x - with(density) { w.toPx() } / 2).toInt(), (dragAt.y - rootAt.y - with(density) { h.toPx() + 18.dp.toPx() }).toInt())
+                }.width(w).graphicsLayer { rotationZ = -7f; scaleX = 1.04f; scaleY = 1.04f },
+            ) {
+                CardImage(d.card, Modifier.fillMaxWidth().graphicsLayer { shadowElevation = 22.dp.toPx(); shape = RoundedCornerShape(9.dp); clip = true; alpha = if (out) 0.8f else 1f }, corner = 9.dp)
+                if (out) Text(
+                    "−1", color = Color.White, fontWeight = FontWeight.Black, fontSize = 16.sp,
+                    modifier = Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-8).dp).clip(RoundedCornerShape(10.dp)).background(C.Red).padding(horizontal = 8.dp, vertical = 2.dp)
+                        .semantics { contentDescription = "Drop to take one out" },
+                )
+            }
         }
         AnimatedVisibility(
             barShown && headerGone, modifier = Modifier.align(Alignment.TopCenter),

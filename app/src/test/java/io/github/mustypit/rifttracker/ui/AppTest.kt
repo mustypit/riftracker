@@ -765,6 +765,52 @@ open class AppTest {
         rule.onNode(hasSetTextAction() and hasText("Search cards", substring = true)).performTextClearance(); rule.waitForIdle()
         type("Search cards", picks.last().name)
         rule.onNode(hasContentDescription("Card ${picks.last().name}")).performClick(); rule.waitForIdle()
+        // Dragging a tray card out of the tray takes a copy out; onto the Side tab moves it there.
+        fun dragTray(name: String, n: Int, to: Offset) {
+            // Press the card's visible strip (its top): lower down, the next card in the pile covers it.
+            val box = rule.onNode(hasContentDescription("Tray card $name, $n")).fetchSemanticsNode().boundsInRoot
+            val from = Offset(box.center.x, box.top + 12f)
+            rule.onNode(hasContentDescription("Tray card $name, $n")).performTouchInput {
+                val start = Offset(centerX, 12f)
+                down(start); advanceEventTime(800)
+                repeat(10) { k -> moveTo(start + (to - from) * ((k + 1) / 10f)) }
+            }
+            rule.waitForIdle()
+        }
+        val second = picks[1].name
+        val outside = rule.onNode(hasContentDescription("Deck tray")).fetchSemanticsNode().boundsInRoot.let { Offset(it.center.x, it.top - 300f) }
+        dragTray(second, 3, outside)
+        rule.onNode(hasContentDescription("Drop to take one out")).assertExists()
+        settleImages(); shot("24d_tray_drag_out")
+        rule.onNode(hasContentDescription("Tray card $second, 3")).performTouchInput { up() }; rule.waitForIdle()
+        rule.onNode(hasContentDescription("Tray card $second, 2")).assertExists()
+        val sideTab = rule.onNode(hasContentDescription("Add to side")).fetchSemanticsNode().boundsInRoot.center
+        dragTray(second, 2, sideTab)
+        settleImages(); shot("24e_tray_drag_to_side")
+        rule.onNode(hasContentDescription("Tray card $second, 2")).performTouchInput { up() }; rule.waitForIdle()
+        rule.onNode(hasContentDescription("Tray card $second, 1")).assertExists()
+        // Put the deck back as it was (10 main, nothing on the side): add one back, then the side copy out.
+        // (Tap a tray card on its visible strip, as a finger would: lower down, the next card covers it.)
+        fun tapTray(name: String, n: Int) { rule.onNode(hasContentDescription("Tray card $name, $n")).performTouchInput { click(Offset(centerX, 12f)) }; rule.waitForIdle() }
+        rule.onNode(hasContentDescription("Add to side")).performClick(); rule.waitForIdle()
+        tapTray(second, 1)
+        rule.onNode(hasContentDescription("Remove one $second")).performClick(); rule.waitForIdle()
+        rule.onNode(hasContentDescription("Add to main", substring = true)).performClick(); rule.waitForIdle()
+        tapTray(second, 1)
+        repeat(2) { rule.onNode(hasContentDescription("Add one $second")).performClick(); rule.waitForIdle() }
+        rule.onNode(hasContentDescription("Tray card $second, 3")).assertExists()
+        // The handle pulls the tray up: bigger cards.
+        rule.onNode(hasContentDescription("Expand tray")).performClick(); rule.waitForIdle()
+        settleImages(); shot("24f_tray_expanded")
+        rule.onNode(hasContentDescription("Shrink tray")).performClick(); rule.waitForIdle()
+        // Tap the champion to pick another one, and back.
+        rule.onNode(hasContentDescription("Change champion")).performClick(); rule.waitForIdle()
+        settleImages(); shot("24g_tray_champion")
+        rule.onNode(hasContentDescription("Champion Kai'Sa, Survivor, chosen")).assertExists()
+        rule.onNode(hasContentDescription("Champion Kai'Sa, Rebel")).performClick(); rule.waitForIdle()
+        rule.onNode(hasContentDescription("Change champion")).performClick(); rule.waitForIdle()
+        rule.onNode(hasContentDescription("Champion Kai'Sa, Rebel, chosen")).assertExists()
+        rule.onNode(hasContentDescription("Champion Kai'Sa, Survivor")).performClick(); rule.waitForIdle()
         rule.onNode(hasSetTextAction() and hasText("Search cards", substring = true)).performTextClearance(); rule.waitForIdle()
         val offDomain = io.github.mustypit.rifttracker.game.Cards.all.first { it.type == "unit" && it.domainList == listOf(io.github.mustypit.rifttracker.game.Domain.CALM) }
         type("Search cards", offDomain.name)

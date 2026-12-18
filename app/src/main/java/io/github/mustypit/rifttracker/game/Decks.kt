@@ -127,6 +127,22 @@ object DeckRules {
         return d
     }
 
+    /**
+     * Makes [to] the deck's chosen champion. The old champion's chosen copy leaves the main deck (its other
+     * copies stay as ordinary cards); the new one gets a copy if it has none yet, otherwise one of its copies
+     * becomes the chosen one. Only a champion of the deck's legend can be chosen.
+     */
+    fun changeChampion(deck: Deck, to: Card): Deck {
+        if (deck.champion == to.slug) return deck
+        val legend = legendOf(deck) ?: return deck
+        if (champions(legend).none { it.slug == to.slug }) return deck
+        var d = deck
+        d.champion?.let(Cards::bySlug)?.let { old -> d = remove(d, Board.MAIN, old) }
+        d = d.copy(champion = to.slug)
+        if (d.count(to.slug) == 0) d = d.withBoard(Board.MAIN, d.main + (to.slug to 1))
+        return d
+    }
+
     /** One more rune of [d], taken from the other domain: the rune deck always stays at 12. */
     fun addRune(deck: Deck, d: Domain): Deck {
         val ds = domains(deck)

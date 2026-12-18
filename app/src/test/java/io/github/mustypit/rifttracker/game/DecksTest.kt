@@ -32,6 +32,26 @@ class DecksTest {
     }
 
     @Test
+    fun changingTheChampion() {
+        val d = DeckRules.newDeck(legend, champion)
+        assertEquals(1, d.count(champion.slug))
+        val rebel = card("Kai'Sa, Rebel")
+        // The old champion's chosen copy leaves; the new one comes in as one copy.
+        val e = DeckRules.changeChampion(d, rebel)
+        assertEquals(rebel.slug, e.champion)
+        assertEquals(0, e.count(champion.slug))
+        assertEquals(1, e.count(rebel.slug))
+        assertEquals(d.mainSize, e.mainSize)
+        // A champion already in the deck: one of its copies becomes the chosen one (no extra copy).
+        val withCopies = DeckRules.add(DeckRules.add(d, rebel), rebel)
+        val f = DeckRules.changeChampion(withCopies, rebel)
+        assertEquals(2, f.count(rebel.slug))
+        // Not a champion of this legend: nothing changes.
+        val other = Cards.all.first { it.isChampion && it.type == "unit" && "Kai'Sa" !in it.tags }
+        assertEquals(d, DeckRules.changeChampion(d, other))
+    }
+
+    @Test
     fun newDeckAndChampions() {
         assertEquals(listOf("Kai'Sa, Evolutionary", "Kai'Sa, Rebel", "Kai'Sa, Survivor").sorted(), DeckRules.champions(legend).map { it.name }.sorted())
         val d = DeckRules.newDeck(legend, champion)

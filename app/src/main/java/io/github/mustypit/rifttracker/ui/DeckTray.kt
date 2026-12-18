@@ -1,12 +1,16 @@
 package io.github.mustypit.rifttracker.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +35,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,6 +54,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -69,19 +75,25 @@ import io.github.mustypit.rifttracker.game.Card
 import io.github.mustypit.rifttracker.game.Cards
 import io.github.mustypit.rifttracker.game.Deck
 import io.github.mustypit.rifttracker.game.DeckRules
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** The tray's own dark surface (the same in light and dark mode, like the counter's capsule). */
 private val TrayColor = Color(0xFF151618)
-private val TRAY_CARD = 70.dp
-private val PEEK = 22.dp
-/** Height of a whole card at [TRAY_CARD] wide. */
-private val TRAY_CARD_HEIGHT = TRAY_CARD * (1039f / 744f)
+/** Card width in the tray at its normal height, and when pulled all the way up. */
+private val CARD_NORMAL = 84.dp
+private val CARD_BIG = 128.dp
+private const val CARD_RATIO = 1039f / 744f
 /** Room above the piles for a tapped card's stepper, which sits on the card's top edge. */
 private val STEPPER_ROOM = 20.dp
-/** The piles' area: up to this tall, so the tray keeps one height whatever the deck holds. */
-private val PILES_HEIGHT = 222.dp
-val DECK_TRAY_HEIGHT = 22.dp + 44.dp + 6.dp + PILES_HEIGHT + 8.dp
+/** Handle + header, above the piles. */
+private val TRAY_TOP = 22.dp + 44.dp + 6.dp
+private val TRAY_COLLAPSED = TRAY_TOP + 10.dp
+/** Normal height: a whole card plus three strips above it. */
+private val TRAY_NORMAL = TRAY_TOP + STEPPER_ROOM + CARD_NORMAL * CARD_RATIO + CARD_NORMAL * 0.31f * 3 + 16.dp
+
+/** Where a card being dragged would go if let go now (drawn by the screen, resolved by [CardsScreen]). */
+data class TrayDrag(val card: Card, val fromTray: Boolean)
 
 /**
  * The cards of a board in tray order: one pile per energy cost, cheapest first, names A–Z in a pile
@@ -97,56 +109,90 @@ fun trayPiles(deck: Deck, board: Board, extra: Card? = null): List<List<Pair<Car
 
 /**
  * The deck tray (owner's pick "A3"): the board being added to, always in view while adding cards.
- * Tap a card to turn its count into a − / + stepper; [ghost] is a card being dragged over the tray
- * (shown as a "+1" slot where it will sort in).
+ * Its handle drags it between collapsed, normal and pulled up (bigger cards); a tap on the handle
+ * toggles normal / pulled up. Tap a card for a − / + stepper; long-press to drag it out (a copy comes
+ * out) or onto another board's tab (it moves). Tap the champion to change it.
  */
 @Composable
 fun DeckTray(
     deck: Deck, board: Board, onBoard: (Board) -> Unit,
-    onAdd: (Card) -> Unit, onRemove: (Card) -> Unit,
-    dropping: Boolean, ghost: Card?, scrollTo: Card?,
-    onBounds: (Rect) -> Unit, modifier: Modifier = Modifier,
+    onAdd: (Card) -> Unit, onRemove: (Card) -> Unit, onChampion: (Card) -> Unit, onOpen: (Card) -> Unit,
+    drag: TrayDrag?, dropping: Boolean, hoverBoard: Board?, scrollTo: Card?,
+    onDragStart: (TrayDrag, Offset) -> Unit, onDragMove: (Offset) -> Unit, onDrop: () -> Unit,
+    onBounds: (Rect) -> Unit, onTabBounds: (Board, Rect) -> Unit,
+    maxHeight: Dp, modifier: Modifier = Modifier,
 ) {
     var selected by remember(board) { mutableStateOf<String?>(null) }
-    val piles = trayPiles(deck, board, ghost.takeIf { dropping })
+    var picking by remember { mutableStateOf(false) }
+    val big = (maxHeight * 0.86f).coerceAtLeast(TRAY_NORMAL)
+    val height = remember { Animatable(TRAY_NORMAL, Dp.VectorConverter) }
+    val scope = rememberCoroutineScope()
+    fun settle(to: Dp) { selected = null; scope.launch { height.animateTo(to, spring(dampingRatio = 0.85f, stiffness = 500f)) } }
+    // Cards grow as the tray is pulled up past its normal height.
+    val grow = ((height.value - TRAY_NORMAL) / (big - TRAY_NORMAL)).coerceIn(0f, 1f)
+    val cardW = lerp(CARD_NORMAL, CARD_BIG, grow)
+    val peek = cardW * 0.31f
+    val pilesHeight = (height.value - TRAY_TOP - 8.dp).coerceAtLeast(0.dp)
+
+    val piles = trayPiles(deck, board, drag?.card.takeIf { dropping && drag?.fromTray == false })
     val list = remember(board) { LazyListState() }
     // A card just added (tap or drop): bring its pile into view.
     LaunchedEffect(scrollTo, board) {
+        selected = null
         val i = scrollTo?.let { c -> piles.indexOfFirst { p -> p.any { it.first.slug == c.slug } } } ?: -1
         if (i >= 0) list.animateScrollToItem(i)
     }
     val shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     Column(
-        modifier.fillMaxWidth().shadow(18.dp, shape).clip(shape).background(TrayColor)
+        modifier.fillMaxWidth().height(height.value).shadow(18.dp, shape).clip(shape).background(TrayColor)
             // Lit while a card is dragged over it; otherwise a faint edge so it reads in dark mode too.
             .border(if (dropping) 2.dp else 1.dp, if (dropping) C.Accent else Color.White.copy(alpha = 0.08f), shape)
             .onGloballyPositioned { onBounds(it.boundsInRoot()) }
-            // A tap on the tray's background puts a stepper away.
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { selected = null }
             .semantics { contentDescription = "Deck tray" }
             .navigationBarsPadding(),
     ) {
-        Box(Modifier.padding(top = 8.dp, bottom = 10.dp).align(Alignment.CenterHorizontally).size(40.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.3f)))
-        TrayHeader(deck, board, onBoard)
-        LazyRow(
-            state = list, modifier = Modifier.padding(top = 6.dp, bottom = 8.dp).fillMaxWidth().height(PILES_HEIGHT),
+        // The handle and header drag the tray up and down; it settles at the nearest height.
+        Column(
+            Modifier.pointerInput(big) {
+                detectVerticalDragGestures(
+                    onDragEnd = { settle(listOf(TRAY_COLLAPSED, TRAY_NORMAL, big).minBy { (it - height.value).value.let(Math::abs) }) },
+                ) { change, dy -> change.consume(); scope.launch { height.snapTo((height.value - dy.toDp()).coerceIn(TRAY_COLLAPSED, big)) } }
+            },
+        ) {
+            val up = height.value > TRAY_NORMAL + 4.dp
+            Box(
+                Modifier.fillMaxWidth().height(22.dp).clickable { settle(if (up) TRAY_NORMAL else big) }
+                    .semantics { contentDescription = if (up) "Shrink tray" else "Expand tray" },
+                contentAlignment = Alignment.Center,
+            ) { Box(Modifier.size(40.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.3f))) }
+            TrayHeader(
+                deck, board, onBoard, hoverBoard, onTabBounds,
+                onFace = { picking = !picking; if (height.value < TRAY_NORMAL) settle(TRAY_NORMAL) }, picking = picking,
+            )
+        }
+        if (picking) ChampionRow(deck, cardW, pilesHeight) { c -> onChampion(c); picking = false }
+        else LazyRow(
+            state = list, modifier = Modifier.padding(top = 6.dp).fillMaxWidth().height(pilesHeight),
             contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = STEPPER_ROOM),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top,
         ) {
             items(piles, key = { p -> p.first().first.energy ?: 0 }) { pile ->
                 // Many different cards at one cost: the strips get thinner so the pile still fits.
-                val room = PILES_HEIGHT - STEPPER_ROOM - TRAY_CARD_HEIGHT - 8.dp
-                val peek = if (pile.size <= 1) PEEK else minOf(PEEK, room / (pile.size - 1))
-                Column(Modifier.width(TRAY_CARD)) {
+                val cardH = cardW * CARD_RATIO
+                val room = pilesHeight - STEPPER_ROOM - cardH - 8.dp
+                val strip = if (pile.size <= 1) peek else minOf(peek, (room / (pile.size - 1)).coerceAtLeast(10.dp))
+                Column(Modifier.width(cardW)) {
                     pile.forEachIndexed { i, (card, n) ->
                         val last = i == pile.lastIndex
-                        val isGhost = dropping && ghost?.slug == card.slug && n == 0
-                        Box(Modifier.height(if (last) TRAY_CARD_HEIGHT else peek).zIndex(if (selected == card.slug) 2f else 0f)) {
-                            if (isGhost) GhostSlot(if (last) TRAY_CARD_HEIGHT else peek)
+                        val isGhost = dropping && drag?.card?.slug == card.slug && n == 0
+                        Box(Modifier.height(if (last) cardH else strip).zIndex(if (selected == card.slug) 2f else 0f)) {
+                            if (isGhost) GhostSlot(cardW, if (last) cardH else strip)
                             else TrayCard(
-                                card, n, deck, board, selected == card.slug,
+                                card, n, deck, board, cardW, selected == card.slug, lifted = drag?.fromTray == true && drag.card.slug == card.slug,
                                 onTap = { selected = if (selected == card.slug) null else card.slug },
+                                onOpen = { onOpen(card) },
                                 onAdd = { onAdd(card) }, onRemove = { onRemove(card); if (n <= 1) selected = null },
+                                onLift = { p -> selected = null; onDragStart(TrayDrag(card, fromTray = true), p) }, onMove = onDragMove, onDrop = onDrop,
                             )
                         }
                     }
@@ -157,10 +203,19 @@ fun DeckTray(
 }
 
 @Composable
-private fun TrayHeader(deck: Deck, board: Board, onBoard: (Board) -> Unit) {
+private fun TrayHeader(
+    deck: Deck, board: Board, onBoard: (Board) -> Unit, hoverBoard: Board?, onTabBounds: (Board, Rect) -> Unit,
+    onFace: () -> Unit, picking: Boolean,
+) {
     Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        // The chosen champion (or the legend): tap to pick another champion.
         val face = (deck.champion ?: deck.legend).let(Cards::bySlug)
-        if (face != null) CardImage(face, Modifier.width(30.dp), corner = 5.dp, showBanned = false, printing = deck.printingOf(face))
+        if (face != null) CardImage(
+            face,
+            Modifier.width(30.dp).clip(RoundedCornerShape(5.dp)).border(if (picking) 2.dp else 0.dp, if (picking) C.Accent else Color.Transparent, RoundedCornerShape(5.dp))
+                .clickable(onClick = onFace).semantics { contentDescription = "Change champion" },
+            corner = 5.dp, showBanned = false, printing = deck.printingOf(face),
+        )
         val n = deck.board(board).values.sum()
         val of = when (board) { Board.MAIN -> DeckRules.MAIN_SIZE; Board.SIDE -> DeckRules.SIDEBOARD; Board.MAYBE -> null }
         Column(Modifier.weight(1f)) {
@@ -168,23 +223,19 @@ private fun TrayHeader(deck: Deck, board: Board, onBoard: (Board) -> Unit) {
                 RollingNumber(n) { Text("$it", color = Color.White, fontWeight = FontWeight.Black, fontSize = 22.sp, lineHeight = 22.sp) }
                 if (of != null) Text(" / $of", color = Color.White.copy(alpha = 0.55f), fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, modifier = Modifier.padding(bottom = 2.dp))
             }
-            if (of != null) {
-                val fill by animateFloatAsState((n.toFloat() / of).coerceIn(0f, 1f), tween(250), label = "tray fill")
-                Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = 0.12f))) {
-                    Box(Modifier.fillMaxWidth(fill).height(5.dp).clip(RoundedCornerShape(3.dp)).background(if (n == of) C.Green else C.Red))
-                }
-            }
         }
-        // Where taps and drops go.
+        // Where taps and drops go; a tray card dropped on another board's tab moves there.
         Row(Modifier.clip(RoundedCornerShape(11.dp)).background(Color.White.copy(alpha = 0.1f)).padding(3.dp)) {
             Board.entries.forEach { b ->
-                val count = deck.board(b).values.sum()
                 val on = b == board
+                val hover = b == hoverBoard
                 Text(
-                    if (b == Board.MAIN) b.label else "${b.label} $count",
+                    b.label,
                     color = if (on) C.OnAccent else Color.White.copy(alpha = 0.7f), fontWeight = FontWeight.ExtraBold, fontSize = 12.sp,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (on) C.Accent else Color.Transparent)
-                        .clickable { onBoard(b) }.semantics { contentDescription = "Add to ${b.label.lowercase()}, $count" + if (on) ", on" else "" }
+                    modifier = Modifier.onGloballyPositioned { onTabBounds(b, it.boundsInRoot()) }
+                        .clip(RoundedCornerShape(8.dp)).background(if (on) C.Accent else if (hover) C.Accent.copy(alpha = 0.3f) else Color.Transparent)
+                        .border(if (hover) 2.dp else 0.dp, if (hover) C.Accent else Color.Transparent, RoundedCornerShape(8.dp))
+                        .clickable { onBoard(b) }.semantics { contentDescription = "Add to ${b.label.lowercase()}" + if (on) ", on" else "" }
                         .padding(horizontal = 9.dp, vertical = 5.dp),
                 )
             }
@@ -192,19 +243,45 @@ private fun TrayHeader(deck: Deck, board: Board, onBoard: (Board) -> Unit) {
     }
 }
 
+/** The legend's champions, the chosen one outlined: tap one to make it the deck's champion. */
+@Composable
+private fun ChampionRow(deck: Deck, cardW: Dp, height: Dp, onPick: (Card) -> Unit) {
+    val options = DeckRules.legendOf(deck)?.let(DeckRules::champions).orEmpty()
+    LazyRow(
+        Modifier.padding(top = 10.dp).fillMaxWidth().height(height),
+        contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top,
+    ) {
+        items(options, key = { it.slug }) { c ->
+            val chosen = c.slug == deck.champion
+            CardImage(
+                c,
+                Modifier.width(cardW).clip(RoundedCornerShape(7.dp)).border(if (chosen) 3.dp else 0.dp, if (chosen) C.Accent else Color.Transparent, RoundedCornerShape(7.dp))
+                    .clickable { onPick(c) }.semantics { contentDescription = "Champion ${c.name}" + if (chosen) ", chosen" else "" },
+                corner = 7.dp,
+            )
+        }
+    }
+}
+
 /**
  * One card in a pile. Its ×n count sits in the top-right corner; tapped, the card rises a little and
- * the count slides to the middle of the top edge, growing into the − ×n + stepper.
+ * the count slides to the middle of the top edge, growing into the − ×n + stepper. A long press lifts
+ * it to drag (see [dragToTray]).
  */
 @Composable
-private fun TrayCard(card: Card, n: Int, deck: Deck, board: Board, open: Boolean, onTap: () -> Unit, onAdd: () -> Unit, onRemove: () -> Unit) {
+private fun TrayCard(
+    card: Card, n: Int, deck: Deck, board: Board, width: Dp, open: Boolean, lifted: Boolean,
+    onTap: () -> Unit, onOpen: () -> Unit, onAdd: () -> Unit, onRemove: () -> Unit,
+    onLift: (Offset) -> Unit, onMove: (Offset) -> Unit, onDrop: () -> Unit,
+) {
     val p by animateFloatAsState(if (open) 1f else 0f, tween(240), label = "tray card")
     val canAdd = DeckRules.add(deck, board, card) != deck
+    var at by remember { mutableStateOf<LayoutCoordinates?>(null) }
     // Taller than its strip in a pile: pinned to the strip's top, so the strip shows the card's top.
-    Box(Modifier.width(TRAY_CARD).wrapContentHeight(Alignment.Top, unbounded = true)) {
+    Box(Modifier.width(width).wrapContentHeight(Alignment.Top, unbounded = true).onGloballyPositioned { at = it }.graphicsLayer { alpha = if (lifted) 0.35f else 1f }) {
         CardImage(
             card,
-            Modifier.width(TRAY_CARD)
+            Modifier.width(width)
                 .graphicsLayer {
                     transformOrigin = TransformOrigin(0.5f, 0f)
                     translationY = -6.dp.toPx() * p
@@ -212,7 +289,7 @@ private fun TrayCard(card: Card, n: Int, deck: Deck, board: Board, open: Boolean
                     shadowElevation = 14.dp.toPx() * p
                     shape = RoundedCornerShape(6.dp); clip = true
                 }
-                .clickable(onClick = onTap)
+                .dragToTray(card.slug, toRoot = { q -> at?.localToRoot(q) ?: q }, onTap = onTap, onOpen = onOpen, onLift = onLift, onMove = onMove, onDrop = onDrop)
                 .semantics { contentDescription = "Tray card ${card.name}, $n" },
             corner = 6.dp, printing = deck.printingOf(card),
         )
@@ -220,7 +297,7 @@ private fun TrayCard(card: Card, n: Int, deck: Deck, board: Board, open: Boolean
         // centred on the (raised) top edge. − and + have identical slots, so the count stays centred.
         val w = lerp(26.dp, 92.dp, p)
         val h = lerp(17.dp, 28.dp, p)
-        val x = lerp(TRAY_CARD - 3.dp - 26.dp, (TRAY_CARD - 92.dp) / 2, p)
+        val x = lerp(width - 3.dp - 26.dp, (width - 92.dp) / 2, p)
         val y = lerp(3.dp, -6.dp - 14.dp, p)
         val side = ((p - 0.45f) / 0.55f).coerceIn(0f, 1f)
         Row(
@@ -258,10 +335,10 @@ private fun StepperButton(label: String, size: Dp, alpha: Float, enabled: Boolea
 
 /** Where a dragged card will land: a dashed slot with "+1". */
 @Composable
-private fun GhostSlot(height: Dp) {
+private fun GhostSlot(width: Dp, height: Dp) {
     val accent = C.Accent
     Box(
-        Modifier.width(TRAY_CARD).height(height).clip(RoundedCornerShape(6.dp)).background(accent.copy(alpha = 0.12f))
+        Modifier.width(width).height(height).clip(RoundedCornerShape(6.dp)).background(accent.copy(alpha = 0.12f))
             .drawBehind {
                 drawRoundRect(accent, cornerRadius = CornerRadius(6.dp.toPx()), style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))))
             }
@@ -294,7 +371,8 @@ fun Modifier.dragToTray(
                     val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
                     result = when {
                         change == null || change.isConsumed -> "scroll"
-                        !change.pressed -> "tap"
+                        // The tap is this card's: consumed, so the tray behind doesn't also take it.
+                        !change.pressed -> { change.consume(); "tap" }
                         (change.position - down.position).getDistance() > viewConfiguration.touchSlop -> "scroll"
                         else -> null
                     }
