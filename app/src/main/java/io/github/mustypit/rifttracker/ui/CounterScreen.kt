@@ -121,7 +121,7 @@ import io.github.mustypit.rifttracker.game.formatDuration
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private fun Match.nameOf(side: Side) = if (side == Side.ME) "You" else oppName.ifBlank { oppLegend.ifBlank { "Opponent" } }
+private fun Match.nameOf(side: Side) = if (side == Side.ME) "You" else opponentName
 
 /**
  * The table view: phone flat between the players, the opponent's half upside down.

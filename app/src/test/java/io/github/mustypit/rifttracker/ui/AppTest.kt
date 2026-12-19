@@ -346,6 +346,49 @@ open class AppTest {
         assertNull(runBlocking(Dispatchers.IO) { store.activeNow() })
     }
 
+    /**
+     * Legends and decks are optional: START with nothing picked, play it out as "You" and "Opponent"
+     * in the seat colours, and it shows up as "vs Opponent" with a "No legend" row in the stats.
+     * A picked legend can be cleared again with its ×.
+     */
+    @Test
+    fun aMatchWithoutLegends() {
+        launch()
+        pickLegend("Their legend", "Jinx")
+        rule.onNode(hasContentDescription("Clear their legend")).performClick(); rule.waitForIdle()
+        rule.onNode(hasContentDescription("Their legend")).assertExists()
+        rule.onNode(hasText("Jinx")).assertDoesNotExist()
+        shot("60_new_match_no_legends")
+        click("Best of 1")
+        click("START")
+        rule.waitFor("WHO GOES FIRST?")
+        rule.onNode(hasText("OPPONENT")).assertExists()
+        screenShot("61_first_no_legends")
+        click("OPPONENT")
+        press("You", "HOLD", 5); press("Opponent", "CONQUER", 3)
+        shot("62_counter_no_legends")
+        press("You", "HOLD", 3)
+        rule.waitFor("YOU WIN")
+        click("SAVE MATCH")
+        rule.waitUntil(10_000) { saved().isNotEmpty() }
+        val m = saved().single()
+        assertEquals("" to "", m.myLegend to m.oppLegend)
+        assertEquals(Outcome.WIN, MatchRules.result(m))
+
+        click("Matches")
+        rule.waitFor("vs Opponent")
+        shot("63_history_no_legends")
+        rule.onNode(hasText("vs Opponent")).performClick(); rule.waitForIdle()
+        rule.waitFor("You vs Opponent")
+        shot("64_match_no_legends")
+        rule.onNode(hasContentDescription("Back")).performClick(); rule.waitForIdle()
+        click("Legends")
+        rule.waitFor("No legend")
+        shot("65_legends_no_legend")
+        click("Against")
+        rule.waitFor("No legend")
+    }
+
     @Test
     fun aDrawnGameInABestOfOne() {
         launch()

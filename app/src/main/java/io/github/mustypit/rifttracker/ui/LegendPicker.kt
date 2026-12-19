@@ -1,5 +1,8 @@
 package io.github.mustypit.rifttracker.ui
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Person
 import android.graphics.BitmapFactory
 import android.content.Context
 import androidx.activity.compose.BackHandler
@@ -94,7 +97,12 @@ fun LegendAvatar(name: String, size: Dp, modifier: Modifier = Modifier, corner: 
     val legend = Legends.byName(name)
     val art = remember(legend?.id) { legend?.let { LegendArt.get(context, it.id) } }
     val shape = RoundedCornerShape(corner)
-    if (art != null) {
+    if (name.isBlank()) {
+        // Played without a legend.
+        Box(modifier.size(size).clip(shape).background(C.Soft), contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.Person, "No legend", tint = C.Muted, modifier = Modifier.size(size * 0.5f))
+        }
+    } else if (art != null) {
         Image(art, name, contentScale = ContentScale.Crop, modifier = modifier.size(size).clip(shape))
     } else {
         val (a, b) = tilePalette[(legend?.id ?: name).hashCode().absoluteValue % tilePalette.size]
@@ -104,9 +112,12 @@ fun LegendAvatar(name: String, size: Dp, modifier: Modifier = Modifier, corner: 
     }
 }
 
-/** The "Your legend" / "Their legend" row on the setup screens: opens the picker. */
+/**
+ * The "Your legend" / "Their legend" row on the setup screens: opens the picker. Legends are optional:
+ * once one is picked, × ([onClear]) takes it off again.
+ */
 @Composable
-fun LegendSlot(label: String, value: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun LegendSlot(label: String, value: String, onClick: () -> Unit, modifier: Modifier = Modifier, onClear: (() -> Unit)? = null) {
     Row(
         modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.Card)
             .border(1.5.dp, if (value.isBlank()) C.Line else C.Ink, RoundedCornerShape(16.dp))
@@ -123,7 +134,8 @@ fun LegendSlot(label: String, value: String, onClick: () -> Unit, modifier: Modi
             Text(label.uppercase(), style = Caps.copy(fontSize = 11.sp), color = C.Muted)
             Text(value.ifBlank { "Choose a legend" }, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, color = if (value.isBlank()) C.Muted else C.Ink)
         }
-        Icon(Icons.Default.ChevronRight, null, tint = C.Muted)
+        if (value.isNotBlank() && onClear != null) ClearButton("Clear ${label.lowercase()}", onClear)
+        else Icon(Icons.Default.ChevronRight, null, tint = C.Muted)
     }
 }
 
@@ -178,5 +190,15 @@ private fun LegendTile(l: Legend, selected: Boolean, onClick: () -> Unit) {
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f)) { LegendAvatar(l.name, maxWidth, corner = 12.dp) }
         Text(l.name, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp, bottom = 2.dp))
+    }
+}
+
+/** The × on a filled setup slot: back to none. */
+@Composable
+fun ClearButton(description: String, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(36.dp)) {
+        Box(Modifier.size(30.dp).clip(CircleShape).background(C.Soft), contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.Close, description, tint = C.Muted, modifier = Modifier.size(17.dp))
+        }
     }
 }

@@ -1,5 +1,7 @@
 package io.github.mustypit.rifttracker.ui
 
+import io.github.mustypit.rifttracker.stats.LegendSummary
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.aspectRatio
 import io.github.mustypit.rifttracker.game.Battlefields
@@ -95,7 +97,7 @@ fun MatchesScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                     Text(if (matches.size == 1) " match" else " matches", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.padding(bottom = 12.dp).weight(1f))
                     IconButton(onClick = { vm.push(Screen.LogMatch) }) { Icon(Icons.Default.Add, "Log a match", tint = C.Accent) }
                 }
-                val latest = matches.firstOrNull()?.myLegend
+                val latest = matches.firstOrNull { it.myLegend.isNotBlank() }?.myLegend
                 Text(
                     listOfNotNull("${Stats.percent(record.winRate)} win rate".takeIf { matches.isNotEmpty() }, record.line.takeIf { matches.isNotEmpty() }, latest?.let { "latest: $it" }).joinToString(" · ").ifEmpty { "Nothing recorded yet" },
                     color = Color.White.copy(alpha = 0.8f), fontWeight = FontWeight.Bold,
@@ -130,12 +132,12 @@ fun MatchesScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             MatchesTab.Legends -> {
                 val mine = Stats.byMyLegend(matches)
                 if (mine.isEmpty()) item { EmptyState("No legends yet", "Play a match to see stats.", Modifier.fillMaxWidth()) }
-                items(mine, key = { "l" + it.legend }) { s -> StatRow(s.legend, s.record, avatar = s.legend, onClick = { vm.push(Screen.LegendDetail(s.legend)) }) }
+                items(mine, key = { "l" + it.legend }) { s -> LegendStatRow(s) { vm.push(Screen.LegendDetail(s.legend)) } }
             }
             MatchesTab.Against -> {
                 val opp = Stats.byOppLegend(matches)
                 if (opp.isEmpty()) item { EmptyState("Nothing yet", "Play a match to see stats.", Modifier.fillMaxWidth()) }
-                items(opp, key = { "o" + it.legend }) { s -> StatRow("vs ${s.legend}", s.record, avatar = s.legend) }
+                items(opp, key = { "o" + it.legend }) { s -> LegendStatRow(s, vs = true) }
             }
             MatchesTab.Fields -> {
                 // Counted per game: each game of a best-of-3 can use a different battlefield.
@@ -175,7 +177,7 @@ fun MatchDetailScreen(vm: MainViewModel, id: Long) {
                     }
                 }
                 Text(MatchRules.scoreLine(m), fontWeight = FontWeight.Black, fontSize = 56.sp, color = C.Black)
-                Text("${m.myLegend} vs ${m.opponentLabel}", fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, color = C.Black)
+                Text("${m.myLabel} vs ${m.opponentLabel}", fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, color = C.Black)
                 m.deck?.let { d ->
                     val decks by vm.decks.collectAsState()
                     val live = decks.any { it.id == d.id }
@@ -203,7 +205,7 @@ fun MatchDetailScreen(vm: MainViewModel, id: Long) {
                     }
                     val facts = listOfNotNull(
                         when (g.outcome) { Outcome.WIN -> "Won"; Outcome.LOSS -> "Lost"; Outcome.DRAW -> "Draw"; null -> null },
-                        g.wentFirst?.let { if (it == Side.ME) "you went first" else "${m.oppName.ifBlank { m.oppLegend }} went first" },
+                        g.wentFirst?.let { if (it == Side.ME) "you went first" else "${m.opponentName} went first" },
                         if (m.logged) null else "\u23F1 " + formatDuration(g.durationMs(g.startedAt)),
                     )
                     Text(facts.joinToString(" · "), color = C.Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
@@ -211,12 +213,12 @@ fun MatchDetailScreen(vm: MainViewModel, id: Long) {
                     if (Battlefields.all.isNotEmpty() || g.battlefields.isNotEmpty()) {
                         Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             GameBattlefield("You", g.battlefieldOf(Side.ME), Modifier.weight(1f)) { editing = i to Side.ME }
-                            GameBattlefield(m.oppName.ifBlank { m.oppLegend }, g.battlefieldOf(Side.OPP), Modifier.weight(1f)) { editing = i to Side.OPP }
+                            GameBattlefield(m.opponentName, g.battlefieldOf(Side.OPP), Modifier.weight(1f)) { editing = i to Side.OPP }
                         }
                     }
                     if (g.events.isNotEmpty()) {
                         Spacer(Modifier.height(10.dp))
-                        ScoreChart(g, m.oppName.ifBlank { m.oppLegend })
+                        ScoreChart(g, m.opponentName)
                     }
                 }
             }
@@ -380,6 +382,15 @@ private fun BattlefieldStatRow(name: String, r: Record) {
 }
 
 /** Name, record and win rate (or how many more matches until there is one). */
+/** A legend's row in the stats; matches without a legend ("") read "No legend", faded, and open nothing. */
+@Composable
+private fun LegendStatRow(s: LegendSummary, vs: Boolean = false, onClick: (() -> Unit)? = null) {
+    val none = s.legend.isBlank()
+    Box(Modifier.alpha(if (none) 0.75f else 1f)) {
+        StatRow(if (none) "No legend" else if (vs) "vs ${s.legend}" else s.legend, s.record, avatar = s.legend, onClick = onClick.takeUnless { none })
+    }
+}
+
 @Composable
 private fun StatRow(title: String, r: Record, sub: String? = null, avatar: String? = null, onClick: (() -> Unit)? = null) {
     val rate = r.winRate
@@ -449,7 +460,7 @@ fun LegendDetailScreen(vm: MainViewModel, legend: String) {
         }
         if (d.against.isNotEmpty()) {
             item { SectionLabel("Against") }
-            items(d.against, key = { "a" + it.legend }) { s -> StatRow("vs ${s.legend}", s.record, avatar = s.legend) }
+            items(d.against, key = { "a" + it.legend }) { s -> LegendStatRow(s, vs = true) }
         }
         if (d.latest.isNotEmpty()) {
             item { SectionLabel("Latest") }

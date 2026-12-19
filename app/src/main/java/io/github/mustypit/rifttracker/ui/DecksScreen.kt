@@ -241,7 +241,7 @@ private fun DeckRecord(matches: List<Match>) {
         detail.against.take(4).forEach { a ->
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.Card).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 LegendAvatar(a.legend, 30.dp)
-                Text("vs ${a.legend}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = C.Ink, modifier = Modifier.weight(1f).padding(start = 10.dp))
+                Text(if (a.legend.isBlank()) "No legend" else "vs ${a.legend}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = C.Ink, modifier = Modifier.weight(1f).padding(start = 10.dp))
                 Text(a.record.line, fontWeight = FontWeight.Black, color = C.Ink)
             }
         }

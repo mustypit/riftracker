@@ -261,6 +261,12 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
 ## Product decisions
 
 - No turn tracking (people forget to press it); only how long each game and match lasts.
+- **Legends and decks are optional** (owner, Dec 2026, mockup approved): START is always ready; a filled slot
+  shows × to clear it. A side without a legend is "You" / "Opponent" (`Match.myLabel`, `opponentName`,
+  `opponentLabel`), played in its seat colour (green / red, like legends without art), a person tile as its
+  avatar (`LegendAvatar("")`); history "vs Opponent"; stats group those matches as one faded, untappable
+  "No legend" row, always last (`Stats.byMyLegend/byOppLegend` return it as legend ""), counted in every
+  record. Logging a past match needs only valid results. `AppTest.aMatchWithoutLegends` (shots `60`–`65`).
 - Who goes first is asked at the start of each game (loser of the previous game is suggested).
   **ROLL** (replaced "flip a coin"; owner's idea from Lotus's high roll, then "a real 3D d20"): each
   player's d20 is thrown in from their edge and rolls to a stop (`game/D20.kt`: icosahedron, opposite

@@ -66,6 +66,12 @@ data class Match(
 ) {
     val isFinished get() = endedAt != null
     fun durationMs(now: Long): Long = (endedAt ?: now) - startedAt
-    /** "Morgan (Jinx)" for old matches that have a name; otherwise the legend. */
-    val opponentLabel get() = if (oppName.isBlank()) oppLegend else "$oppName ($oppLegend)"
+    /**
+     * A match can be played without legends (or a deck): then you're "You" and they're "Opponent".
+     * [opponentName] is what the counter and the review call them; old matches with a name use it.
+     */
+    val myLabel get() = myLegend.ifBlank { "You" }
+    val opponentName get() = oppName.ifBlank { oppLegend.ifBlank { "Opponent" } }
+    /** "Morgan (Jinx)" for old matches that have a name; otherwise the legend, or "Opponent". */
+    val opponentLabel get() = if (oppName.isBlank() || oppLegend.isBlank()) opponentName else "$oppName ($oppLegend)"
 }

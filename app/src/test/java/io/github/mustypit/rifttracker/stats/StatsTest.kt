@@ -60,6 +60,20 @@ class StatsTest {
     }
 
     @Test
+    fun matchesWithoutALegendAreOneGroupAlwaysLast() {
+        val ms = listOf(
+            m(WIN, mine = "", opp = "", time = "2026-11-01T20:00"),
+            m(WIN, mine = " ", opp = "Jinx", time = "2026-11-02T20:00"),
+            m(LOSS, mine = "", opp = "", time = "2026-11-03T20:00"),
+            m(WIN, mine = "Garen", time = "2026-11-04T20:00"),
+        )
+        assertEquals(listOf("Garen", ""), Stats.byMyLegend(ms).map { it.legend })
+        assertEquals(Record(2, 1), Stats.byMyLegend(ms).last().record)
+        assertEquals(listOf("Jinx", ""), Stats.byOppLegend(ms).map { it.legend })
+        assertEquals("they count in the record", Record(3, 1), Stats.record(ms))
+    }
+
+    @Test
     fun bestRunIsTheLongestWinStreakInPlayOrder() {
         val results = listOf(WIN, WIN, LOSS, WIN, WIN, WIN, DRAW, WIN)
         val ms = results.mapIndexed { i, r -> m(r, time = "2026-11-%02dT20:00".format(i + 1)) }.shuffled()

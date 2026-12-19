@@ -67,20 +67,20 @@ object Stats {
 
     private fun key(name: String) = name.trim().lowercase()
 
-    /** Groups by name ignoring case and spacing; shows the most recent spelling. */
-    private fun <T> groupByName(matches: List<Match>, name: (Match) -> String, build: (String, List<Match>) -> T): List<T> =
-        matches.filter { name(it).isNotBlank() }
-            .groupBy { key(name(it)) }
-            .map { (_, ms) -> build(name(ms.maxBy { it.startedAt }).trim(), ms) }
+    /**
+     * Matches per legend (ignoring case and spacing, the most recent spelling shown), most played first
+     * (ties: most recent). Matches played without a legend are one group named "", always last.
+     */
+    private fun byLegend(matches: List<Match>, name: (Match) -> String): List<LegendSummary> =
+        matches.groupBy { key(name(it)) }
+            .map { (_, ms) -> LegendSummary(name(ms.maxBy { it.startedAt }).trim(), record(ms), ms.maxOf { it.startedAt }) }
+            .sortedWith(compareBy<LegendSummary> { it.legend.isBlank() }.thenByDescending { it.record.total }.thenByDescending { it.lastPlayed })
 
-    /** Your legends, most played first (ties: most recent). */
-    fun byMyLegend(matches: List<Match>): List<LegendSummary> =
-        groupByName(matches, { it.myLegend }) { n, ms -> LegendSummary(n, record(ms), ms.maxOf { it.startedAt }) }
-            .sortedWith(compareByDescending<LegendSummary> { it.record.total }.thenByDescending { it.lastPlayed })
+    /** Your legends; "" = matches without one. */
+    fun byMyLegend(matches: List<Match>): List<LegendSummary> = byLegend(matches) { it.myLegend }
 
-    fun byOppLegend(matches: List<Match>): List<LegendSummary> =
-        groupByName(matches, { it.oppLegend }) { n, ms -> LegendSummary(n, record(ms), ms.maxOf { it.startedAt }) }
-            .sortedWith(compareByDescending<LegendSummary> { it.record.total }.thenByDescending { it.lastPlayed })
+    /** Their legends; "" = matches without one. */
+    fun byOppLegend(matches: List<Match>): List<LegendSummary> = byLegend(matches) { it.oppLegend }
 
     /** Longest streak of match wins, in the order they were played. */
     fun bestRun(matches: List<Match>): Int {

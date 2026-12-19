@@ -57,15 +57,17 @@ enum class Pick { MINE, THEIRS }
 @Composable
 private fun MatchFields(
     format: Format, onFormat: (Format) -> Unit, my: String, deck: Deck?, hasDecks: Boolean,
-    onDeck: () -> Unit, opp: String, onPick: (Pick) -> Unit,
+    onDeck: () -> Unit, opp: String, onPick: (Pick) -> Unit, onClear: (Pick) -> Unit,
 ) {
     SectionLabel("Format")
     Segmented(Format.entries, format, { it.label }, onFormat, Modifier.padding(horizontal = 20.dp))
     SectionLabel("You")
     // With saved decks, you pick a deck (which sets the legend); "Just a legend" is in the picker.
-    if (hasDecks) DeckSlot(deck, my, onDeck) else LegendSlot("Your legend", my, onClick = { onPick(Pick.MINE) })
+    // Both are optional: a match can be played without legends.
+    if (hasDecks) DeckSlot(deck, my, onDeck, onClear = { onClear(Pick.MINE) })
+    else LegendSlot("Your legend", my, onClick = { onPick(Pick.MINE) }, onClear = { onClear(Pick.MINE) })
     SectionLabel("Opponent")
-    LegendSlot("Their legend", opp, onClick = { onPick(Pick.THEIRS) })
+    LegendSlot("Their legend", opp, onClick = { onPick(Pick.THEIRS) }, onClear = { onClear(Pick.THEIRS) })
 }
 
 /** The legend name the match stores for a deck: the legend library's name for its champion. */
@@ -74,7 +76,7 @@ fun legendNameOf(d: Deck): String =
         ?.let { tag -> Legends.byName(tag)?.name ?: tag }.orEmpty()
 
 @Composable
-private fun DeckSlot(deck: Deck?, legend: String, onClick: () -> Unit) {
+private fun DeckSlot(deck: Deck?, legend: String, onClick: () -> Unit, onClear: () -> Unit) {
     val context = LocalContext.current
     val art = legend.takeIf { it.isNotBlank() }?.let { l -> remember(l) { LegendArt.get(context, Legends.idOf(l)) } }
     Box(
@@ -89,6 +91,7 @@ private fun DeckSlot(deck: Deck?, legend: String, onClick: () -> Unit) {
             Text(deck?.name ?: legend.ifBlank { "Choose" }, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, color = C.Ink, maxLines = 1)
             if (deck != null) Text(legend, color = C.Muted, fontSize = 12.sp)
         }
+        if (deck != null || legend.isNotBlank()) Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)) { ClearButton("Clear your deck", onClear) }
     }
 }
 
@@ -155,7 +158,6 @@ fun NewMatchScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     var pickingDeck by remember { mutableStateOf(false) }
     val decks by vm.decks.collectAsState()
     val deck = deckId?.let { id -> decks.firstOrNull { it.id == id } }
-    val ready = my.isNotBlank() && opp.isNotBlank()
 
     Box(modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding()) {
@@ -166,12 +168,12 @@ fun NewMatchScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                 }
             }
         }
-        MatchFields(format, { format = it }, my, deck, decks.isNotEmpty(), { pickingDeck = true }, opp, { pick = it })
+        MatchFields(format, { format = it }, my, deck, decks.isNotEmpty(), { pickingDeck = true }, opp, { pick = it }) { p ->
+            if (p == Pick.MINE) { my = ""; deckId = null } else opp = ""
+        }
         Spacer(Modifier.height(20.dp))
         Box(Modifier.padding(horizontal = 20.dp)) {
-            BigButton(if (ready) "START" else "PICK BOTH LEGENDS", if (ready) C.Solid else C.Track, if (ready) C.OnSolid else C.Muted) {
-                if (ready) vm.startMatch(MatchSetup(format, my, opp, deck?.id))
-            }
+            BigButton("START", C.Solid, C.OnSolid) { vm.startMatch(MatchSetup(format, my, opp, deck?.id)) }
         }
         Text(
             "Log a past match",
@@ -197,7 +199,7 @@ fun LogMatchScreen(vm: MainViewModel) {
     val results = remember { mutableStateListOf<Outcome?>(null, null, null) }
     val firsts = remember { mutableStateListOf<Side?>(null, null, null) }
     val chosen = results.take(format.maxGames).takeWhile { it != null }.filterNotNull()
-    val valid = my.isNotBlank() && opp.isNotBlank() && MatchRules.validLog(format, chosen)
+    val valid = MatchRules.validLog(format, chosen)
     var pick by rememberSaveable { mutableStateOf<Pick?>(null) }
 
     Box(Modifier.fillMaxSize()) {
@@ -205,7 +207,9 @@ fun LogMatchScreen(vm: MainViewModel) {
         HeaderBlock(onBack = { vm.back() }) {
             Text("Log a match", color = Color.White, fontWeight = FontWeight.Black, fontSize = 30.sp)
         }
-        MatchFields(format, { format = it }, my, deck, decks.isNotEmpty(), { pickingDeck = true }, opp, { pick = it })
+        MatchFields(format, { format = it }, my, deck, decks.isNotEmpty(), { pickingDeck = true }, opp, { pick = it }) { p ->
+            if (p == Pick.MINE) { my = ""; deckId = null } else opp = ""
+        }
         SectionLabel("Games")
         // Show a game row once the games before it leave the match undecided.
         val rows = (1..format.maxGames).filter { n -> n == 1 || (chosen.size >= n - 1 && !MatchRules.validLog(format, chosen.take(n - 1))) }

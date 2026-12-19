@@ -288,6 +288,11 @@ class MatchRulesTest {
     fun opponentLabel() {
         assertEquals("Jinx", bo3().opponentLabel)
         assertEquals("Morgan (Jinx)", bo3().copy(oppName = "Morgan").opponentLabel)
+        val none = bo3().copy(myLegend = "", oppLegend = "")
+        assertEquals("a match without legends", "Opponent", none.opponentLabel)
+        assertEquals("Opponent", none.opponentName)
+        assertEquals("You", none.myLabel)
+        assertEquals("Ahri", bo3().myLabel)
     }
 
     @Test
