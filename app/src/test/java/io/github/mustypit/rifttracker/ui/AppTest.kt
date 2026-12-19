@@ -22,6 +22,7 @@ import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.click
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
@@ -1092,7 +1093,10 @@ open class AppTest {
         val pictures = mapOf("t-iron-170" to "iron-revenant-170", "t-iron-170s" to "iron-revenant-170s", "t-ts-020a" to "twice-slain-020a", "t-dom-137a" to "dominating-137a")
         CardUpdates.fetch = { url, _ ->
             val id = pictures.keys.firstOrNull { url.contains("/$it-") }
-            if (id == null) CardUpdates.Response(304, null, null)
+            // The signed printing's price history (OpenRift's format, a sample series).
+            if (url == CardUpdates.HISTORY_URL + "pid-RAD-170s" + CardUpdates.HISTORY_RANGE)
+                CardUpdates.Response(200, javaClass.getResource("/openrift/price_history_sample.json")!!.readBytes(), null)
+            else if (id == null) CardUpdates.Response(304, null, null)
             else CardUpdates.Response(200, javaClass.getResource("/printings/${pictures[id]}.webp")!!.readBytes(), null)
         }
         fun p(code: String, id: String, kind: String = "normal") = Printing(code, "Radiance", id, kind = kind, id = "pid-$code")
@@ -1121,8 +1125,19 @@ open class AppTest {
         settleImages(); shot("52_card_printings")
         rule.onNode(hasContentDescription("Printing RAD-170s, on")).performScrollTo(); settleImages(); shot("52b_card_printings_carousel")
         rule.onNode(hasText("RAD-170s", substring = true)).assertExists() // the set line follows
-        rule.onNode(hasContentDescription("Price €84.00")).performScrollTo(); settleImages(); shot("57_card_price")
-        rule.onNode(hasContentDescription("Back")).performClick(); rule.waitForIdle()
+        rule.onNode(hasContentDescription("Price €84.00")).performScrollTo()
+        // Its price history: 30 days to start with (+€4.70 · +6%), other ranges a tap away, a day under the finger.
+        rule.waitUntil(5_000) { rule.onAllNodes(hasContentDescription("Price chart")).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(hasContentDescription("Price change ▲ €4.70 · +6%")).assertExists()
+        rule.onNode(hasContentDescription("Price chart")).performScrollTo(); settleImages(); shot("57_card_price")
+        rule.onNode(hasContentDescription("Range All")).performClick(); rule.waitForIdle()
+        rule.onNode(hasContentDescription("Range All")).assertIsSelected()
+        rule.onNode(hasContentDescription("Price chart")).performTouchInput { down(Offset(width * 0.5f, centerY)) }; rule.waitForIdle()
+        rule.onNode(hasContentDescription("Price change €", substring = true)).assertExists() // that day's price and date
+        shot("57b_card_price_day")
+        rule.onNode(hasContentDescription("Price chart")).performTouchInput { up() }; rule.waitForIdle()
+        rule.onNode(hasContentDescription("Range 30D")).performClick(); rule.waitForIdle()
+        rule.onNode(hasContentDescription("Back")).performScrollTo().performClick(); rule.waitForIdle()
         // A deck with the regular arts; Card arts (deck menu) picks others.
         val legend = Cards.bySlug("iron-revenant")!!
         val champion = Cards.bySlug("mordekaiser-twice-slain")!!

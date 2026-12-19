@@ -102,9 +102,7 @@ import io.github.mustypit.rifttracker.game.Printing
 import io.github.mustypit.rifttracker.game.Stat
 import io.github.mustypit.rifttracker.game.StatFilter
 import java.net.URLEncoder
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
@@ -199,7 +197,7 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
             item(span = { GridItemSpan(maxLineSpan) }, key = "header") {
                 Column(Modifier.fullBleed(16.dp)) {
                     HeaderBlock(onBack = deck?.let { { vm.back() } }) {
-                        RiftTextField("Search cards", q.text, { t -> update { it.copy(text = t) } })
+                        RiftTextField("Search cards", q.text, { t -> update { it.copy(text = t) } }, onHeader = true)
                         FilterSuggestions(q, ::update)
                     }
                     Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -317,7 +315,7 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
             Box(Modifier.shadow(10.dp)) {
                 HeaderBlock(onBack = deck?.let { { vm.back() } }) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        RiftTextField("Search cards", q.text, { t -> update { it.copy(text = t) } }, Modifier.weight(1f))
+                        RiftTextField("Search cards", q.text, { t -> update { it.copy(text = t) } }, Modifier.weight(1f), onHeader = true)
                         Box(
                             Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.12f))
                                 .clickable { vm.cardFiltersOpen.value = true }.semantics { contentDescription = "Filters" },
@@ -616,7 +614,7 @@ fun CardDetailScreen(vm: MainViewModel, slug: String) {
                 }
             }
             val p = shown
-            CardPriceRow(card, p)
+            CardPriceRow(vm, card, p)
             Text(
                 (if (p == null) listOfNotNull(card.set, card.code, card.rarity?.replaceFirstChar { it.uppercase() }, card.artist)
                 else listOfNotNull(p.set, p.code, p.rarity?.replaceFirstChar { it.uppercase() }, p.artist)).joinToString(" · "),
@@ -633,17 +631,21 @@ fun CardDetailScreen(vm: MainViewModel, slug: String) {
 
 /**
  * The printing's Cardmarket price, quiet (no box, smaller than the rules text), with Cardmarket's mark
- * as the way to its product page (or a search for the card when there's no exact page).
+ * as the way to its product page (or a search for the card when there's no exact page), then its price
+ * history once loaded (one request when the page opens).
  */
 @Composable
-private fun CardPriceRow(card: Card, printing: Printing?) {
+private fun CardPriceRow(vm: MainViewModel, card: Card, printing: Printing?) {
     val price = Prices.of(card, printing) ?: return
     val uri = LocalUriHandler.current
     val scope = rememberCoroutineScope()
     val id = (printing ?: card.printings.firstOrNull())?.id
-    // The printing's exact product page (looked up when tapped), else a Cardmarket search for the card.
+    val histories by CardUpdates.histories.collectAsState()
+    val range by vm.priceRange.collectAsState()
+    LaunchedEffect(id) { id?.let { CardUpdates.priceHistory(it, AppGraph.clock()) } }
+    // The printing's exact product page (from its price history), else a Cardmarket search for the card.
     fun open() = scope.launch {
-        val link = id?.let { withContext(Dispatchers.IO) { CardUpdates.cardmarketLink(it) } }
+        val link = id?.let { CardUpdates.priceHistory(it, AppGraph.clock())?.url }
             ?: ("https://www.cardmarket.com/en/Riftbound/Products/Search?searchString=" + URLEncoder.encode(card.name, "UTF-8"))
         runCatching { uri.openUri(link) }
     }
@@ -656,6 +658,7 @@ private fun CardPriceRow(card: Card, printing: Printing?) {
             contentAlignment = Alignment.Center,
         ) { Icon(RiftIcons.Cardmarket, null, tint = RiftIcons.CardmarketBlue, modifier = Modifier.size(20.dp)) }
     }
+    id?.let { histories[it] }?.takeIf { it.points.size >= 2 }?.let { h -> PriceChart(h, range, { vm.priceRange.value = it }) }
 }
 
 @Composable

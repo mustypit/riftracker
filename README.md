@@ -18,7 +18,7 @@ match, browse the cards and build decks. Not affiliated with Riot Games.
   power / might, keywords, tags, rules text; typing in the search box offers matching tags and keywords)
   and banned cards marked. New cards and banlist changes
   arrive on their own: the app checks [OpenRift](https://openrift.app) when it opens. Every printing of
-  a card (alternate arts, overnumbered, signed, promos) with its Cardmarket price and a link to the shop.
+  a card (alternate arts, overnumbered, signed, promos) with its Cardmarket price, a price chart (7 days to all time) and a link to the shop.
 - **Decks:** build decks with the Riftbound rules checked as you go (copies, domains, signatures,
   runes, battlefields, banlist), with a sideboard and a maybeboard. While adding cards the deck stays in
   view in a tray, as a grid or in piles, grouped by type or by cost: tap or drag a card in, tap one in the tray for − / +, drag

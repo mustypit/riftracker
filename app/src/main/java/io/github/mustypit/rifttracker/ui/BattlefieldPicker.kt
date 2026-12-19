@@ -103,7 +103,7 @@ fun BattlefieldPicker(title: String, recentNames: List<String?>, selected: Strin
                 Text(title, color = Color.White, fontWeight = FontWeight.Black, fontSize = 24.sp, modifier = Modifier.weight(1f))
                 if (selected != null) Text("Clear", color = C.Accent, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { onPick(null) }.padding(8.dp))
             }
-            RiftTextField("Search battlefields", query, { query = it }, Modifier.padding(start = 8.dp, top = 6.dp))
+            RiftTextField("Search battlefields", query, { query = it }, Modifier.padding(start = 8.dp, top = 6.dp), onHeader = true)
         }
         LazyVerticalGrid(
             columns = GridCells.Adaptive(340.dp),

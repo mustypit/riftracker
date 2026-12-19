@@ -262,7 +262,7 @@ fun NewDeckScreen(vm: MainViewModel) {
     Column(Modifier.fillMaxSize()) {
     HeaderBlock(onBack = { vm.back() }) {
         Text("New deck", color = Color.White, fontWeight = FontWeight.Black, fontSize = 30.sp)
-        if (legend == null) RiftTextField("Search legends", query, { query = it }, Modifier.padding(top = 8.dp))
+        if (legend == null) RiftTextField("Search legends", query, { query = it }, Modifier.padding(top = 8.dp), onHeader = true)
     }
     LazyVerticalGrid(
         columns = GridCells.Fixed(3), modifier = Modifier.weight(1f).fillMaxWidth(),

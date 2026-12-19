@@ -46,7 +46,8 @@ report as artifacts.
 | `game/DiceTest` | The d20 for who goes first: geometry, fair results (chi² over 100,000 rolls, either player first half the time), every throw lands flat with the drawn number up and stays on screen |
 | `data/MigrationTest` | A version-1 database keeps its matches when the decks table is added |
 | `game/CatalogImportTest` | OpenRift's catalog (sample fixture) to the app's libraries: original normal printing, other printings' codes, bans, straight apostrophes, legends named for their champion, battlefields, image ids |
-| `data/CardUpdatesTest` | In-app updates with a fake network: saved and installed, at most hourly, ETag and 304, "Check now", failures and too-little data keep the current data, pictures fetched once (404s not retried), new legend art cropped |
+| `game/PricesTest` | Price history: OpenRift's format, low else market, ranges back from the newest day, change, bad answers |
+| `data/CardUpdatesTest` | In-app updates with a fake network: saved and installed, at most hourly, ETag and 304, "Check now", failures and too-little data keep the current data, pictures fetched once (404s not retried), new legend art cropped, price history once a day |
 | `stats/StatsTest` | Win rate (draw = a third), legends and opponents, decks, best run, going first vs second, evenings and months, periods |
 | `ui/AppTest` | Real app on Robolectric with a fixed clock: a full best-of-3 played through the counter, the dice, undo, restart mid-match (saved state), the match menu, abandon (discard, or save with the rest "not played"), draw, history and stats screens, logging a past match, card library and filters, deck builder (views, runes, battlefields, sideboard/maybe, deck codes, banned cards), decks in matches, the deck tray (views, grouping, fan-out, drags), settings and accent, empty states; screenshots of each, and animation frames for GIFs. `AppDarkTest` reruns it all in dark mode |
 
@@ -110,8 +111,14 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   cents) per OpenRift printing id (`Printing.id`), from `GET /api/v1/prices` (once a day upstream), fetched
   with the card check (same hourly + ETag rule, saved to files/openrift-prices.json). Card page: a quiet price
   line (no box, smaller than the rules text) for the printing on show, and Cardmarket's mark (Simple Icons, CC0,
-  `RiftIcons.Cardmarket`, brand blue on white) that looks up that printing's product page
-  (`/api/v1/prices/links?printings=<id>`, one request on tap) or falls back to a Cardmarket search (URL unverified).
+  `RiftIcons.Cardmarket`, brand blue on white) that opens that printing's product page (from its price history)
+  or falls back to a Cardmarket search (URL unverified). Under it, the **price chart** (`ui/PriceChart.kt`):
+  `GET /api/v1/prices/<printingId>?range=all` once when the page opens (kept a day, `CardUpdates.priceHistory` →
+  `histories` StateFlow), Cardmarket's daily lowest listing (else market, OpenRift's own headline rule),
+  `PriceHistory.within(7D/30D/90D/All)` counted back from the newest day (range kept in `MainViewModel.priceRange`,
+  30D first), the change over the range in green/red, highest and lowest, and touch or drag for one day's price.
+  OpenRift's format is in its open-source repo (`packages/shared/src/contracts/prices.ts`); the fixture
+  `test/resources/openrift/price_history_sample.json` follows it (sample numbers, not real data).
   Deck → Stats: "Deck value" at the chosen arts, the priciest four, "All cards". OpenRift: prices belong to the
   marketplaces; its links to TCGplayer/CardTrader/CardNexus carry its referral code (not used: Cardmarket only).
 - **Cards tab search bar**: scrolling back up slides a compact search bar (with a filters button) over the grid;

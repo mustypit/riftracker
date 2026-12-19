@@ -2,8 +2,12 @@ package io.github.mustypit.rifttracker.game
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import java.time.LocalDate
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /** A printing's Cardmarket price: the lowest listing, in euro cents. */
 data class CardPrice(val cents: Int) {
@@ -45,4 +49,50 @@ object Prices {
     }
 
     fun format(eur: Double): String = "€" + "%.2f".format(Locale.ENGLISH, eur)
+}
+
+/** One day of a printing's Cardmarket price, in euro cents ([date] is YYYY-MM-DD). */
+data class PricePoint(val date: String, val cents: Int)
+
+/** The chart's range chips. */
+enum class PriceRange(val label: String, val days: Long?) { WEEK("7D", 7), MONTH("30D", 30), QUARTER("90D", 90), ALL("All", null) }
+
+/**
+ * A printing's Cardmarket price history (`GET /api/v1/prices/<printingId>?range=all`, one request when
+ * its card page opens) and its Cardmarket product page.
+ */
+data class PriceHistory(val points: List<PricePoint>, val url: String?) {
+    /** The days in [range], counted back from the newest day. */
+    fun within(range: PriceRange): List<PricePoint> {
+        val days = range.days ?: return points
+        val last = points.lastOrNull()?.let { LocalDate.parse(it.date) } ?: return emptyList()
+        val from = last.minusDays(days)
+        return points.filter { LocalDate.parse(it.date) > from }
+    }
+
+    companion object {
+        /**
+         * Reads the endpoint's `cardmarket` part: {url, snapshots: [{date, market, low}]}. Each day is the
+         * lowest listing, else the market price (what OpenRift itself shows as the headline price).
+         */
+        fun parse(json: String): PriceHistory? = runCatching {
+            val cm = (Json.parseToJsonElement(json) as JsonObject)["cardmarket"] as? JsonObject ?: return null
+            val url = (cm["url"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.startsWith("https://") }
+            val points = (cm["snapshots"] as? JsonArray).orEmpty().mapNotNull { e ->
+                val o = e as? JsonObject ?: return@mapNotNull null
+                val date = (o["date"] as? JsonPrimitive)?.contentOrNull?.takeIf { runCatching { LocalDate.parse(it) }.isSuccess } ?: return@mapNotNull null
+                fun cents(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()
+                (cents("low") ?: cents("market"))?.let { PricePoint(date, it) }
+            }.sortedBy { it.date }.distinctBy { it.date }
+            PriceHistory(points, url)
+        }.getOrNull()
+
+        /** First to last day: the change in cents and in whole percent (null from 0). */
+        fun change(points: List<PricePoint>): Pair<Int, Int?>? {
+            if (points.size < 2) return null
+            val a = points.first().cents
+            val d = points.last().cents - a
+            return d to (if (a > 0) (d * 100.0 / a).roundToInt() else null)
+        }
+    }
 }

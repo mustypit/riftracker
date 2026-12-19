@@ -8,19 +8,18 @@ import io.github.mustypit.rifttracker.game.Battlefields
 import io.github.mustypit.rifttracker.game.CatalogImport
 import io.github.mustypit.rifttracker.game.Cards
 import io.github.mustypit.rifttracker.game.Legends
+import io.github.mustypit.rifttracker.game.PriceHistory
 import io.github.mustypit.rifttracker.game.Prices
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -36,7 +35,11 @@ import java.net.URL
 object CardUpdates {
     const val CATALOG_URL = "https://openrift.app/api/v1/catalog?langs=EN"
     const val PRICES_URL = "https://openrift.app/api/v1/prices"
-    const val LINKS_URL = "https://openrift.app/api/v1/prices/links?printings="
+    /** + a printing id + [HISTORY_RANGE]: that printing's price history and product pages. */
+    const val HISTORY_URL = "https://openrift.app/api/v1/prices/"
+    const val HISTORY_RANGE = "?range=all"
+    /** A printing's price history is asked for again after a day (OpenRift adds a day at a time). */
+    private const val HISTORY_KEEP_MS = 24 * 60 * 60 * 1000L
     private const val MEDIA = "https://openrift.app/media/cards/"
     const val USER_AGENT_CONTACT = "+https://github.com/mustypit/riftracker"
     private const val CHECK_EVERY_MS = 60 * 60 * 1000L
@@ -63,6 +66,10 @@ object CardUpdates {
     /** Pictures OpenRift answered 404 for, this run (not retried until the app restarts). */
     private val missing: MutableSet<String> = Collections.synchronizedSet(HashSet())
     private var userAgent = "RiftTracker ($USER_AGENT_CONTACT)"
+    private val _histories = MutableStateFlow<Map<String, PriceHistory>>(emptyMap())
+    /** Price histories loaded this run, by printing id. */
+    val histories: StateFlow<Map<String, PriceHistory>> = _histories
+    private val historyAt = ConcurrentHashMap<String, Long>()
 
     private fun dir(context: Context) = File(context.filesDir, "openrift")
     private fun prefs(context: Context) = context.getSharedPreferences("card_updates", Context.MODE_PRIVATE)
@@ -202,16 +209,24 @@ object CardUpdates {
     }
 
     /**
-     * The Cardmarket product page of one printing (`/api/v1/prices/links?printings=<id>`, a single
-     * lookup when the user taps the logo). Null when there's none or no network. Call off the main thread.
+     * One printing's Cardmarket price history and product page (`/api/v1/prices/<id>?range=all`): asked
+     * for when its card page opens, at most once a day; the result lands in [histories]. Never throws:
+     * on failure the last one loaded (or null) is returned.
      */
-    fun cardmarketLink(printingId: String): String? = runCatching {
-        val r = fetch(LINKS_URL + printingId, mapOf("User-Agent" to userAgent))
-        if (r.code != 200 || r.body == null) return null
-        val root = Json.parseToJsonElement(r.body.decodeToString()).jsonObject
-        val cm = root["links"]?.jsonObject?.get(printingId)?.jsonObject?.get("cardmarket")?.jsonObject ?: return null
-        (cm["url"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.startsWith("https://") }
-    }.getOrNull()
+    suspend fun priceHistory(printingId: String, now: Long): PriceHistory? {
+        val had = _histories.value[printingId]
+        if (had != null && now - (historyAt[printingId] ?: Long.MIN_VALUE / 2) < HISTORY_KEEP_MS) return had
+        if (!printingId.matches(Regex("[A-Za-z0-9-]+"))) return had
+        val got = withContext(Dispatchers.IO) {
+            runCatching {
+                val r = fetch(HISTORY_URL + printingId + HISTORY_RANGE, mapOf("User-Agent" to userAgent))
+                r.body?.takeIf { r.code == 200 }?.let { PriceHistory.parse(it.decodeToString()) }
+            }.getOrNull()
+        } ?: return had
+        historyAt[printingId] = now
+        _histories.update { it + (printingId to got) }
+        return got
+    }
 
     private fun versionName(context: Context) =
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
@@ -233,5 +248,6 @@ object CardUpdates {
     fun resetForTests() {
         fetch = ::httpGet; minLegends = 20; minCards = 500; missing.clear()
         _status.value = Status(null); version.value = 0
+        _histories.value = emptyMap(); historyAt.clear()
     }
 }

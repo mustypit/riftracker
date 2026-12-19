@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.mustypit.rifttracker.data.AppDb
 import io.github.mustypit.rifttracker.data.MatchStore
+import io.github.mustypit.rifttracker.game.PriceRange
 import io.github.mustypit.rifttracker.game.AddResult
 import io.github.mustypit.rifttracker.game.Format
 import io.github.mustypit.rifttracker.game.GameRules
@@ -270,6 +271,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** The deck tray's view (grid by default, owner) and grouping (by type by default, owner). */
     val trayGrid = MutableStateFlow(true)
     val trayByType = MutableStateFlow(true)
+    /** The card page's price chart range (kept as the user left it). */
+    val priceRange = MutableStateFlow(PriceRange.MONTH)
     /** Where taps go when adding cards: main deck, sideboard or maybeboard. */
     val addBoard = MutableStateFlow(Board.MAIN)
 

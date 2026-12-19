@@ -37,6 +37,9 @@ class CardUpdatesTest {
     private val requests = mutableListOf<Pair<String, Map<String, String>>>()
     private var catalogReply: (Map<String, String>) -> CardUpdates.Response = { CardUpdates.Response(200, sample, "\"e1\"") }
     // No prices unless a test serves them (keeps the card tests' counts simple).
+    private var historyReply: () -> CardUpdates.Response = {
+        CardUpdates.Response(200, javaClass.getResource("/openrift/price_history_sample.json")!!.readBytes(), null)
+    }
     private var pricesReply: (Map<String, String>) -> CardUpdates.Response = { CardUpdates.Response(404, null, null) }
 
     private fun picture(w: Int, h: Int): ByteArray =
@@ -52,7 +55,7 @@ class CardUpdatesTest {
             when {
                 url == CardUpdates.CATALOG_URL -> catalogReply(headers)
                 url == CardUpdates.PRICES_URL -> pricesReply(headers)
-                url.startsWith(CardUpdates.LINKS_URL) -> CardUpdates.Response(200, ("""{"links":{"p7":{"cardmarket":{"available":true,"productId":1,"url":"https://www.cardmarket.com/en/Riftbound/Products/Singles/x"}}}}""").encodeToByteArray(), null)
+                url == CardUpdates.HISTORY_URL + "p7" + CardUpdates.HISTORY_RANGE -> historyReply()
                 url.endsWith("-full.webp") -> CardUpdates.Response(200, picture(300, 420), null) // a portrait card
                 url.contains("img-axe") -> CardUpdates.Response(404, null, null) // OpenRift has no picture
                 url.endsWith("-400w.webp") -> CardUpdates.Response(200, picture(40, 56), null)
@@ -71,7 +74,7 @@ class CardUpdatesTest {
     private fun catalogRequests() = requests.filter { it.first == CardUpdates.CATALOG_URL }
 
     @Test
-    fun pricesComeWithTheCheckAndStoreLinksOnTap() {
+    fun pricesComeWithTheCheck() {
         pricesReply = { CardUpdates.Response(200, """{"prices":{"p7":{"cardmarket":380}}}""".encodeToByteArray(), "\"pe1\"") }
         CardUpdates.installStartup(context)
         check(now = 1_000)
@@ -84,11 +87,28 @@ class CardUpdatesTest {
         check(now = 1_000 + 61 * 60_000)
         assertEquals("\"pe1\"", requests.last { it.first == CardUpdates.PRICES_URL }.second["If-None-Match"])
         assertEquals(380, Prices.byPrinting["p7"]?.cents)
-        // The logo looks up one printing's product page.
-        assertEquals("https://www.cardmarket.com/en/Riftbound/Products/Singles/x", CardUpdates.cardmarketLink("p7"))
-        assertEquals(CardUpdates.LINKS_URL + "p7", requests.last().first)
-        assertNull(CardUpdates.cardmarketLink("unknown"))
         Prices.byPrinting = emptyMap()
+    }
+
+    @Test
+    fun priceHistoryIsAskedForOncePerDay() {
+        fun history(now: Long, id: String = "p7") = runBlocking { CardUpdates.priceHistory(id, now) }
+        fun asked() = requests.count { it.first.startsWith(CardUpdates.HISTORY_URL) }
+        val h = history(now = 1_000)!!
+        assertEquals(150, h.points.size)
+        assertEquals("https://www.cardmarket.com/en/Riftbound/Products?idProduct=867530&language=2", h.url)
+        assertEquals(h, CardUpdates.histories.value["p7"])
+        assertTrue(requests.last().second.getValue("User-Agent").contains("github.com/mustypit/riftracker"))
+        // Kept for a day, then asked again; a failure keeps the one we have.
+        history(now = 1_000 + 23 * 3_600_000L)
+        assertEquals(1, asked())
+        historyReply = { CardUpdates.Response(500, null, null) }
+        assertEquals(h, history(now = 1_000 + 25 * 3_600_000L))
+        assertEquals(2, asked())
+        // Unknown printings and odd ids give nothing.
+        assertNull(history(now = 1_000, id = "unknown"))
+        assertNull(history(now = 1_000, id = "../x"))
+        assertEquals(3, asked())
     }
 
     @Test

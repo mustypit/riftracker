@@ -156,7 +156,7 @@ fun LegendPicker(title: String, recentNames: List<String>, selected: String, onP
                 IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
                 Text(title, color = Color.White, fontWeight = FontWeight.Black, fontSize = 24.sp)
             }
-            RiftTextField("Search legends", query, { query = it }, Modifier.padding(start = 8.dp, top = 6.dp))
+            RiftTextField("Search legends", query, { query = it }, Modifier.padding(start = 8.dp, top = 6.dp), onHeader = true)
         }
         LazyVerticalGrid(
             columns = GridCells.Adaptive(96.dp),

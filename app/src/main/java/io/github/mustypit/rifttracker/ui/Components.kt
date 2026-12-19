@@ -89,14 +89,15 @@ fun Chip(text: String, selected: Boolean = false, onClick: () -> Unit) {
 }
 
 @Composable
-fun RiftTextField(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
+fun RiftTextField(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, onHeader: Boolean = false) {
     OutlinedTextField(
         value = value, onValueChange = onChange, label = { Text(label) }, singleLine = true,
         shape = RoundedCornerShape(14.dp),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
         colors = OutlinedTextFieldDefaults.colors(
             focusedContainerColor = C.Card, unfocusedContainerColor = C.Card, focusedTextColor = C.Ink, unfocusedTextColor = C.Ink, cursorColor = C.Ink, unfocusedLabelColor = C.Muted,
-            focusedBorderColor = C.Ink, unfocusedBorderColor = C.Line, focusedLabelColor = C.Ink,
+            // On the black header the focused label floats over the header itself, so it takes the header's ink.
+            focusedBorderColor = C.Ink, unfocusedBorderColor = C.Line, focusedLabelColor = if (onHeader) C.OnHeader else C.Ink,
         ),
         modifier = modifier.fillMaxWidth(),
     )
