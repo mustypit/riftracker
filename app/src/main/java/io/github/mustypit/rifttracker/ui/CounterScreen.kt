@@ -743,32 +743,11 @@ private fun MiddleCapsule(vm: MainViewModel, match: Match, game: Game?) {
  */
 @Composable
 private fun MatchMenu(running: Boolean, onDismiss: () -> Unit, onDraw: () -> Unit, onAbandon: () -> Unit, onSettings: () -> Unit) {
-    val shape = RoundedCornerShape(22.dp)
-    val below = with(LocalDensity.current) { 50.dp.roundToPx() }
-    Popup(alignment = Alignment.TopEnd, offset = IntOffset(0, below), onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
-        Column(
-            Modifier.width(236.dp).shadow(18.dp, shape).clip(shape).background(Color(0xFF151618))
-                .border(1.dp, Color.White.copy(alpha = 0.12f), shape).padding(vertical = 6.dp),
-        ) {
-            MenuRow(Icons.Default.Handshake, "Draw game", Color.White, enabled = running, onClick = onDraw)
-            MenuRow(Icons.Default.Flag, "Abandon match", C.Red, enabled = true, onClick = onAbandon)
-            Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.1f)))
-            MenuRow(Icons.Default.Settings, "Settings", Color.White, enabled = true, onClick = onSettings)
-        }
-    }
-}
-
-@Composable
-private fun MenuRow(icon: ImageVector, label: String, tint: Color, enabled: Boolean, onClick: () -> Unit) {
-    val alpha = if (enabled) 1f else 0.35f
-    Row(
-        Modifier.fillMaxWidth().height(52.dp).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Box(Modifier.size(34.dp).clip(CircleShape).background(tint.copy(alpha = 0.16f * alpha)), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = tint.copy(alpha = alpha), modifier = Modifier.size(19.dp))
-        }
-        Text(label, color = Color.White.copy(alpha = alpha), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+    DarkMenu(onDismiss) {
+        MenuRow(Icons.Default.Handshake, "Draw game", enabled = running, onClick = onDraw)
+        MenuRow(Icons.Default.Flag, "Abandon match", C.Red, onClick = onAbandon)
+        MenuDivider()
+        MenuRow(Icons.Default.Settings, "Settings", onClick = onSettings)
     }
 }
 

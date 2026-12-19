@@ -1,6 +1,8 @@
 @file:OptIn(ExperimentalFoundationApi::class)
 package io.github.mustypit.rifttracker.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.material.icons.rounded.Check
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.os.Handler
@@ -48,7 +50,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -295,7 +297,8 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
     val all = remember(q, Cards.all) { Cards.search(q) }
     val results = if (deck == null) all else all.filter { DeckRules.allowed(deck, it) }
     val board by vm.addBoard.collectAsState()
-    val grid = if (deckId == null) vm.cardsGrid else rememberLazyGridState()
+    // Kept in the view model (per deck when adding to one), so going back from a card page keeps the place.
+    val grid = if (deckId == null) vm.cardsGrid else remember(deckId) { vm.kept(Screen.DeckAddCards(deckId), "grid") { LazyGridState() } }
     // The deck tray: a card being dragged onto it (root position), where the tray is, the last card added.
     var drag by remember { mutableStateOf<TrayDrag?>(null) }
     var dragAt by remember { mutableStateOf(Offset.Zero) }
@@ -431,6 +434,7 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
                 onBounds = { trayBounds = it }, onTabBounds = { b, r -> tabBounds[b] = r },
                 maxHeight = screenHeight, modifier = Modifier.align(Alignment.BottomCenter),
                 grid = trayGrid, onGrid = { vm.trayGrid.value = it }, byType = trayByType, onByType = { vm.trayByType.value = it },
+                state = remember(deck.id) { vm.kept(Screen.DeckAddCards(deck.id), "tray") { TrayState() } },
             )
         }
         // The card being dragged, under the finger, tilted and lifted; dragged out of the tray it shows −1.
@@ -774,18 +778,27 @@ private fun CardPriceRow(card: Card, printing: Printing?) {
 /** Every printing of [card] side by side; [selected] is outlined in the accent (with a ✓ when [check]). */
 @Composable
 fun PrintingCarousel(card: Card, selected: Printing?, check: Boolean = false, width: Dp = 96.dp, onPick: (Printing) -> Unit) {
-    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyRow(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = if (check) 14.dp else 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         items(card.printings, key = { it.imageId }) { p ->
             val on = p.imageId == (selected ?: card.printings.first()).imageId
+            // The chosen one stands out: outlined, full size; with [check], the others step back and a check sits
+            // on its bottom edge (owner: the old ✓ in a corner looked dated).
+            val t by animateFloatAsState(if (on) 1f else 0f, tween(220), label = "printing")
+            val pop by animateFloatAsState(if (on) 1f else 0f, spring(dampingRatio = 0.5f, stiffness = 600f), label = "check")
+            val shape = RoundedCornerShape(8.dp)
             Box(
-                Modifier.width(width).then(if (on) Modifier.border(3.dp, C.Accent, RoundedCornerShape(10.dp)).padding(4.dp) else Modifier.padding(4.dp))
-                    .clickable { onPick(p) }.semantics { contentDescription = "Printing ${p.code}" + if (on) ", on" else "" },
+                Modifier.width(width).clickable { onPick(p) }.semantics { contentDescription = "Printing ${p.code}" + if (on) ", on" else "" }
+                    .graphicsLayer { if (check) { val k = 0.92f + 0.08f * t; scaleX = k; scaleY = k; alpha = 0.5f + 0.5f * t } },
             ) {
-                CardImage(card, Modifier.fillMaxWidth().shadow(2.dp, RoundedCornerShape(7.dp)), showBanned = false, printing = p)
-                if (check && on) Text(
-                    "✓", color = C.OnAccent, fontWeight = FontWeight.Black, fontSize = 12.sp, textAlign = TextAlign.Center,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(5.dp).size(20.dp).clip(CircleShape).background(C.Accent),
+                CardImage(
+                    card, Modifier.fillMaxWidth().shadow(2.dp + 6.dp * t, shape).border(2.5.dp, C.Accent.copy(alpha = t), shape),
+                    corner = 8.dp, showBanned = false, printing = p,
                 )
+                if (check && pop > 0.01f) Box(
+                    Modifier.align(Alignment.BottomCenter).offset(y = 12.dp).graphicsLayer { scaleX = pop; scaleY = pop }
+                        .size(26.dp).clip(CircleShape).background(C.Paper).padding(2.5.dp).clip(CircleShape).background(C.Accent),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Rounded.Check, null, tint = C.OnAccent, modifier = Modifier.size(15.dp)) }
             }
         }
     }

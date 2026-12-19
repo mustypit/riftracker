@@ -83,6 +83,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val cardSearch = MutableStateFlow(CardQuery())
     val cardFiltersOpen = MutableStateFlow(false)
     val cardsGrid = LazyGridState()
+    private val kept = mutableMapOf<Pair<Screen, String>, Any>()
+    /**
+     * A screen's UI state (scroll positions, tabs) kept while it's on the stack, so coming back from a page opened
+     * on top finds it where it was left. Leaving the screen forgets it: opened again, it starts fresh.
+     */
+    @Suppress("UNCHECKED_CAST")
+    fun <T : Any> kept(screen: Screen, name: String, make: () -> T): T = kept.getOrPut(screen to name, make) as T
 
     private val saving = Mutex()
 
@@ -94,6 +101,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // Navigation
+
+    init { viewModelScope.launch { _stack.collect { st -> kept.keys.removeAll { it.first !in st } } } }
 
     fun selectTab(t: Tab) { _tab.value = t; _stack.value = emptyList() }
     fun push(s: Screen) { _stack.value = _stack.value + s }
@@ -256,11 +265,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val deckSaving = Mutex()
 
     /** The deck screen's View · Group · Sort, kept while the app runs. */
-    val deckView = MutableStateFlow(DeckView.List)
+    val deckView = MutableStateFlow(DeckView.Grid)
     val deckGroup = MutableStateFlow(DeckGroup.Type)
     val deckSort = MutableStateFlow(DeckSort.Energy)
     /** Grid: one card per name with its count (Piltover's "stack duplicates"), else every copy. */
-    val deckStacked = MutableStateFlow(false)
+    val deckStacked = MutableStateFlow(true)
     /** The deck tray's view (grid by default, owner) and grouping (by type by default, owner). */
     val trayGrid = MutableStateFlow(true)
     val trayByType = MutableStateFlow(true)

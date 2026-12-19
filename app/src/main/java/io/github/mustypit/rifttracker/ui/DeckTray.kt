@@ -109,6 +109,13 @@ private val TRAY_COLLAPSED = TRAY_TOP + 10.dp
 /** Normal height: a whole card plus three strips above it. */
 private val TRAY_NORMAL = TRAY_TOP + STEPPER_ROOM + CARD_NORMAL * CARD_RATIO + CARD_NORMAL * 0.31f * 3 + 16.dp
 
+/** The tray's height and scroll positions, kept by the screen's owner so a trip to a card page doesn't reset them. */
+class TrayState {
+    val height = Animatable(TRAY_NORMAL, Dp.VectorConverter)
+    private val lists = mutableMapOf<Pair<Board, Boolean>, LazyListState>()
+    fun list(board: Board, grid: Boolean) = lists.getOrPut(board to grid) { LazyListState() }
+}
+
 /** Where a card being dragged would go if let go now (drawn by the screen, resolved by [CardsScreen]). */
 data class TrayDrag(val card: Card, val fromTray: Boolean)
 
@@ -154,11 +161,12 @@ fun DeckTray(
     onBounds: (Rect) -> Unit, onTabBounds: (Board, Rect) -> Unit,
     maxHeight: Dp, modifier: Modifier = Modifier,
     grid: Boolean = true, onGrid: (Boolean) -> Unit = {}, byType: Boolean = true, onByType: (Boolean) -> Unit = {},
+    state: TrayState = remember { TrayState() },
 ) {
     var selected by remember(board) { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf(false) }
     val big = (maxHeight * 0.86f).coerceAtLeast(TRAY_NORMAL)
-    val height = remember { Animatable(TRAY_NORMAL, Dp.VectorConverter) }
+    val height = state.height
     val scope = rememberCoroutineScope()
     fun settle(to: Dp) { selected = null; scope.launch { height.animateTo(to, spring(dampingRatio = 0.85f, stiffness = 500f)) } }
     // Pulled up past the normal height: stack cards grow a little and the piles fan out (owner's pick "A").
@@ -166,8 +174,8 @@ fun DeckTray(
     val pilesHeight = (height.value - TRAY_TOP - 8.dp).coerceAtLeast(0.dp)
 
     val groups = trayGroups(deck, board, drag?.card.takeIf { dropping && drag?.fromTray == false }, byType)
-    val rowState = remember(board) { LazyListState() }
-    val gridState = remember(board) { LazyListState() }
+    val rowState = state.list(board, grid = false)
+    val gridState = state.list(board, grid = true)
     // A card just added (tap or drop): bring it into view.
     LaunchedEffect(scrollTo, board) {
         selected = null

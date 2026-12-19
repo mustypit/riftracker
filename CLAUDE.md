@@ -164,8 +164,8 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   tabs **Deck · Stats · Matches** (Stats = the deck's record, Matches = its games). Deck tab: **List / Grid**
   buttons in one frame plus **Stacked** (Grid only; `MainViewModel.deckStacked`) with icons redrawn on
   Piltover's construction (`RiftIcons.ViewList/ViewGrid/ViewStacked`), and one **group-and-sort** menu
-  (a compact "≡ Type" button opening chip rows: Type · Cost · None, Energy · Name). Order: **Legend ·
-  Main deck · Sideboard · Battlefields · Runes · Maybeboard · Stats** (the maybeboard follows the view, faded); section heads show counts (green when complete, red when not).
+  (a compact "≡ Type" button opening chip rows: Type · Cost · None, Energy · Name). Opens in **Grid, Stacked** (owner). Order: **Legend ·
+  Main deck · Battlefields · Runes · Sideboard · Maybeboard · Stats** (owner: a sideboard right under the main deck was hard to tell apart) (the maybeboard follows the view, faded); section heads show counts (green when complete, red when not).
   The **chosen champion is one copy** in its own Champion section; its other copies are ordinary cards.
   Grid shows every copy unless Stacked (one card + `CopyBadge` ×n). Battlefields and runes keep their
   own look in both views. List rows: cost (energy, power under it), a landscape art window (`CardArtThumb`), name, tag, ×n pill

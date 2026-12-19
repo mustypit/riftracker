@@ -15,6 +15,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -50,6 +51,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.layout.positionInParent
@@ -57,7 +64,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -106,7 +112,6 @@ import kotlin.math.roundToInt
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
@@ -326,7 +331,7 @@ private enum class DeckTab(val label: String) { Deck("Deck"), Stats("Stats"), Ma
 /**
  * A deck (owner-approved Piltover Archive-style layout): header with domain and legality chips,
  * tabs Deck · Stats · Matches. The Deck tab: List / Grid (+ Stacked in Grid) and a group-and-sort
- * menu, then Legend · Main deck · Sideboard · Battlefields · Runes · Maybe · Stats. A round + adds cards.
+ * menu, then Legend · Main deck · Battlefields · Runes · Sideboard · Maybe · Stats. A round + adds cards.
  */
 @Composable
 fun DeckScreen(vm: MainViewModel, id: Long) {
@@ -339,7 +344,9 @@ fun DeckScreen(vm: MainViewModel, id: Long) {
     val stacked by vm.deckStacked.collectAsState()
     val history by vm.history.collectAsState()
     val matches = remember(history, id) { Stats.deckMatches(history, id) }
-    var tab by rememberSaveable { mutableStateOf(DeckTab.Deck) }
+    // Kept per deck, so coming back from a card page finds the same tab and scroll position.
+    var tab by remember(id) { vm.kept(Screen.DeckDetail(id), "tab") { mutableStateOf(DeckTab.Deck) } }
+    val scroll = remember(id) { vm.kept(Screen.DeckDetail(id), "scroll") { ScrollState(0) } }
     var renaming by remember { mutableStateOf(false) }
     var pickingField by remember { mutableStateOf<Int?>(null) }
     var moving by remember { mutableStateOf<Pair<String, Board>?>(null) }
@@ -348,9 +355,9 @@ fun DeckScreen(vm: MainViewModel, id: Long) {
     fun edit(f: (Deck) -> Deck) = vm.editDeck(id, f)
 
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = 96.dp)) {
             DeckHeader(deck, onBack = { vm.back() }, onRename = { renaming = true }, onDuplicate = { vm.duplicateDeck(id) }, onArts = { vm.push(Screen.DeckArts(id)) }, onDelete = { vm.deleteDeck(id) })
-            DeckTabs(tab, total = 1 + deck.mainSize + deck.runeCount + deck.battlefields.size + deck.sideSize, matchCount = matches.size) { tab = it }
+            DeckTabs(tab, matchCount = matches.size) { tab = it }
             AnimatedContent(tab, contentAlignment = Alignment.TopStart, transitionSpec = { tabSlide() }, label = "deck tab") { t ->
             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 when (t) {
@@ -390,16 +397,17 @@ fun DeckScreen(vm: MainViewModel, id: Long) {
                                 }
                             }
                         }
-                        val side = DeckRules.entries(deck, Board.SIDE)
-                        if (side.isNotEmpty()) {
-                            SectionHead("SIDEBOARD", deck.sideSize, DeckRules.SIDEBOARD, exact = false, description = "Side ${deck.sideSize} of ${DeckRules.SIDEBOARD}")
-                            cards(side, Board.SIDE, "side")
-                        }
                         val fields = deck.battlefields.distinctBy { it.lowercase() }.size
                         SectionHead("BATTLEFIELDS", fields, DeckRules.BATTLEFIELDS, description = "Fields $fields of ${DeckRules.BATTLEFIELDS}")
                         FieldSlots(deck) { pickingField = it }
                         SectionHead("RUNES", deck.runeCount, DeckRules.RUNES, description = "Runes ${deck.runeCount} of ${DeckRules.RUNES}")
                         RuneSplit(deck, ::edit)
+                        // The sideboard after battlefields and runes (owner: right under the main deck it read as more main deck).
+                        val side = DeckRules.entries(deck, Board.SIDE)
+                        if (side.isNotEmpty()) {
+                            SectionHead("SIDEBOARD", deck.sideSize, DeckRules.SIDEBOARD, exact = false, description = "Side ${deck.sideSize} of ${DeckRules.SIDEBOARD}")
+                            cards(side, Board.SIDE, "side")
+                        }
                         val maybe = DeckRules.entries(deck, Board.MAYBE)
                         if (maybe.isNotEmpty()) {
                             SectionHead("MAYBEBOARD", deck.maybeSize)
@@ -455,7 +463,7 @@ fun DeckScreen(vm: MainViewModel, id: Long) {
 
 /** Deck · Stats · Matches, with counts. An accent underline glides to the open tab. */
 @Composable
-private fun DeckTabs(tab: DeckTab, total: Int, matchCount: Int, onTab: (DeckTab) -> Unit) {
+private fun DeckTabs(tab: DeckTab, matchCount: Int, onTab: (DeckTab) -> Unit) {
     val density = LocalDensity.current
     // Each tab's label: left edge and width in px, within the row.
     val spans = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
@@ -486,7 +494,7 @@ private fun DeckTabs(tab: DeckTab, total: Int, matchCount: Int, onTab: (DeckTab)
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(t.label, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = ink)
-                        val n = when (t) { DeckTab.Deck -> total; DeckTab.Matches -> matchCount; else -> 0 }
+                        val n = if (t == DeckTab.Matches) matchCount else 0
                         if (n > 0) Text(
                             "$n", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = C.Ink,
                             modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(6.dp)).background(C.Track).padding(horizontal = 6.dp, vertical = 1.dp),
@@ -775,11 +783,12 @@ private fun DeckHeader(deck: Deck, onBack: () -> Unit, onRename: () -> Unit, onD
             Spacer(Modifier.weight(1f))
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Deck options", tint = Color.White) }
-                DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; onRename() })
-                    DropdownMenuItem(text = { Text("Duplicate") }, onClick = { menu = false; onDuplicate() })
-                    DropdownMenuItem(text = { Text("Card arts") }, onClick = { menu = false; onArts() })
-                    DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; confirmDelete = true })
+                if (menu) DarkMenu({ menu = false }, below = 44.dp) {
+                    MenuRow(Icons.Default.Edit, "Rename") { menu = false; onRename() }
+                    MenuRow(Icons.Default.ContentCopy, "Duplicate") { menu = false; onDuplicate() }
+                    MenuRow(Icons.Default.Palette, "Card arts") { menu = false; onArts() }
+                    MenuDivider()
+                    MenuRow(Icons.Default.Delete, "Delete deck", C.Red) { menu = false; confirmDelete = true }
                 }
             }
         }
@@ -796,12 +805,18 @@ private fun DeckHeader(deck: Deck, onBack: () -> Unit, onRename: () -> Unit, onD
             }
         }
     }
-    if (confirmDelete) AlertDialog(
-        onDismissRequest = { confirmDelete = false },
-        title = { Text("Delete this deck?") },
-        confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text("Delete") } },
-        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
-    )
+    if (confirmDelete) Dialog(onDismissRequest = { confirmDelete = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        // In the abandon prompt's style: title, then the action and Cancel.
+        Column(
+            Modifier.padding(horizontal = 24.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(C.Card).padding(22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text("Delete this deck?", fontWeight = FontWeight.Black, fontSize = 22.sp, color = C.Ink, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(18.dp))
+            BigButton("DELETE", C.Red, C.Black) { confirmDelete = false; onDelete() }
+            TextButton(onClick = { confirmDelete = false }, modifier = Modifier.padding(top = 6.dp)) { Text("Cancel", color = C.Muted, fontWeight = FontWeight.Bold) }
+        }
+    }
 }
 
 @Composable

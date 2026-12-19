@@ -841,8 +841,10 @@ open class AppTest {
         rule.onNode(hasContentDescription("Main 10 of 40")).assertExists()
         settleImages()
         shot("25_deck_main")
-        // Views of the main deck.
-        deckView("Grid view"); settleImages(); shot("25b_deck_grid")
+        // Views of the main deck: it opens as a stacked grid (owner); Stacked off shows every copy.
+        rule.onNode(hasContentDescription("Grid view, on")).assertExists()
+        rule.onNode(hasContentDescription("Stacked, on")).assertExists()
+        deckView("Stacked"); settleImages(); shot("25b_deck_grid")
         deckView("Stacked"); settleImages(); shot("25d_deck_grid_stacked")
         groupSort("Cost"); settleImages(); shot("25e_deck_stacked_by_cost")
         rule.onAllNodes(hasContentDescription("3 copies")).onFirst().performScrollTo(); settleImages(); shot("25f_deck_stacked_counts")
@@ -940,7 +942,7 @@ open class AppTest {
         repeat(2) { rule.onNode(hasContentDescription("More mind runes")).performClick(); frames("deckrunes", 12) }
         // 3. Views crossfade (scroll up to the buttons first, with the clock running).
         rule.mainClock.autoAdvance = true
-        rule.onNode(hasContentDescription("List view", substring = true)).performScrollTo(); rule.waitForIdle()
+        rule.onNode(hasContentDescription("List view", substring = true)).performScrollTo().performClick(); rule.waitForIdle()
         rule.mainClock.autoAdvance = false
         frame = 0; frames("deckviews", 3, true)
         listOf("Grid view", "Stacked", "Stacked", "List view").forEach { v ->
@@ -1057,6 +1059,7 @@ open class AppTest {
         rule.onNode(hasContentDescription("Grid view", substring = true)).performClick(); rule.waitForIdle()
         settleImages(); shot("53_deck_regular_arts")
         rule.onNode(hasContentDescription("Deck options")).performClick(); rule.waitForIdle()
+        screenShot("53b_deck_menu")
         click("Card arts")
         rule.waitFor("Card arts")
         rule.onNode(hasContentDescription("Printing RAD-170s")).performClick(); rule.waitForIdle()
@@ -1133,7 +1136,7 @@ open class AppTest {
         shot("40_deck_banned_row")
         rule.onNode(hasContentDescription("Deck Kai'Sa Banned")).performClick(); rule.waitForIdle()
         rule.onAllNodes(hasContentDescription("Banned")).fetchSemanticsNodes().let { assert(it.isNotEmpty()) }
-        settleImages()
+        deckView("List view"); settleImages()
         shot("41_deck_banned_list")
         deckView("Grid view"); settleImages(); shot("42_deck_banned_grid")
         deckView("List view")
@@ -1238,6 +1241,20 @@ open class AppTest {
         frames(36) { rule.onNode(hasContentDescription("Shrink tray")).performClick() }
         frames(36) { rule.onNode(hasContentDescription("Grid")).performClick() }
         frames(10) {}
+        // The deck page opens as a stacked grid; Battlefields and Runes come before the sideboard. Coming back
+        // from a card page finds it scrolled where it was left.
+        doneAdding()
+        rule.onNode(hasContentDescription("Stacked, on")).assertExists()
+        val y = { t: String -> rule.onNode(hasText(t), useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y }
+        listOf("BATTLEFIELDS", "RUNES", "SIDEBOARD").map(y).let { assertTrue("$it", it[0] < it[1] && it[1] < it[2]) }
+        rule.onNode(hasText("RUNES")).performScrollTo(); rule.waitForIdle()
+        val before = y("RUNES")
+        val cards = rule.onAllNodes(hasContentDescription("Deck card", substring = true))
+        val i = cards.fetchSemanticsNodes().indexOfFirst { it.boundsInRoot.top > 200f && it.boundsInRoot.bottom < before }
+        cards[i].performClick(); rule.waitForIdle()
+        rule.onAllNodes(hasContentDescription("Back")).onFirst().performClick(); rule.waitForIdle()
+        assertEquals(before, y("RUNES"), 1f)
+        settleImages(); shot("49e_deck_page_order")
     }
 
     /** Importing a deck code from a deck site, its sideboard and maybeboard. */
@@ -1252,6 +1269,7 @@ open class AppTest {
         rule.waitFor("Imported deck")
         rule.onNode(hasContentDescription("Main 40 of 40")).assertExists()
         rule.onNode(hasContentDescription("Side 8 of 10")).assertExists()
+        deckView("List view")
         // The sideboard sits under the main deck; ⇄ moves cards between boards.
         rule.onNode(hasText("SIDEBOARD")).performScrollTo(); rule.waitForIdle()
         settleImages()
