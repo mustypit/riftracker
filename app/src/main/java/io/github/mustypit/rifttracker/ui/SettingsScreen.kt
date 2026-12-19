@@ -96,7 +96,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: (() -> Unit)? = null) {
         SectionLabel("Score background")
         Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Card).padding(16.dp)) {
             // Live preview, drawn exactly like a half of the scoring screen.
-            Box(Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF0C0C0C)), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(14.dp)).background(C.Stage), contentAlignment = Alignment.Center) {
                 if (previewArt != null) {
                     Image(previewArt, null, contentScale = ContentScale.Crop, alignment = BiasAlignment(0f, -0.4f), modifier = Modifier.matchParentSize())
                 }

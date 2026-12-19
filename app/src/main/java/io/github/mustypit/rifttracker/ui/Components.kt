@@ -39,6 +39,11 @@ import io.github.mustypit.rifttracker.game.Match
 import io.github.mustypit.rifttracker.game.MatchRules
 import io.github.mustypit.rifttracker.game.Outcome
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 
 /** Black header block with a big number, used at the top of the list screens. */
 @Composable
@@ -139,4 +144,15 @@ fun EmptyState(title: String, body: String, modifier: Modifier = Modifier) {
         Text(title, color = C.Ink, fontWeight = FontWeight.Black, fontSize = 18.sp, modifier = Modifier.padding(top = 14.dp))
         Text(body, color = C.Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp), textAlign = TextAlign.Center)
     }
+}
+
+/** A full-width button with a bold caps label, as in the setup screens and prompts; squishes when pressed. */
+@Composable
+fun BigButton(text: String, color: Color, ink: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    Box(
+        modifier.fillMaxWidth().height(52.dp).squishWhenPressed(source, 0.95f).clip(RoundedCornerShape(16.dp)).background(color)
+            .clickable(interactionSource = source, indication = ripple(), onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, color = ink, fontWeight = FontWeight.Black, fontSize = 15.sp, letterSpacing = 0.6.sp, textAlign = TextAlign.Center) }
 }

@@ -1,6 +1,10 @@
 package io.github.mustypit.rifttracker.game
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/** One lenient JSON reader for the card, legend and battlefield libraries (new fields are ignored). */
+internal val LibraryJson = Json { ignoreUnknownKeys = true }
 
 /**
  * One printing of a card (English): the newest standard one, a reprint, an alternate art, an

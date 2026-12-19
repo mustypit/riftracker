@@ -100,7 +100,7 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   standard printing** (`CatalogImport.rank(newest = true)`, importer `rank(newest=True)`); legend and battlefield
   art stay the original printing. Card page: a "PRINTINGS" carousel at the end; tapping one swaps the picture and
   set line **in place** (no new page). Decks: cards are added with the standard art; the deck's ⋮ menu → **Card
-  arts** (`DeckArtsScreen`) lists only cards with other printings, ✓ on the deck's one, tap to switch (`Deck.arts`
+  arts** (`DeckArtsScreen`) lists only cards with other printings, the deck's one outlined with a check on its edge (the rest faded), tap to switch (`Deck.arts`
   slug → printing code; a card tap is never used for this, owner: too niche). Grid, list rows and legend show the
   chosen art; no labels ("alt art", "signed": owner, users can see it). Deck codes write the chosen printing
   (when the format knows its set) and read special printings back into `arts`. Other printings' pictures are
@@ -207,7 +207,7 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   tournament rules; was 8), only cards the deck may hold, copy limit counts main + side (`Deck.copies`),
   banned counts; more than 10 is labelled "Side n/10". Maybe: no limits, never illegal, not in deck codes.
   `DeckRules.add/remove(deck, board, c)`, `move(deck, c, from, to, all)` (main↔side keeps the total; out of
-  maybe obeys the copy limit). Deck page: SIDEBOARD n/10 and MAYBEBOARD (faded) under the main deck; ⇄ on any row opens `MoveSheet` (1 / All to each other board, card page). Add cards: the tray has a
+  maybe obeys the copy limit). Deck page: SIDEBOARD n/10 and MAYBEBOARD (faded) after the runes; ⇄ on any row opens `MoveSheet` (1 / All to each other board, card page). Add cards: the tray has a
   Main · Side · Maybe switch (`MainViewModel.addBoard`) choosing where taps go; badges "n×" main, "n S"
   side, "n M" maybe. Text export has "Sideboard:"; import reads Sideboard/Maybeboard sections.
   **No sideboarding inside a match** (owner): the sideboard is for deckbuilding on the go. During a
@@ -237,6 +237,12 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   rows are read). The running match is a row with `finished = 0`, saved after every press, so it
   survives the app closing. A real schema change still needs a version bump and a migration
   (never destructive: it's the user's history).
+- **Shared UI pieces** (use these, don't restyle per screen): `ui/Components.kt` (header block, chips,
+  segmented control, text field, `BigButton`, match row, empty state); `ui/Menus.kt`: `DarkMenu` + `MenuRow` for
+  ⋮ action menus, `PickerMenu` + `PickerItem` for picking a value (sorts, filter fields), `Prompt` for every
+  confirmation (abandon match, delete match, delete deck); `ui/CardViews.kt`: card pictures (`CardImage`,
+  thumbs, `CardArt` cache), printed symbols, rules text, `BannedTag`, `PrintingCarousel`. Fixed colours
+  live in `C` (`Theme.kt`): `C.Panel` for dark floating panels (menus, deck tray), `C.Stage` behind legend art.
 - `ui/`: Compose, look "bold blocks" (`Theme.kt`: black bars, the owner's accent colour for highlights; green `C.Green` #3FAE63 = you and wins,
   red `C.Red` #E2483A = opponent and losses: the Calm/Fury card colours, chosen by the owner). The counter uses design **B** (chosen from measured mockups): each half
   shows the legend's art with a dark radial veil, strongest behind the score, white digits, no name

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -15,8 +16,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,15 +35,15 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
-
-/** The app's menus' own dark surface (the same in light and dark mode, like the counter's capsule). */
-private val MenuColor = Color(0xFF151618)
 
 /**
  * A menu dropping from a ⋮ button (owner: the stock white dropdown looked off): a dark rounded panel
@@ -48,7 +55,7 @@ fun DarkMenu(onDismiss: () -> Unit, below: Dp = 50.dp, content: @Composable Colu
     val y = with(LocalDensity.current) { below.roundToPx() }
     Popup(alignment = Alignment.TopEnd, offset = IntOffset(0, y), onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
         Column(
-            Modifier.width(236.dp).shadow(18.dp, shape).clip(shape).background(MenuColor)
+            Modifier.width(236.dp).shadow(18.dp, shape).clip(shape).background(C.Panel)
                 .border(1.dp, Color.White.copy(alpha = 0.12f), shape).padding(vertical = 6.dp),
             content = content,
         )
@@ -76,3 +83,38 @@ fun MenuRow(icon: ImageVector, label: String, tint: Color = Color.White, enabled
 fun MenuDivider() {
     Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.1f)))
 }
+
+/**
+ * The app's confirmation dialog: a title, an optional [detail] line, the [actions] (big buttons, the
+ * main one first) and Cancel. Used for abandoning a match and deleting a match or a deck.
+ */
+@Composable
+fun Prompt(title: String, onCancel: () -> Unit, detail: String? = null, actions: @Composable ColumnScope.() -> Unit) {
+    Dialog(onDismissRequest = onCancel, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            Modifier.padding(horizontal = 24.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(C.Card).padding(22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(title, fontWeight = FontWeight.Black, fontSize = 22.sp, color = C.Ink, textAlign = TextAlign.Center)
+            if (detail != null) Text(detail, color = C.Muted, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+            Spacer(Modifier.height(18.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally, content = actions)
+            TextButton(onClick = onCancel, modifier = Modifier.padding(top = 6.dp)) { Text("Cancel", color = C.Muted, fontWeight = FontWeight.Bold) }
+        }
+    }
+}
+
+/**
+ * A list to pick one value from (sort orders, a filter field's values): a rounded card under the
+ * control that opened it. Action menus behind a ⋮ are [DarkMenu]s instead.
+ */
+@Composable
+fun PickerMenu(open: Boolean, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) =
+    DropdownMenu(open, onDismiss, shape = RoundedCornerShape(16.dp), containerColor = C.Card, content = content)
+
+/** One value in a [PickerMenu], with a check on the [selected] one. */
+@Composable
+fun PickerItem(onClick: () -> Unit, selected: Boolean = false, label: @Composable () -> Unit) = DropdownMenuItem(
+    text = label, onClick = onClick, colors = MenuDefaults.itemColors(textColor = C.Ink, trailingIconColor = C.Ink),
+    trailingIcon = if (selected) ({ Icon(Icons.Rounded.Check, null, modifier = Modifier.size(18.dp)) }) else null,
+)

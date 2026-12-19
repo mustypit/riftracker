@@ -21,6 +21,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.io.File
+import io.github.mustypit.rifttracker.game.Prices
 
 /**
  * Card updates from OpenRift with a fake network: checked when the app opens but at most hourly,
@@ -74,20 +75,20 @@ class CardUpdatesTest {
         pricesReply = { CardUpdates.Response(200, """{"prices":{"p7":{"cardmarket":380}}}""".encodeToByteArray(), "\"pe1\"") }
         CardUpdates.installStartup(context)
         check(now = 1_000)
-        assertEquals(380, io.github.mustypit.rifttracker.game.Prices.byPrinting["p7"]?.cents)
+        assertEquals(380, Prices.byPrinting["p7"]?.cents)
         // Saved for the next start, and asked again with the ETag an hour later.
-        io.github.mustypit.rifttracker.game.Prices.byPrinting = emptyMap()
+        Prices.byPrinting = emptyMap()
         CardUpdates.installStartup(context)
-        assertEquals(380, io.github.mustypit.rifttracker.game.Prices.byPrinting["p7"]?.cents)
+        assertEquals(380, Prices.byPrinting["p7"]?.cents)
         pricesReply = { CardUpdates.Response(304, null, null) }
         check(now = 1_000 + 61 * 60_000)
         assertEquals("\"pe1\"", requests.last { it.first == CardUpdates.PRICES_URL }.second["If-None-Match"])
-        assertEquals(380, io.github.mustypit.rifttracker.game.Prices.byPrinting["p7"]?.cents)
+        assertEquals(380, Prices.byPrinting["p7"]?.cents)
         // The logo looks up one printing's product page.
         assertEquals("https://www.cardmarket.com/en/Riftbound/Products/Singles/x", CardUpdates.cardmarketLink("p7"))
         assertEquals(CardUpdates.LINKS_URL + "p7", requests.last().first)
         assertNull(CardUpdates.cardmarketLink("unknown"))
-        io.github.mustypit.rifttracker.game.Prices.byPrinting = emptyMap()
+        Prices.byPrinting = emptyMap()
     }
 
     @Test

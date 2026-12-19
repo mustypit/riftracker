@@ -259,6 +259,10 @@ class MatchRulesTest {
         assertNull(MatchRules.current(m))
         m = MatchRules.undo(m)
         assertEquals("the won game is open again", 7, MatchRules.current(m)!!.score(Side.ME))
+        m = MatchRules.startGame(MatchRules.replaceCurrent(m, GameRules.endAsDraw(MatchRules.current(m)!!, 300)), Side.OPP, now = 400)
+        assertEquals(2, m.games.size)
+        m = MatchRules.undo(m)
+        assertEquals("undo on a game without points takes back starting it", 1, m.games.size)
     }
 
     @Test(expected = IllegalArgumentException::class)
@@ -274,7 +278,7 @@ class MatchRulesTest {
         assertFalse("third game after it was decided", MatchRules.validLog(Format.BO3, listOf(Outcome.WIN, Outcome.WIN, Outcome.LOSS)))
         assertTrue(MatchRules.validLog(Format.BO1, listOf(Outcome.LOSS)))
         assertFalse(MatchRules.validLog(Format.BO1, emptyList()))
-        val m = MatchRules.logged(Format.BO3, "Ahri", "", "Jinx", listOf(Outcome.LOSS, Outcome.WIN, Outcome.WIN), listOf(Side.ME, Side.ME, null), at = 5)
+        val m = MatchRules.logged(Format.BO3, "Ahri", "Jinx", listOf(Outcome.LOSS, Outcome.WIN, Outcome.WIN), listOf(Side.ME, Side.ME, null), at = 5)
         assertTrue(m.logged && m.isFinished)
         assertEquals(Outcome.WIN, MatchRules.result(m))
         assertEquals(Side.ME, m.games[1].wentFirst)

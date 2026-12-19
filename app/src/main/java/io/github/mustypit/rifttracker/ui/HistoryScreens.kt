@@ -28,14 +28,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -172,8 +169,8 @@ fun MatchDetailScreen(vm: MainViewModel, id: Long) {
                     Text(if (m.abandoned) "ABANDONED" else when (r) { Outcome.WIN -> "VICTORY"; Outcome.LOSS -> "DEFEAT"; Outcome.DRAW -> "DRAW" }, style = Caps, color = C.Black, modifier = Modifier.weight(1f))
                     Box {
                         IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Match options", tint = C.Black) }
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            DropdownMenuItem(text = { Text("Delete match") }, onClick = { menu = false; confirmDelete = true })
+                        if (menu) DarkMenu({ menu = false }) {
+                            MenuRow(Icons.Default.Delete, "Delete match", C.Red) { menu = false; confirmDelete = true }
                         }
                     }
                 }
@@ -252,12 +249,9 @@ fun MatchDetailScreen(vm: MainViewModel, id: Long) {
     }
 
     if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete this match?") },
-            confirmButton = { TextButton(onClick = { confirmDelete = false; vm.deleteMatch(m.id) }) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
-        )
+        Prompt("Delete this match?", onCancel = { confirmDelete = false }) {
+            BigButton("DELETE", C.Red, C.Black) { confirmDelete = false; vm.deleteMatch(m.id) }
+        }
     }
 }
 

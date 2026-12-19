@@ -98,11 +98,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             saving.withLock { _active.value = store.activeNow() }
             _loaded.value = true
         }
+        // A screen's kept state goes when the screen leaves the stack.
+        viewModelScope.launch { _stack.collect { st -> kept.keys.removeAll { it.first !in st } } }
     }
 
     // Navigation
-
-    init { viewModelScope.launch { _stack.collect { st -> kept.keys.removeAll { it.first !in st } } } }
 
     fun selectTab(t: Tab) { _tab.value = t; _stack.value = emptyList() }
     fun push(s: Screen) { _stack.value = _stack.value + s }
@@ -186,8 +186,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             persist()
             return
         }
-        // Undo on a game that hasn't had a point yet takes back starting it.
-        _active.value = if (!last.isOver && last.events.isEmpty()) m.copy(games = m.games.dropLast(1)) else MatchRules.undo(m)
+        _active.value = MatchRules.undo(m)
         persist()
     }
 
@@ -232,7 +231,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _active.value = null
             _roll.value = null
         }
-        if (save) { _tab.value = Tab.Play; _stack.value = emptyList() }
+        if (save) selectTab(Tab.Play)
     }
 
     /**
@@ -245,13 +244,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             store.save(m.copy(endedAt = now))
             _active.value = null
         }
-        _tab.value = Tab.Play
-        _stack.value = emptyList()
+        selectTab(Tab.Play)
     }
 
     fun rematch(m: Match) {
-        _tab.value = Tab.Play
-        _stack.value = emptyList()
+        selectTab(Tab.Play)
         if (_active.value == null) startMatch(MatchSetup(m.format, m.myLegend, m.oppLegend, m.deck?.id?.takeIf { id -> deck(id) != null }))
     }
 
@@ -307,7 +304,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // History
 
     fun logMatch(s: MatchSetup, results: List<Outcome>, firsts: List<Side?>) = viewModelScope.launch {
-        store.save(MatchRules.logged(s.format, s.myLegend.trim(), "", s.oppLegend.trim(), results, firsts, now).copy(deck = s.deckId?.let(::deck)))
+        store.save(MatchRules.logged(s.format, s.myLegend.trim(), s.oppLegend.trim(), results, firsts, now).copy(deck = s.deckId?.let(::deck)))
         back()
     }
 

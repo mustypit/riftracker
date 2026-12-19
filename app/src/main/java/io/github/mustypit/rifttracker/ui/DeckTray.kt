@@ -28,7 +28,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -95,8 +94,6 @@ import io.github.mustypit.rifttracker.game.DeckRules
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** The tray's own dark surface (the same in light and dark mode, like the counter's capsule). */
-private val TrayColor = Color(0xFF151618)
 /** Card width in the tray at its normal height, and when pulled all the way up. */
 private val CARD_NORMAL = 84.dp
 private val CARD_BIG = 104.dp
@@ -185,7 +182,7 @@ fun DeckTray(
     }
     val shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     Column(
-        modifier.fillMaxWidth().height(height.value).shadow(18.dp, shape).clip(shape).background(TrayColor)
+        modifier.fillMaxWidth().height(height.value).shadow(18.dp, shape).clip(shape).background(C.Panel)
             // Lit while a card is dragged over it; otherwise a faint edge so it reads in dark mode too.
             .border(if (dropping) 2.dp else 1.dp, if (dropping) C.Accent else Color.White.copy(alpha = 0.08f), shape)
             .onGloballyPositioned { onBounds(it.boundsInRoot()) }
@@ -452,7 +449,7 @@ private fun TrayCard(
                     layout(0, 0) { placeable.place(x.roundToPx(), y.roundToPx()) }
                 }
                 .shadow(6.dp * p, RoundedCornerShape(h / 2)).clip(RoundedCornerShape(h / 2))
-                .background(Color(0xFF111111).copy(alpha = 0.78f + 0.22f * p))
+                .background(C.Black.copy(alpha = 0.78f + 0.22f * p))
                 .border(1.dp, Color.White.copy(alpha = 0.18f * p), RoundedCornerShape(h / 2))
                 .padding(horizontal = 3.dp * p),
             verticalAlignment = Alignment.CenterVertically,

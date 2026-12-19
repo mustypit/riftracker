@@ -6,6 +6,7 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.getBoundsInRoot
@@ -64,6 +65,23 @@ import java.time.LocalDateTime
 import java.time.ZoneOffset
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.random.Random
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import io.github.mustypit.rifttracker.data.CardUpdates
+import io.github.mustypit.rifttracker.data.DeckStore
+import io.github.mustypit.rifttracker.game.Battlefields
+import io.github.mustypit.rifttracker.game.CardPrice
+import io.github.mustypit.rifttracker.game.CardQuery
+import io.github.mustypit.rifttracker.game.CardType
+import io.github.mustypit.rifttracker.game.Cards
+import io.github.mustypit.rifttracker.game.Compare
+import io.github.mustypit.rifttracker.game.DeckCodes
+import io.github.mustypit.rifttracker.game.DeckRules
+import io.github.mustypit.rifttracker.game.Domain
+import io.github.mustypit.rifttracker.game.Prices
+import io.github.mustypit.rifttracker.game.Printing
+import io.github.mustypit.rifttracker.game.Stat
+import io.github.mustypit.rifttracker.game.StatFilter
 
 private val NOW = LocalDateTime.parse("2026-11-07T21:00").toInstant(ZoneOffset.UTC).toEpochMilli()
 
@@ -89,11 +107,11 @@ open class AppTest {
         AppGraph.random = Random(7)
         Zone.id = ZoneOffset.UTC
         // No real network in tests: OpenRift answers "nothing new".
-        io.github.mustypit.rifttracker.data.CardUpdates.fetch = { _, _ -> io.github.mustypit.rifttracker.data.CardUpdates.Response(304, null, null) }
+        CardUpdates.fetch = { _, _ -> CardUpdates.Response(304, null, null) }
         runBlocking(Dispatchers.IO) { AppDb.get(context).clearAllTables() }
         // A few real battlefields (the app adds the full OpenRift list when it has it).
-        if (io.github.mustypit.rifttracker.game.Battlefields.all.isEmpty()) {
-            io.github.mustypit.rifttracker.game.Battlefields.install(
+        if (Battlefields.all.isEmpty()) {
+            Battlefields.install(
                 """[{"name": "Altar of Blood", "set": "Vendetta"}, {"name": "Sunken Temple", "set": "Origins"},
                     {"name": "Ravenbloom Conservatory", "set": "Spiritforged"}, {"name": "Risen Altar", "set": "Vendetta"}]""",
             )
@@ -131,7 +149,7 @@ open class AppTest {
 
     /** Taps by semantics, for things a floating button may cover on screen. */
     private fun tap(text: String) {
-        rule.onNode(hasText(text)).scrollIfNeeded().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); rule.waitForIdle()
+        rule.onNode(hasText(text)).scrollIfNeeded().performSemanticsAction(SemanticsActions.OnClick); rule.waitForIdle()
     }
 
     /** A counter button press, 40 seconds after the previous one. */
@@ -243,9 +261,17 @@ open class AppTest {
         assertEquals("Altar of Blood", m.games[0].battlefieldOf(Side.ME))
         assertEquals("Sunken Temple", m.games[0].battlefieldOf(Side.OPP))
         assertNull("game 2 had none picked", m.games[1].battlefieldOf(Side.ME))
+        // Its menu and the delete prompt (the app's shared menu and prompt); Cancel keeps the match.
+        rule.onNode(hasContentDescription("Match options")).performClick(); rule.waitForIdle()
+        screenShot("09c_match_menu")
+        click("Delete match")
+        rule.waitFor("Delete this match?")
+        screenShot("09d_delete_match")
+        click("Cancel")
+        assertEquals(1, saved().size)
 
         // Forgot one? Add it from the review afterwards.
-        rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(hasContentDescription("You battlefield: not set"))
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasContentDescription("You battlefield: not set"))
         rule.onAllNodes(hasContentDescription("You battlefield: not set"))[0].performClick(); rule.waitForIdle()
         type("Search battlefields", "Risen")
         rule.onNode(hasContentDescription("Battlefield Risen Altar")).performClick(); rule.waitForIdle()
@@ -425,7 +451,7 @@ open class AppTest {
         rule.waitFor("SCORE BACKGROUND")
         shot("19_settings")
         rule.onNode(hasContentDescription("Background darkness"))
-            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(0.9f) }
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(0.9f) }
         rule.waitForIdle()
         rule.waitFor("90%")
         shot("19b_settings_darker")
@@ -555,7 +581,7 @@ open class AppTest {
     }
 
     /** The round + on the deck page. */
-    private fun addCards() { rule.onNode(hasContentDescription("Add cards")).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); rule.waitForIdle() }
+    private fun addCards() { rule.onNode(hasContentDescription("Add cards")).performSemanticsAction(SemanticsActions.OnClick); rule.waitForIdle() }
 
     /** The deck page's List / Grid / Stacked buttons ("List view", "Grid view", "Stacked"). */
     private fun deckView(button: String) { rule.onNode(hasContentDescription(button, substring = true)).performClick(); rule.waitForIdle() }
@@ -591,17 +617,17 @@ open class AppTest {
         click("+ Add stat")
         pick("Stat 2", "Might"); pick("Comparison 2", "less than or equal to"); pick("Value 2", "6")
         rule.onNode(hasSetTextAction() and hasContentDescription("Add keyword")).performScrollTo().performTextInput("shi"); rule.waitForIdle()
-                rule.onNode(hasContentDescription("Keyword Shield")).performScrollTo().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); rule.waitForIdle()
-        val q = io.github.mustypit.rifttracker.game.CardQuery(
-            domains = setOf(io.github.mustypit.rifttracker.game.Domain.FURY, io.github.mustypit.rifttracker.game.Domain.MIND),
-            type = io.github.mustypit.rifttracker.game.CardType.UNITS,
+                rule.onNode(hasContentDescription("Keyword Shield")).performScrollTo().performSemanticsAction(SemanticsActions.OnClick); rule.waitForIdle()
+        val q = CardQuery(
+            domains = setOf(Domain.FURY, Domain.MIND),
+            type = CardType.UNITS,
             stats = listOf(
-                io.github.mustypit.rifttracker.game.StatFilter(io.github.mustypit.rifttracker.game.Stat.MIGHT, io.github.mustypit.rifttracker.game.Compare.GE, 4),
-                io.github.mustypit.rifttracker.game.StatFilter(io.github.mustypit.rifttracker.game.Stat.MIGHT, io.github.mustypit.rifttracker.game.Compare.LE, 6),
+                StatFilter(Stat.MIGHT, Compare.GE, 4),
+                StatFilter(Stat.MIGHT, Compare.LE, 6),
             ),
             keywords = setOf("Shield"),
         )
-        val expected = io.github.mustypit.rifttracker.game.Cards.search(q)
+        val expected = Cards.search(q)
         assertTrue("some Fury/Mind units with might 4-6 and Shield", expected.isNotEmpty())
         assertTrue(expected.all { it.might in 4..6 && "Shield" in it.keywords })
         rule.waitFor("SHOW ${expected.size} CARDS")
@@ -616,7 +642,7 @@ open class AppTest {
         shot("20b_cards_filtered")
         // Removing a token widens the search again.
         rule.onNode(hasContentDescription("Remove Shield")).performClick(); rule.waitForIdle()
-        rule.waitFor("${io.github.mustypit.rifttracker.game.Cards.search(q.copy(keywords = emptySet())).size} CARDS")
+        rule.waitFor("${Cards.search(q.copy(keywords = emptySet())).size} CARDS")
         rule.onNode(hasContentDescription("Card ${expected.first().name}")).performClick(); rule.waitForIdle()
         rule.waitFor("Cost")
         settleImages()
@@ -631,19 +657,19 @@ open class AppTest {
         type("Rules text, e.g. draw 2", "draw 2")
         rule.onNode(hasSetTextAction() and hasContentDescription("Add tag")).performScrollTo().performTextInput("frel"); rule.waitForIdle()
         // Typing alone already searches by tag; picking from the list makes it an exact tag.
-        val typedN = io.github.mustypit.rifttracker.game.Cards.search(io.github.mustypit.rifttracker.game.CardQuery(domains = q.domains, type = q.type, rulesText = "draw 2", tagText = "frel")).size
+        val typedN = Cards.search(CardQuery(domains = q.domains, type = q.type, rulesText = "draw 2", tagText = "frel")).size
         rule.waitFor("SHOW $typedN CARDS")
-        rule.onNode(hasContentDescription("Tag Freljord")).performScrollTo().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); rule.waitForIdle()
+        rule.onNode(hasContentDescription("Tag Freljord")).performScrollTo().performSemanticsAction(SemanticsActions.OnClick); rule.waitForIdle()
         // The sheet resizes by dragging its handle.
         val topBefore = rule.onNode(hasText("Clear all")).fetchSemanticsNode().boundsInWindow.top
         rule.onNode(hasText("Filters")).performTouchInput { swipeUp(startY = centerY, endY = centerY - 300f) }; rule.waitForIdle()
         val topAfter = rule.onNode(hasText("Clear all")).fetchSemanticsNode().boundsInWindow.top
         assertTrue("dragging up makes the sheet taller ($topBefore -> $topAfter)", topAfter < topBefore - 100)
         screenShot("20d_card_text_tags")
-        val tq = io.github.mustypit.rifttracker.game.CardQuery(
+        val tq = CardQuery(
             domains = q.domains, type = q.type, rulesText = "draw 2", tags = setOf("Freljord"),
         )
-        val n = io.github.mustypit.rifttracker.game.Cards.search(tq).size
+        val n = Cards.search(tq).size
         click("SHOW $n CARDS")
         rule.onNode(hasContentDescription("Remove Text: “draw 2”")).assertExists()
         rule.onNode(hasContentDescription("Remove Freljord")).assertExists()
@@ -685,7 +711,7 @@ open class AppTest {
         rule.onAllNodes(hasContentDescription("Accent hue")).assertCountEquals(0)
         rule.onNode(hasContentDescription("Custom accent")).performScrollTo().performClick(); rule.waitForIdle()
         rule.onNode(hasContentDescription("Accent hue")).performScrollTo()
-            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(200f / 360f) }
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(200f / 360f) }
         rule.waitForIdle()
         assertEquals(Accents.fromHue(200f), C.Accent)
         shot("19g_settings_accent_custom")
@@ -715,11 +741,11 @@ open class AppTest {
         // Add cards from the library: only Fury/Mind cards are offered; tapping adds a copy.
         addCards()
         rule.waitFor("Search cards")
-        val legend = io.github.mustypit.rifttracker.game.Cards.all.first { it.name == "Daughter of the Void" }
-        val champion = io.github.mustypit.rifttracker.game.Cards.all.first { it.name == "Kai'Sa, Survivor" }
-        val probe = io.github.mustypit.rifttracker.game.DeckRules.newDeck(legend, champion)
-        val picks = io.github.mustypit.rifttracker.game.Cards.all
-            .filter { io.github.mustypit.rifttracker.game.DeckRules.allowed(probe, it) && !it.isChampion && !io.github.mustypit.rifttracker.game.DeckRules.isSignature(it) && (it.energy ?: 9) <= 3 }
+        val legend = Cards.all.first { it.name == "Daughter of the Void" }
+        val champion = Cards.all.first { it.name == "Kai'Sa, Survivor" }
+        val probe = DeckRules.newDeck(legend, champion)
+        val picks = Cards.all
+            .filter { DeckRules.allowed(probe, it) && !it.isChampion && !DeckRules.isSignature(it) && (it.energy ?: 9) <= 3 }
             .distinctBy { it.name }.let { all -> listOf(all.first { (it.power ?: 0) > 0 && it.energy == 2 }) + all.filter { (it.energy ?: 0) == 2 && (it.power ?: 0) == 0 }.take(1) + all.filter { it.energy == 3 }.take(1) }
         picks.forEach { c ->
             rule.onNode(hasSetTextAction() and hasText("Search cards", substring = true)).performTextClearance()
@@ -744,7 +770,7 @@ open class AppTest {
         rule.onNode(hasContentDescription("Add one ${picks.last().name}")).performClick(); rule.waitForIdle()
         rule.onNode(hasContentDescription("Tray card ${picks.last().name}, 3")).assertExists()
         // Long press a library card and drag it onto the tray: it's added, and sorts into its pile.
-        val dragMe = io.github.mustypit.rifttracker.game.Cards.all.first { io.github.mustypit.rifttracker.game.DeckRules.allowed(probe, it) && !it.isChampion && it.energy == 1 && it !in picks }
+        val dragMe = Cards.all.first { DeckRules.allowed(probe, it) && !it.isChampion && it.energy == 1 && it !in picks }
         rule.onNode(hasSetTextAction() and hasText("Search cards", substring = true)).performTextClearance()
         type("Search cards", dragMe.name)
         val from = rule.onNode(hasContentDescription("Card ${dragMe.name}")).fetchSemanticsNode().boundsInRoot.center
@@ -831,7 +857,7 @@ open class AppTest {
         rule.onNode(hasContentDescription("Champion Kai'Sa, Rebel, chosen")).assertExists()
         rule.onNode(hasContentDescription("Champion Kai'Sa, Survivor")).performClick(); rule.waitForIdle()
         rule.onNode(hasSetTextAction() and hasText("Search cards", substring = true)).performTextClearance(); rule.waitForIdle()
-        val offDomain = io.github.mustypit.rifttracker.game.Cards.all.first { it.type == "unit" && it.domainList == listOf(io.github.mustypit.rifttracker.game.Domain.CALM) }
+        val offDomain = Cards.all.first { it.type == "unit" && it.domainList == listOf(Domain.CALM) }
         type("Search cards", offDomain.name)
         rule.onAllNodes(hasContentDescription("Card ${offDomain.name}")).assertCountEquals(0)
         rule.onNode(hasSetTextAction() and hasText("Search cards", substring = true)).performTextClearance(); rule.waitForIdle()
@@ -876,7 +902,7 @@ open class AppTest {
         assertTrue(clip, clip.startsWith("Legend: Daughter of the Void"))
         assertTrue(clip.contains("3 ${picks.first().name}"))
         // Back on the list, the unfinished deck is labelled.
-        rule.onNode(hasContentDescription("Back")).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); rule.waitForIdle()
+        rule.onNode(hasContentDescription("Back")).performSemanticsAction(SemanticsActions.OnClick); rule.waitForIdle()
         rule.waitFor("10/40")
         // Paste it back as a new deck.
         click("Import")
@@ -905,10 +931,10 @@ open class AppTest {
         rule.onNode(hasContentDescription("Legend Daughter of the Void")).performClick(); rule.waitForIdle()
         rule.onNode(hasContentDescription("Champion Kai'Sa, Survivor")).performClick(); rule.waitForIdle()
         click("START BUILDING"); rule.waitFor("Kai'Sa deck")
-        val legend = io.github.mustypit.rifttracker.game.Cards.all.first { it.name == "Daughter of the Void" }
-        val champion = io.github.mustypit.rifttracker.game.Cards.all.first { it.name == "Kai'Sa, Survivor" }
-        val probe = io.github.mustypit.rifttracker.game.DeckRules.newDeck(legend, champion)
-        val pool = io.github.mustypit.rifttracker.game.Cards.all.filter { io.github.mustypit.rifttracker.game.DeckRules.allowed(probe, it) && !it.isChampion && !io.github.mustypit.rifttracker.game.DeckRules.isSignature(it) && (it.energy ?: 9) <= 5 }.distinctBy { it.name }
+        val legend = Cards.all.first { it.name == "Daughter of the Void" }
+        val champion = Cards.all.first { it.name == "Kai'Sa, Survivor" }
+        val probe = DeckRules.newDeck(legend, champion)
+        val pool = Cards.all.filter { DeckRules.allowed(probe, it) && !it.isChampion && !DeckRules.isSignature(it) && (it.energy ?: 9) <= 5 }.distinctBy { it.name }
         var frame = 0
         fun frames(name: String, count: Int, settle: Boolean = false) = repeat(count) {
             if (settle && it % 3 == 0) Thread.sleep(100)
@@ -921,7 +947,7 @@ open class AppTest {
         frame = 0; frames("deckadd", 4, true)
         // The first cards of the grid, as shown (no scrolling while recording).
         val shown = rule.onAllNodes(hasContentDescription("Card ", substring = true)).fetchSemanticsNodes()
-            .mapNotNull { it.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription) { null }?.firstOrNull() }.take(3)
+            .mapNotNull { it.config.getOrElseNullable(SemanticsProperties.ContentDescription) { null }?.firstOrNull() }.take(3)
         shown.forEach { desc ->
             repeat(2) { rule.onNode(hasContentDescription(desc)).performClick(); frames("deckadd", 12, true) }
         }
@@ -1013,12 +1039,12 @@ open class AppTest {
         rule.waitFor("Log a past match")
         // A few real Mordekaiser printings; their pictures come from the (fake) network, as in the app.
         val pictures = mapOf("t-iron-170" to "iron-revenant-170", "t-iron-170s" to "iron-revenant-170s", "t-ts-020a" to "twice-slain-020a", "t-dom-137a" to "dominating-137a")
-        io.github.mustypit.rifttracker.data.CardUpdates.fetch = { url, _ ->
+        CardUpdates.fetch = { url, _ ->
             val id = pictures.keys.firstOrNull { url.contains("/$it-") }
-            if (id == null) io.github.mustypit.rifttracker.data.CardUpdates.Response(304, null, null)
-            else io.github.mustypit.rifttracker.data.CardUpdates.Response(200, javaClass.getResource("/printings/${pictures[id]}.webp")!!.readBytes(), null)
+            if (id == null) CardUpdates.Response(304, null, null)
+            else CardUpdates.Response(200, javaClass.getResource("/printings/${pictures[id]}.webp")!!.readBytes(), null)
         }
-        fun p(code: String, id: String, kind: String = "normal") = io.github.mustypit.rifttracker.game.Printing(code, "Radiance", id, kind = kind, id = "pid-$code")
+        fun p(code: String, id: String, kind: String = "normal") = Printing(code, "Radiance", id, kind = kind, id = "pid-$code")
         val extra = mapOf(
             "iron-revenant" to listOf(p("RAD-143", "t-iron-143"), p("RAD-170", "t-iron-170", "overnumbered"), p("RAD-170s", "t-iron-170s", "signed")),
             "mordekaiser-twice-slain" to listOf(p("RAD-020", "t-ts-020"), p("RAD-020a", "t-ts-020a", "altart")),
@@ -1026,20 +1052,20 @@ open class AppTest {
             "amateur-demolitionist" to listOf(p("RAD-001", "t-ad-001")),
         )
         rule.runOnUiThread {
-            val cards = io.github.mustypit.rifttracker.game.Cards.all.map { c -> extra[c.slug]?.let { c.copy(printings = it) } ?: c }
-            io.github.mustypit.rifttracker.game.Cards.install(kotlinx.serialization.json.Json.encodeToString(cards))
+            val cards = Cards.all.map { c -> extra[c.slug]?.let { c.copy(printings = it) } ?: c }
+            Cards.install(kotlinx.serialization.json.Json.encodeToString(cards))
         }
         // Sample Cardmarket prices (the real ones come from OpenRift's price data).
-        io.github.mustypit.rifttracker.game.Prices.byPrinting = mapOf(
+        Prices.byPrinting = mapOf(
             "RAD-143" to 120, "RAD-170" to 950, "RAD-170s" to 8400, "RAD-020" to 310, "RAD-020a" to 2250,
             "RAD-137" to 490, "RAD-137a" to 1800, "RAD-001" to 30,
-        ).entries.associate { "pid-${it.key}" to io.github.mustypit.rifttracker.game.CardPrice(it.value) }
+        ).entries.associate { "pid-${it.key}" to CardPrice(it.value) }
         // Cards tab: the card page ends with the printings; tapping one swaps the picture, same page.
         click("Cards")
         type("Search cards", "Iron Revenant")
         rule.onNode(hasContentDescription("Card Iron Revenant")).performClick(); rule.waitForIdle()
         rule.onNode(hasContentDescription("Printing RAD-143, on")).performScrollTo().assertExists()
-        rule.onNode(hasContentDescription("Printing RAD-170s")).performScrollTo().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); rule.waitForIdle()
+        rule.onNode(hasContentDescription("Printing RAD-170s")).performScrollTo().performSemanticsAction(SemanticsActions.OnClick); rule.waitForIdle()
         rule.onNode(hasContentDescription("Printing RAD-170s, on")).assertExists()
         settleImages(); shot("52_card_printings")
         rule.onNode(hasContentDescription("Printing RAD-170s, on")).performScrollTo(); settleImages(); shot("52b_card_printings_carousel")
@@ -1047,12 +1073,12 @@ open class AppTest {
         rule.onNode(hasContentDescription("Price €84.00")).performScrollTo(); settleImages(); shot("57_card_price")
         rule.onNode(hasContentDescription("Back")).performClick(); rule.waitForIdle()
         // A deck with the regular arts; Card arts (deck menu) picks others.
-        val legend = io.github.mustypit.rifttracker.game.Cards.bySlug("iron-revenant")!!
-        val champion = io.github.mustypit.rifttracker.game.Cards.bySlug("mordekaiser-twice-slain")!!
-        val deck = io.github.mustypit.rifttracker.game.DeckRules.newDeck(legend, champion, "Morde control").let { d ->
+        val legend = Cards.bySlug("iron-revenant")!!
+        val champion = Cards.bySlug("mordekaiser-twice-slain")!!
+        val deck = DeckRules.newDeck(legend, champion, "Morde control").let { d ->
             d.copy(main = d.main + ("mordekaiser-dominating" to 2) + ("amateur-demolitionist" to 3), updatedAt = clock.get())
         }
-        runBlocking(Dispatchers.IO) { io.github.mustypit.rifttracker.data.DeckStore(AppDb.get(context).decks()).save(deck) }
+        runBlocking(Dispatchers.IO) { DeckStore(AppDb.get(context).decks()).save(deck) }
         click("Decks")
         click("Morde control")
         rule.waitFor("MAIN DECK", substring = true)
@@ -1071,13 +1097,13 @@ open class AppTest {
         rule.onNode(hasContentDescription("List view", substring = true)).performClick(); rule.waitForIdle()
         settleImages(); shot("56_deck_chosen_arts_list")
         // Saved with the deck, and deck codes carry the choice.
-        val saved = runBlocking(Dispatchers.IO) { io.github.mustypit.rifttracker.data.DeckStore(AppDb.get(context).decks()).all.first() }.single()
+        val saved = runBlocking(Dispatchers.IO) { DeckStore(AppDb.get(context).decks()).all.first() }.single()
         assertEquals(mapOf("iron-revenant" to "RAD-170s", "mordekaiser-twice-slain" to "RAD-020a"), saved.arts)
         // Deck value at the chosen arts: 84 + 22.50 + 2 × 4.90 + 3 × 0.30.
         rule.onNode(hasContentDescription("Stats tab", substring = true)).performScrollTo().performClick(); rule.waitForIdle()
         rule.onNode(hasContentDescription("Deck value €117.20")).assertExists()
         settleImages(); shot("58_deck_value")
-        io.github.mustypit.rifttracker.game.Prices.byPrinting = emptyMap()
+        Prices.byPrinting = emptyMap()
     }
 
     /** The search bar comes back when scrolling up the library (frames: screenshots/anim/searchbar_*). */
@@ -1116,9 +1142,9 @@ open class AppTest {
     @Test
     fun bannedCards() {
         // A saved deck holding a banned card and a banned battlefield.
-        if (io.github.mustypit.rifttracker.game.Cards.all.isEmpty()) io.github.mustypit.rifttracker.game.Cards.install(java.io.File("src/main/assets/cards/cards.json").readText())
-        val cards = io.github.mustypit.rifttracker.game.Cards.all
-        val rules = io.github.mustypit.rifttracker.game.DeckRules
+        if (Cards.all.isEmpty()) Cards.install(java.io.File("src/main/assets/cards/cards.json").readText())
+        val cards = Cards.all
+        val rules = DeckRules
         val legend = cards.first { it.name == "Daughter of the Void" }
         val champion = cards.first { it.name == "Kai'Sa, Survivor" }
         var deck = rules.newDeck(legend, champion, "Kai'Sa Banned")
@@ -1127,7 +1153,7 @@ open class AppTest {
         deck = rules.add(deck, banned)
         val field = cards.first { it.banned && it.type == "battlefield" }
         deck = deck.copy(battlefields = listOf(field.name), updatedAt = clock.get())
-        runBlocking(Dispatchers.IO) { io.github.mustypit.rifttracker.data.DeckStore(AppDb.get(context).decks()).save(deck) }
+        runBlocking(Dispatchers.IO) { DeckStore(AppDb.get(context).decks()).save(deck) }
         launch()
         click("Decks")
         rule.waitFor("Kai'Sa Banned")
@@ -1154,13 +1180,13 @@ open class AppTest {
     @Test
     fun decksInMatches() {
         // A saved deck with three battlefields.
-        if (io.github.mustypit.rifttracker.game.Cards.all.isEmpty()) io.github.mustypit.rifttracker.game.Cards.install(java.io.File("src/main/assets/cards/cards.json").readText())
-        val legend = io.github.mustypit.rifttracker.game.Cards.all.first { it.name == "Daughter of the Void" }
-        val champion = io.github.mustypit.rifttracker.game.Cards.all.first { it.name == "Kai'Sa, Survivor" }
-        val fields = io.github.mustypit.rifttracker.game.Battlefields.all.take(3).map { it.name }
+        if (Cards.all.isEmpty()) Cards.install(java.io.File("src/main/assets/cards/cards.json").readText())
+        val legend = Cards.all.first { it.name == "Daughter of the Void" }
+        val champion = Cards.all.first { it.name == "Kai'Sa, Survivor" }
+        val fields = Battlefields.all.take(3).map { it.name }
         runBlocking(Dispatchers.IO) {
-            io.github.mustypit.rifttracker.data.DeckStore(AppDb.get(context).decks())
-                .save(io.github.mustypit.rifttracker.game.DeckRules.newDeck(legend, champion, "Kai'Sa Tempo").copy(battlefields = fields, updatedAt = clock.get()))
+            DeckStore(AppDb.get(context).decks())
+                .save(DeckRules.newDeck(legend, champion, "Kai'Sa Tempo").copy(battlefields = fields, updatedAt = clock.get()))
         }
         launch()
         rule.waitFor("Log a past match")
@@ -1182,7 +1208,7 @@ open class AppTest {
         rule.waitFor("Log a past match")
         val m = saved().single()
         assertEquals("Kai'Sa Tempo", m.deck?.name)
-        assertEquals(fields[1], m.games.single().battlefieldOf(io.github.mustypit.rifttracker.game.Side.ME))
+        assertEquals(fields[1], m.games.single().battlefieldOf(Side.ME))
         assertEquals("Kai'Sa", m.myLegend)
         // The deck shows its record on the Decks tab and on its page.
         click("Decks")
@@ -1195,7 +1221,7 @@ open class AppTest {
         settleImages()
         shot("34_deck_record")
         // The match review links back to the deck.
-        rule.onNode(hasContentDescription("Back")).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); rule.waitForIdle()
+        rule.onNode(hasContentDescription("Back")).performSemanticsAction(SemanticsActions.OnClick); rule.waitForIdle()
         click("Matches")
         rule.onNode(hasText("vs Mordekaiser")).performClick(); rule.waitForIdle()
         rule.onNode(hasContentDescription("Deck Kai'Sa Tempo")).assertExists()
@@ -1308,11 +1334,11 @@ open class AppTest {
         // The deck code copies out and reads back the same.
         tap("Copy deck code")
         val clip = (context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).primaryClip!!.getItemAt(0).text.toString()
-        val back = io.github.mustypit.rifttracker.game.DeckCodes.toDeck(clip, "x").first!!
+        val back = DeckCodes.toDeck(clip, "x").first!!
         assertEquals(8, back.sideSize)
         assertEquals(40, back.mainSize)
         // No sideboarding during a match: the phone stays on the table, nothing to reveal.
-        rule.onNode(hasContentDescription("Back")).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); rule.waitForIdle()
+        rule.onNode(hasContentDescription("Back")).performSemanticsAction(SemanticsActions.OnClick); rule.waitForIdle()
         click("Play")
         rule.waitFor("Log a past match")
         rule.onNode(hasContentDescription("Your deck")).performClick(); rule.waitForIdle()

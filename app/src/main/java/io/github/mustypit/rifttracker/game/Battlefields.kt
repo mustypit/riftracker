@@ -1,10 +1,6 @@
 package io.github.mustypit.rifttracker.game
 
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
-
-/** One lenient JSON reader for the card, legend and battlefield libraries (new fields are ignored). */
-internal val LibraryJson = Json { ignoreUnknownKeys = true }
 
 data class Battlefield(val id: String, val name: String, val set: String, val artist: String? = null)
 

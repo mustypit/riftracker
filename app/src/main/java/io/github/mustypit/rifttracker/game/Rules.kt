@@ -28,11 +28,11 @@ object GameRules {
         )
     }
 
-    /** Takes back the last press; reopens the game if that press ended it. */
-    fun undo(game: Game): Game {
-        if (game.events.isEmpty()) return if (game.outcome == Outcome.DRAW) game.copy(outcome = null, endedAt = null) else game
-        if (game.outcome == Outcome.DRAW) return game.copy(outcome = null, endedAt = null)
-        return game.copy(events = game.events.dropLast(1), outcome = null, endedAt = null)
+    /** Takes back the last press; reopens the game if that press ended it (a draw is reopened as it was). */
+    fun undo(game: Game): Game = when {
+        game.outcome == Outcome.DRAW -> game.copy(outcome = null, endedAt = null)
+        game.events.isEmpty() -> game
+        else -> game.copy(events = game.events.dropLast(1), outcome = null, endedAt = null)
     }
 
     /** Time ran out or players agreed: a draw. */
@@ -181,16 +181,20 @@ object MatchRules {
 
     fun replaceCurrent(m: Match, game: Game): Match = m.copy(games = m.games.dropLast(1) + game)
 
-    /** Undo works across the end of a game: it reopens the last game while the match isn't saved. */
+    /**
+     * Undo works across the end of a game: it reopens the last game while the match isn't saved. On a game
+     * that hasn't had a point yet, it takes back starting it (back to "who goes first").
+     */
     fun undo(m: Match): Match {
         val last = m.games.lastOrNull() ?: return m
+        if (!last.isOver && last.events.isEmpty()) return m.copy(games = m.games.dropLast(1))
         return replaceCurrent(m, GameRules.undo(last))
     }
 
     /** A match entered afterwards: just game results, no point log. */
-    fun logged(format: Format, myLegend: String, oppName: String, oppLegend: String, results: List<Outcome>, firsts: List<Side?>, at: Long): Match =
+    fun logged(format: Format, myLegend: String, oppLegend: String, results: List<Outcome>, firsts: List<Side?>, at: Long): Match =
         Match(
-            format = format, myLegend = myLegend, oppName = oppName, oppLegend = oppLegend,
+            format = format, myLegend = myLegend, oppLegend = oppLegend,
             startedAt = at, endedAt = at, logged = true,
             games = results.mapIndexed { i, o -> Game(wentFirst = firsts.getOrNull(i), startedAt = at, endedAt = at, outcome = o) },
         )

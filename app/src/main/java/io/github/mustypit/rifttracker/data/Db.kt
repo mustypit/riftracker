@@ -39,9 +39,6 @@ interface MatchDao {
     fun observeFinished(): Flow<List<MatchEntity>>
 
     @Query("SELECT * FROM matches WHERE finished = 0 ORDER BY startedAt DESC LIMIT 1")
-    fun observeActive(): Flow<MatchEntity?>
-
-    @Query("SELECT * FROM matches WHERE finished = 0 ORDER BY startedAt DESC LIMIT 1")
     suspend fun active(): MatchEntity?
 
     @Insert
@@ -105,16 +102,16 @@ abstract class AppDb : RoomDatabase() {
     }
 }
 
-/** Matches in and out of the database. */
+/** Rows hold models as JSON: fields added later read back as their defaults, so old rows keep working. */
+private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+/** Matches in and out of the database. The running match is read once at start and then kept in memory. */
 class MatchStore(private val dao: MatchDao) {
-    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     private fun decode(e: MatchEntity) = json.decodeFromString<Match>(e.json).copy(id = e.id)
     private fun encode(m: Match) = MatchEntity(id = m.id, startedAt = m.startedAt, finished = m.isFinished, json = json.encodeToString(m.copy(id = 0)))
 
     val finished: Flow<List<Match>> = dao.observeFinished().map { list -> list.map(::decode) }
-    val active: Flow<Match?> = dao.observeActive().map { it?.let(::decode) }
-
     suspend fun activeNow(): Match? = dao.active()?.let(::decode)
 
     /** Inserts a new match (id 0) or updates it; returns it with its id. */
@@ -126,7 +123,6 @@ class MatchStore(private val dao: MatchDao) {
 
 /** Decks in and out of the database. */
 class DeckStore(private val dao: DeckDao) {
-    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     private fun decode(e: DeckEntity) = json.decodeFromString<Deck>(e.json).copy(id = e.id, updatedAt = e.updatedAt)
     private fun encode(d: Deck) = DeckEntity(id = d.id, updatedAt = d.updatedAt, json = json.encodeToString(d.copy(id = 0)))

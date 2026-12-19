@@ -104,6 +104,10 @@ object C {
     val OnAccent get() = Accents.inkOn(accentColor)
     /** Always black: the counter's bars and dark text on coloured fills. */
     val Black = Color(0xFF111111)
+    /** Floating dark panels that look the same in both modes: menus, the deck tray. */
+    val Panel = Color(0xFF151618)
+    /** Behind the legend art on the counter (and its preview in Settings). */
+    val Stage = Color(0xFF0C0C0C)
 
     // Role colours.
     var palette: Palette = LightPalette

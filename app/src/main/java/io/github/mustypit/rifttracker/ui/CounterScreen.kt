@@ -99,13 +99,8 @@ import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -420,7 +415,7 @@ private fun PlayerHalf(
     val context = LocalContext.current
     val art = remember(legendName) { Legends.byName(legendName)?.let { LegendArt.get(context, it.id) } }
     val (c1, c2) = playerColors(legendName, side)
-    Box(modifier.fillMaxWidth().background(Color(0xFF0C0C0C)).clipToBounds()) {
+    Box(modifier.fillMaxWidth().background(C.Stage).clipToBounds()) {
         if (art != null) {
             Image(art, null, contentScale = ContentScale.Crop, alignment = BiasAlignment(0f, -0.4f), modifier = Modifier.matchParentSize())
         } else {
@@ -754,22 +749,9 @@ private fun MatchMenu(running: Boolean, onDismiss: () -> Unit, onDraw: () -> Uni
 /** Ending a match early: keep it (games played so far, the rest "not played") or throw it away. */
 @Composable
 private fun AbandonPrompt(played: Int, onSave: () -> Unit, onDiscard: () -> Unit, onCancel: () -> Unit) {
-    Dialog(onDismissRequest = onCancel, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(
-            Modifier.padding(horizontal = 24.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(C.Card).padding(22.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text("Abandon match?", fontWeight = FontWeight.Black, fontSize = 22.sp, color = C.Ink, textAlign = TextAlign.Center)
-            Text(
-                if (played == 0) "No games finished" else "$played game${if (played == 1) "" else "s"} finished",
-                color = C.Muted, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp),
-            )
-            Spacer(Modifier.height(18.dp))
-            BigButton("SAVE MATCH", C.Solid, C.OnSolid, onClick = onSave)
-            Spacer(Modifier.height(10.dp))
-            BigButton("DISCARD", C.Red, C.Black, onClick = onDiscard)
-            TextButton(onClick = onCancel, modifier = Modifier.padding(top = 6.dp)) { Text("Cancel", color = C.Muted, fontWeight = FontWeight.Bold) }
-        }
+    Prompt("Abandon match?", onCancel, detail = if (played == 0) "No games finished" else "$played game${if (played == 1) "" else "s"} finished") {
+        BigButton("SAVE MATCH", C.Solid, C.OnSolid, onClick = onSave)
+        BigButton("DISCARD", C.Red, C.Black, onClick = onDiscard)
     }
 }
 
@@ -822,16 +804,6 @@ private fun Overlay(content: @Composable () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) { content() }
     }
-}
-
-@Composable
-fun BigButton(text: String, color: Color, ink: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val source = remember { MutableInteractionSource() }
-    Box(
-        modifier.fillMaxWidth().height(52.dp).squishWhenPressed(source, 0.95f).clip(RoundedCornerShape(16.dp)).background(color)
-            .clickable(interactionSource = source, indication = ripple(), onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { Text(text, color = ink, fontWeight = FontWeight.Black, fontSize = 15.sp, letterSpacing = 0.6.sp, textAlign = TextAlign.Center) }
 }
 
 @Composable

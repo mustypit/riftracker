@@ -51,13 +51,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.Dialog
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -110,12 +107,9 @@ import io.github.mustypit.rifttracker.game.Domain
 import io.github.mustypit.rifttracker.game.Legends
 import kotlin.math.roundToInt
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.text.TextStyle
@@ -553,7 +547,7 @@ private fun GroupSortMenu(group: DeckGroup, sort: DeckSort, onGroup: (DeckGroup)
             Icon(RiftIcons.Sort, null, tint = C.Muted, modifier = Modifier.size(20.dp))
             Text(if (group == DeckGroup.None) sort.label else group.label, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = C.Ink)
         }
-        DropdownMenu(open, { open = false }, shape = RoundedCornerShape(16.dp), containerColor = C.Card) {
+        PickerMenu(open, { open = false }) {
             Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("GROUP", style = Caps.copy(fontSize = 10.sp), color = C.Muted)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -805,17 +799,8 @@ private fun DeckHeader(deck: Deck, onBack: () -> Unit, onRename: () -> Unit, onD
             }
         }
     }
-    if (confirmDelete) Dialog(onDismissRequest = { confirmDelete = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        // In the abandon prompt's style: title, then the action and Cancel.
-        Column(
-            Modifier.padding(horizontal = 24.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(C.Card).padding(22.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text("Delete this deck?", fontWeight = FontWeight.Black, fontSize = 22.sp, color = C.Ink, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(18.dp))
-            BigButton("DELETE", C.Red, C.Black) { confirmDelete = false; onDelete() }
-            TextButton(onClick = { confirmDelete = false }, modifier = Modifier.padding(top = 6.dp)) { Text("Cancel", color = C.Muted, fontWeight = FontWeight.Bold) }
-        }
+    if (confirmDelete) Prompt("Delete this deck?", onCancel = { confirmDelete = false }) {
+        BigButton("DELETE", C.Red, C.Black) { confirmDelete = false; onDelete() }
     }
 }
 
@@ -869,21 +854,6 @@ private fun CopyBadge(n: Int, modifier: Modifier = Modifier, large: Boolean = fa
         modifier = modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.72f))
             .padding(horizontal = if (large) 7.dp else 5.dp, vertical = if (large) 2.dp else 1.dp)
             .semantics { contentDescription = "$n copies" },
-    )
-}
-
-/** "3×" on a card; pops when the number changes. */
-@Composable
-fun CountBadge(n: Int, modifier: Modifier = Modifier) {
-    val scale = remember { Animatable(1f) }
-    var last by remember { mutableStateOf(n) }
-    LaunchedEffect(n) {
-        if (n != last) { last = n; scale.snapTo(1.45f); scale.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = 600f)) }
-    }
-    if (n > 0) Text(
-        "$n×", color = C.OnAccent, fontWeight = FontWeight.Black, fontSize = 13.sp,
-        modifier = modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value }.clip(RoundedCornerShape(9.dp))
-            .background(C.Accent).padding(horizontal = 7.dp, vertical = 2.dp).semantics { contentDescription = "$n in deck" },
     )
 }
 

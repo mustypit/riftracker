@@ -1,23 +1,13 @@
 @file:OptIn(ExperimentalFoundationApi::class)
 package io.github.mustypit.rifttracker.ui
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.material.icons.rounded.Check
-import android.content.Context
-import android.graphics.BitmapFactory
-import android.os.Handler
-import android.os.Looper
-import android.util.LruCache
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,19 +23,15 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentSize
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -56,13 +42,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.InlineTextContent
-import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -72,7 +54,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -84,40 +65,25 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.Placeholder
-import androidx.compose.ui.text.PlaceholderVerticalAlign
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import io.github.mustypit.rifttracker.data.CardUpdates
@@ -132,84 +98,29 @@ import io.github.mustypit.rifttracker.game.DeckRules
 import io.github.mustypit.rifttracker.game.Domain
 import io.github.mustypit.rifttracker.game.Prices
 import io.github.mustypit.rifttracker.game.Printing
-import io.github.mustypit.rifttracker.game.RulesText
 import io.github.mustypit.rifttracker.game.Stat
 import io.github.mustypit.rifttracker.game.StatFilter
 import java.net.URLEncoder
-import java.util.concurrent.Executors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 
-/**
- * Whole-card images from assets/cards, decoded on a background thread and kept in a small cache. The
- * result is handed back on the main thread, so the screen only ever updates there.
- */
-internal object CardArt {
-    // Sized by memory (an eighth of the app's heap, in KB), not by count: a deck page or a scrolled
-    // library grid needs far more than a few dozen pictures, and reloading them flickers.
-    private val cache = object : LruCache<String, ImageBitmap>((Runtime.getRuntime().maxMemory() / 1024 / 8).toInt()) {
-        override fun sizeOf(key: String, value: ImageBitmap) = (value.width * value.height * 4 / 1024).coerceAtLeast(1)
-    }
-    private val decoder = Executors.newFixedThreadPool(2)
-    private val main = Handler(Looper.getMainLooper())
-    fun cached(file: String): ImageBitmap? = cache.get(file)
-    suspend fun load(context: Context, file: String): ImageBitmap? = cache.get(file)
-        ?: kotlinx.coroutines.suspendCancellableCoroutine { cont ->
-            decoder.execute {
-                // Bundled picture, else one downloaded from OpenRift (newer cards).
-                val bmp = runCatching { context.assets.open("cards/$file").use { BitmapFactory.decodeStream(it) }?.asImageBitmap() }.getOrNull()
-                    ?: runCatching { CardUpdates.cardImage(context, file)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.asImageBitmap() }.getOrNull()
-                main.post {
-                    bmp?.let { cache.put(file, it) }
-                    if (cont.isActive) cont.resumeWith(Result.success(bmp))
-                }
-            }
-        }
-}
-
-/** A card's picture (the whole printed card), with a quiet placeholder while it loads. Banned cards carry a tag. */
+/** "3×" on a card; pops when the number changes. */
 @Composable
-fun CardImage(card: Card, modifier: Modifier = Modifier, corner: Dp = 7.dp, showBanned: Boolean = true, printing: Printing? = null) {
-    val context = LocalContext.current
-    // Another printing than the shown one: its picture by OpenRift id (fetched once, then kept).
-    val file = printing?.takeIf { it.imageId != card.imageId && it != card.printings.firstOrNull() }?.let { "p/${it.imageId}.webp" } ?: card.image
-    // Keyed by file, so switching printings shows the new picture (the old one stays until it's ready).
-    val bitmap by produceState(file?.let(CardArt::cached), file) { if (file != null) value = CardArt.cached(file) ?: CardArt.load(context, file) ?: value }
-    val ratio = if (card.landscape) 1039f / 744f else 744f / 1039f
-    Box(modifier.aspectRatio(ratio).clip(RoundedCornerShape(corner)).background(C.Track)) {
-        bitmap?.let { Image(it, card.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
-        if (showBanned && card.banned) BannedTag(Modifier.align(Alignment.TopCenter).padding(top = 4.dp))
+private fun CountBadge(n: Int, modifier: Modifier = Modifier) {
+    val scale = remember { Animatable(1f) }
+    var last by remember { mutableStateOf(n) }
+    LaunchedEffect(n) {
+        if (n != last) { last = n; scale.snapTo(1.45f); scale.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = 600f)) }
     }
-}
-
-/** A small square of a card's artwork (the top of the card, zoomed in), for list rows. */
-@Composable
-fun CardThumb(card: Card, size: Dp, modifier: Modifier = Modifier) {
-    Box(modifier.size(size).clip(RoundedCornerShape(size * 0.2f))) {
-        CardImage(
-            card, Modifier.fillMaxWidth().aspectRatio(744f / 1039f).offset(y = -(size * 0.12f))
-                .graphicsLayer { scaleX = 2.1f; scaleY = 2.1f; transformOrigin = TransformOrigin(0.5f, 0.12f) },
-            corner = 0.dp, showBanned = false,
-        )
-    }
-}
-
-/**
- * A landscape window onto a card's artwork: the middle of the picture, below the cost badges and
- * above the name, so the frame and text are cropped away. For deck list rows.
- */
-@Composable
-fun CardArtThumb(card: Card, width: Dp = 56.dp, height: Dp = 38.dp, modifier: Modifier = Modifier, printing: Printing? = null) {
-    val cardW = width / 0.78f
-    val cardH = cardW * (1039f / 744f)
-    Box(modifier.size(width, height).clip(RoundedCornerShape(7.dp)).background(C.Track)) {
-        CardImage(
-            card, Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).requiredSize(cardW, cardH)
-                .offset(x = -cardW * 0.11f, y = -cardH * 0.135f),
-            corner = 0.dp, showBanned = false, printing = printing,
-        )
-    }
+    if (n > 0) Text(
+        "$n×", color = C.OnAccent, fontWeight = FontWeight.Black, fontSize = 13.sp,
+        modifier = modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value }.clip(RoundedCornerShape(9.dp))
+            .background(C.Accent).padding(horizontal = 7.dp, vertical = 2.dp).semantics { contentDescription = "$n in deck" },
+    )
 }
 
 /** "2 S" (side) or "1 M" (maybe) on a card in the library while adding to a deck. */
@@ -220,67 +131,6 @@ private fun BoardBadge(n: Int, letter: String, name: String, color: Color) {
         modifier = Modifier.clip(RoundedCornerShape(9.dp)).background(C.Paper).border(1.5.dp, color, RoundedCornerShape(9.dp))
             .padding(horizontal = 6.dp, vertical = 1.dp).semantics { contentDescription = "$n in $name" },
     )
-}
-
-/** "BANNED": on a banned card's picture, in deck lists and on battlefields. */
-@Composable
-fun BannedTag(modifier: Modifier = Modifier, large: Boolean = false) {
-    Text(
-        "BANNED", color = Color.White, fontWeight = FontWeight.Black, fontSize = if (large) 12.sp else 9.sp, letterSpacing = 0.6.sp, lineHeight = 12.sp,
-        modifier = modifier.shadow(3.dp, RoundedCornerShape(6.dp)).clip(RoundedCornerShape(6.dp)).background(C.Red)
-            .padding(horizontal = if (large) 8.dp else 5.dp, vertical = if (large) 3.dp else 1.dp).semantics { contentDescription = "Banned" },
-    )
-}
-
-/** The energy symbol: a white disc with the number in dark, as printed on the cards. */
-@Composable
-fun EnergySymbol(n: Int, size: Dp, modifier: Modifier = Modifier) {
-    // White disc with a dark rim, as printed, so it reads on light surfaces too.
-    Box(modifier.size(size).clip(CircleShape).background(Color(0xFF111111)).padding((size.value * 0.07f).dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
-        Text("$n", color = Color(0xFF111111), fontWeight = FontWeight.Black, fontSize = (size.value * if (n > 9) 0.46f else 0.58f).sp, lineHeight = (size.value * 0.6f).sp)
-    }
-}
-
-@Composable
-fun RuneSymbol(domain: Domain?, size: Dp, modifier: Modifier = Modifier) {
-    if (domain == null) Icon(RiftSymbols.Rainbow, "any rune", tint = Color.Unspecified, modifier = modifier.size(size))
-    else Icon(RiftSymbols.rune(domain), "${domain.name.lowercase()} rune", tint = Color(domain.argb), modifier = modifier.size(size))
-}
-
-/** Rules text with the card's symbols drawn inline, keywords in bold and reminder text muted. */
-@Composable
-fun RulesTextView(text: String, modifier: Modifier = Modifier, fontSize: TextUnit = 15.sp) {
-    val parts = remember(text) { RulesText.parse(text) }
-    val symbols = LinkedHashMap<String, InlineTextContent>()
-    val annotated: AnnotatedString = buildAnnotatedString {
-        parts.forEachIndexed { i, p ->
-            when (p) {
-                is RulesText.Words -> withStyle(
-                    when {
-                        p.keyword -> SpanStyle(fontWeight = FontWeight.ExtraBold)
-                        p.reminder -> SpanStyle(fontStyle = FontStyle.Italic, color = C.Muted)
-                        else -> SpanStyle()
-                    },
-                ) { append(p.text) }
-                else -> {
-                    val id = "s$i"
-                    appendInlineContent(id, "·")
-                    symbols[id] = InlineTextContent(Placeholder(1.25.em, 1.15.em, PlaceholderVerticalAlign.TextCenter)) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            when (p) {
-                                is RulesText.Energy -> EnergySymbol(p.amount, (fontSize.value * 1.05f).dp)
-                                is RulesText.Rune -> RuneSymbol(p.domain, (fontSize.value * 1.1f).dp)
-                                RulesText.Might -> Icon(RiftSymbols.Might, "might", tint = C.Ink, modifier = Modifier.size((fontSize.value * 1.1f).dp))
-                                RulesText.Exhaust -> Icon(RiftSymbols.Exhaust, "exhaust", tint = C.Ink, modifier = Modifier.size((fontSize.value * 1.1f).dp))
-                                is RulesText.Words -> Unit
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    Text(annotated, inlineContent = symbols, color = C.Ink, fontSize = fontSize, lineHeight = (fontSize.value * 1.5f).sp, modifier = modifier)
 }
 
 private val typeLabel = mapOf("unit" to "Unit", "spell" to "Spell", "gear" to "Gear", "legend" to "Legend", "battlefield" to "Battlefield", "rune" to "Rune")
@@ -509,8 +359,8 @@ private fun SortMenu(sort: CardSort, onSort: (CardSort) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         Text("Sort: ${sort.label} ▾".uppercase(), style = Caps, color = C.Muted, modifier = Modifier.clickable { open = true }.padding(4.dp))
-        DropdownMenu(open, { open = false }) {
-            CardSort.entries.forEach { s -> DropdownMenuItem(text = { Text(s.label) }, onClick = { open = false; onSort(s) }) }
+        PickerMenu(open, { open = false }) {
+            CardSort.entries.forEach { s -> PickerItem({ open = false; onSort(s) }, selected = s == sort) { Text(s.label) } }
         }
     }
 }
@@ -529,8 +379,8 @@ private fun <T> DropField(label: @Composable () -> Unit, description: String, it
             Box(Modifier.weight(1f)) { label() }
             Text("▾", color = C.Muted, fontSize = 12.sp)
         }
-        DropdownMenu(open, { open = false }) {
-            items.forEach { t -> DropdownMenuItem(text = { item(t) }, onClick = { open = false; onPick(t) }) }
+        PickerMenu(open, { open = false }) {
+            items.forEach { t -> PickerItem({ open = false; onPick(t) }) { item(t) } }
         }
     }
 }
@@ -772,35 +622,6 @@ private fun CardPriceRow(card: Card, printing: Printing?) {
                 .clickable { open() }.semantics { contentDescription = "Cardmarket" },
             contentAlignment = Alignment.Center,
         ) { Icon(RiftIcons.Cardmarket, null, tint = RiftIcons.CardmarketBlue, modifier = Modifier.size(20.dp)) }
-    }
-}
-
-/** Every printing of [card] side by side; [selected] is outlined in the accent (with a ✓ when [check]). */
-@Composable
-fun PrintingCarousel(card: Card, selected: Printing?, check: Boolean = false, width: Dp = 96.dp, onPick: (Printing) -> Unit) {
-    LazyRow(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = if (check) 14.dp else 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        items(card.printings, key = { it.imageId }) { p ->
-            val on = p.imageId == (selected ?: card.printings.first()).imageId
-            // The chosen one stands out: outlined, full size; with [check], the others step back and a check sits
-            // on its bottom edge (owner: the old ✓ in a corner looked dated).
-            val t by animateFloatAsState(if (on) 1f else 0f, tween(220), label = "printing")
-            val pop by animateFloatAsState(if (on) 1f else 0f, spring(dampingRatio = 0.5f, stiffness = 600f), label = "check")
-            val shape = RoundedCornerShape(8.dp)
-            Box(
-                Modifier.width(width).clickable { onPick(p) }.semantics { contentDescription = "Printing ${p.code}" + if (on) ", on" else "" }
-                    .graphicsLayer { if (check) { val k = 0.92f + 0.08f * t; scaleX = k; scaleY = k; alpha = 0.5f + 0.5f * t } },
-            ) {
-                CardImage(
-                    card, Modifier.fillMaxWidth().shadow(2.dp + 6.dp * t, shape).border(2.5.dp, C.Accent.copy(alpha = t), shape),
-                    corner = 8.dp, showBanned = false, printing = p,
-                )
-                if (check && pop > 0.01f) Box(
-                    Modifier.align(Alignment.BottomCenter).offset(y = 12.dp).graphicsLayer { scaleX = pop; scaleY = pop }
-                        .size(26.dp).clip(CircleShape).background(C.Paper).padding(2.5.dp).clip(CircleShape).background(C.Accent),
-                    contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Rounded.Check, null, tint = C.OnAccent, modifier = Modifier.size(15.dp)) }
-            }
-        }
     }
 }
 
