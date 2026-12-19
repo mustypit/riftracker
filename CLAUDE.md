@@ -118,7 +118,8 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   scrolling on down hides it; the normal header takes over at the top (`AppTest.cardSearchBarFrames` → GIF).
 - **Card library** (Cards tab): `game/Cards.kt`: `Card`; `CardQuery` (name text, rules text, tags,
   domains, type, stats rows, keywords, sort) and `Cards.search`. The search box matches **names only**
-  (owner: "shadow" must only find cards named …shadow…). Rules text (sheet's "Text", like Scryfall):
+  (owner: "shadow" must only find cards named …shadow…). While typing, matching tags and keywords show as chips under the box (`Cards.suggest`: a word must start with the text,
+  whole-name starts first, then most common; owner wanted typing to filter tags, not a redesign); a tap adds the filter and clears the box. Rules text (sheet's "Text", like Scryfall):
   every word must appear, any order, over `Cards.plainText` (markup dropped, symbols as words:
   "might", "2 energy", "fury rune"). Tags (type line: champions, regions, species): multi-select like
   keywords, card needs every one. Stats rows are `StatFilter(stat ENERGY/POWER/MIGHT, compare

@@ -93,6 +93,7 @@ import io.github.mustypit.rifttracker.game.CardQuery
 import io.github.mustypit.rifttracker.game.CardSort
 import io.github.mustypit.rifttracker.game.CardType
 import io.github.mustypit.rifttracker.game.Cards
+import io.github.mustypit.rifttracker.game.FilterKind
 import io.github.mustypit.rifttracker.game.Compare
 import io.github.mustypit.rifttracker.game.DeckRules
 import io.github.mustypit.rifttracker.game.Domain
@@ -197,7 +198,10 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
         ) {
             item(span = { GridItemSpan(maxLineSpan) }, key = "header") {
                 Column(Modifier.fullBleed(16.dp)) {
-                    HeaderBlock(onBack = deck?.let { { vm.back() } }) { RiftTextField("Search cards", q.text, { t -> update { it.copy(text = t) } }) }
+                    HeaderBlock(onBack = deck?.let { { vm.back() } }) {
+                        RiftTextField("Search cards", q.text, { t -> update { it.copy(text = t) } })
+                        FilterSuggestions(q, ::update)
+                    }
                     Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Domain.entries.forEach { d ->
@@ -320,6 +324,7 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
                             contentAlignment = Alignment.Center,
                         ) { Icon(RiftIcons.Sort, null, tint = Color.White, modifier = Modifier.size(22.dp)) }
                     }
+                    FilterSuggestions(q, ::update)
                 }
             }
         }
@@ -332,6 +337,34 @@ private fun StatIcon(stat: Stat, size: Dp) = when (stat) {
     Stat.ENERGY -> EnergySymbol(1, size)
     Stat.POWER -> Icon(RiftSymbols.Rainbow, null, tint = Color.Unspecified, modifier = Modifier.size(size))
     Stat.MIGHT -> Icon(RiftSymbols.Might, null, tint = C.Ink, modifier = Modifier.size(size))
+}
+
+/** While typing: matching tags and keywords as chips under the search box; a tap makes one a filter. */
+@Composable
+private fun FilterSuggestions(q: CardQuery, update: ((CardQuery) -> CardQuery) -> Unit) {
+    val shown = remember(q.text, q.tags, q.keywords, Cards.all) { Cards.suggest(q.text, q) }
+    if (shown.isEmpty()) return
+    Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        shown.forEach { s ->
+            Row(
+                Modifier.clip(RoundedCornerShape(10.dp)).background(C.OnHeader.copy(alpha = 0.12f))
+                    .clickable {
+                        update {
+                            when (s.kind) {
+                                FilterKind.TAG -> it.copy(tags = it.tags + s.name, text = "")
+                                FilterKind.KEYWORD -> it.copy(keywords = it.keywords + s.name, text = "")
+                            }
+                        }
+                    }
+                    .semantics(mergeDescendants = true) { contentDescription = "Filter ${s.name}" }
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text("+ ${s.name}", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = C.OnHeader)
+                Text("${s.count}", fontSize = 12.sp, color = C.OnHeader.copy(alpha = 0.55f))
+            }
+        }
+    }
 }
 
 /** A yellow, removable token for an active filter. */

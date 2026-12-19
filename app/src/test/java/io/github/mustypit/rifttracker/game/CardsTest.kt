@@ -48,6 +48,20 @@ class CardsTest {
     }
 
     @Test
+    fun typingSuggestsTagsAndKeywords() {
+        val ion = Cards.suggest("ion")
+        assertEquals("a name starting with it comes first", "Ionia", ion.first().name)
+        assertEquals(FilterKind.TAG, ion.first().kind)
+        assertEquals(Cards.tags.first { it.first == "Ionia" }.second, ion.first().count)
+        assertTrue("keywords too", Cards.suggest("shi").any { it.kind == FilterKind.KEYWORD && it.name == "Shield" })
+        assertTrue("a word inside the name counts as a start", Cards.suggest("isles").any { it.name == "Shadow Isles" })
+        assertTrue("only word starts, not the middle of a word", ion.none { it.name == "Reaction" })
+        assertTrue("one letter is too little", Cards.suggest("i").isEmpty())
+        assertTrue("picked ones aren't offered again", Cards.suggest("ion", CardQuery(tags = setOf("Ionia"))).none { it.name == "Ionia" })
+        assertTrue(Cards.suggest("e", max = 8).size <= 8 && Cards.suggest("er").size <= 8)
+    }
+
+    @Test
     fun rulesTextAndTags() {
         val draw2 = find(CardQuery(rulesText = "draw 2"))
         assertTrue(draw2.isNotEmpty())

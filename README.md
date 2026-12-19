@@ -15,7 +15,8 @@ match, browse the cards and build decks. Not affiliated with Riot Games.
   history plus win rates per legend you played, against each opposing legend and per battlefield,
   for all time or the last 30 or 7 days. Log matches played without the app.
 - **Cards:** the whole card library with pictures, Scryfall-style filters (domains, type, energy /
-  power / might, keywords, tags, rules text) and banned cards marked. New cards and banlist changes
+  power / might, keywords, tags, rules text; typing in the search box offers matching tags and keywords)
+  and banned cards marked. New cards and banlist changes
   arrive on their own: the app checks [OpenRift](https://openrift.app) when it opens. Every printing of
   a card (alternate arts, overnumbered, signed, promos) with its Cardmarket price and a link to the shop.
 - **Decks:** build decks with the Riftbound rules checked as you go (copies, domains, signatures,

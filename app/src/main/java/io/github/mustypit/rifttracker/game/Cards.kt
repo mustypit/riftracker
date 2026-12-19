@@ -109,6 +109,11 @@ data class CardQuery(
     val sort: CardSort = CardSort.ENERGY,
 )
 
+enum class FilterKind { TAG, KEYWORD }
+
+/** A filter offered while typing in the search box: a tag or a keyword, with how many cards have it. */
+data class FilterSuggestion(val kind: FilterKind, val name: String, val count: Int)
+
 object Cards {
     var all: List<Card> = emptyList()
         private set
@@ -159,6 +164,21 @@ object Cards {
             when { energy.isNotEmpty() -> " $energy energy "; rune.isNotEmpty() -> " $rune rune "; else -> " $other " }
         }
         .replace("_(", "(").replace(")_", ")").replace("[", "").replace("]", "")
+
+    /**
+     * Tags and keywords with a word starting with [text] (typed in the search box), for one-tap filters:
+     * names starting with it first, then the most common ("ion" offers Ionia, not Reaction). Ones already in [q] are left out.
+     */
+    fun suggest(text: String, q: CardQuery = CardQuery(), max: Int = 8): List<FilterSuggestion> {
+        val t = text.trim()
+        if (t.length < 2) return emptyList()
+        fun starts(name: String) = name.split(' ', '-').any { it.startsWith(t, ignoreCase = true) }
+        return (tags.filter { it.first !in q.tags }.map { FilterSuggestion(FilterKind.TAG, it.first, it.second) } +
+            keywords.filter { it.first !in q.keywords }.map { FilterSuggestion(FilterKind.KEYWORD, it.first, it.second) })
+            .filter { starts(it.name) }
+            .sortedWith(compareBy({ !it.name.startsWith(t, ignoreCase = true) }, { -it.count }, { it.name }))
+            .take(max)
+    }
 
     /** Every keyword on some card, alphabetical, with how many cards have it. */
     val keywords: List<Pair<String, Int>> get() = all.flatMap { it.keywords }.groupingBy { it }.eachCount().toList().sortedBy { it.first }
