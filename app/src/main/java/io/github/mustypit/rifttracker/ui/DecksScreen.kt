@@ -352,7 +352,7 @@ fun DeckScreen(vm: MainViewModel, id: Long) {
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = 96.dp)) {
-            DeckHeader(deck, onBack = { vm.back() }, onRename = { renaming = true }, onDuplicate = { vm.duplicateDeck(id) }, onArts = { vm.push(Screen.DeckArts(id)) }, onImport = { importing = true }, onDelete = { vm.deleteDeck(id) })
+            DeckHeader(deck, onBack = { vm.back() }, onRename = { renaming = true }, onDuplicate = { vm.duplicateDeck(id) }, onArts = { vm.push(Screen.DeckArts(id)) }, onImport = { importing = true }, onSample = { vm.openSampleHand(id) }, onDelete = { vm.deleteDeck(id) })
             DeckTabs(tab, matchCount = matches.size) { tab = it }
             AnimatedContent(tab, contentAlignment = Alignment.TopStart, transitionSpec = { tabSlide() }, label = "deck tab") { t ->
             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -768,7 +768,7 @@ private fun MoveSheet(deck: Deck, c: Card, from: Board, onMove: (Board, Boolean)
 }
 
 @Composable
-private fun DeckHeader(deck: Deck, onBack: () -> Unit, onRename: () -> Unit, onDuplicate: () -> Unit, onArts: () -> Unit, onImport: () -> Unit, onDelete: () -> Unit) {
+private fun DeckHeader(deck: Deck, onBack: () -> Unit, onRename: () -> Unit, onDuplicate: () -> Unit, onArts: () -> Unit, onImport: () -> Unit, onSample: () -> Unit, onDelete: () -> Unit) {
     val art = legendArt(deck)
     val legend = DeckRules.legendOf(deck)
     var menu by remember { mutableStateOf(false) }
@@ -786,6 +786,7 @@ private fun DeckHeader(deck: Deck, onBack: () -> Unit, onRename: () -> Unit, onD
                     MenuRow(Icons.Default.ContentCopy, "Duplicate") { menu = false; onDuplicate() }
                     MenuRow(Icons.Default.Palette, "Card arts") { menu = false; onArts() }
                     MenuRow(Icons.Default.Download, "Import") { menu = false; onImport() }
+                    MenuRow(RiftIcons.SampleHand, "Sample hand") { menu = false; onSample() }
                     MenuDivider()
                     MenuRow(Icons.Default.Delete, "Delete deck", C.Red) { menu = false; confirmDelete = true }
                 }

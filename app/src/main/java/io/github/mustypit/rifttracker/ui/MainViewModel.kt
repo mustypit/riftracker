@@ -33,6 +33,7 @@ import io.github.mustypit.rifttracker.game.Board
 import io.github.mustypit.rifttracker.game.CardQuery
 import io.github.mustypit.rifttracker.game.Deck
 import io.github.mustypit.rifttracker.game.Dice
+import io.github.mustypit.rifttracker.game.SampleHand as Hand
 
 /** The few things tests swap out. */
 object AppGraph {
@@ -52,6 +53,7 @@ sealed interface Screen {
     data object NewDeck : Screen
     data class DeckDetail(val id: Long) : Screen
     data class DeckArts(val id: Long) : Screen
+    data class SampleHand(val id: Long) : Screen
     data class DeckAddCards(val id: Long) : Screen
 }
 
@@ -275,6 +277,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val priceRange = MutableStateFlow(PriceRange.MONTH)
     /** Where taps go when adding cards: main deck, sideboard or maybeboard. */
     val addBoard = MutableStateFlow(Board.MAIN)
+
+    /** The sample hand on show (deck's ⋮ → Sample hand), dealt with [AppGraph.random]. */
+    private val _hand = MutableStateFlow<Hand?>(null)
+    val hand: StateFlow<Hand?> = _hand.asStateFlow()
+    fun openSampleHand(id: Long) {
+        val d = deck(id) ?: return
+        _hand.value = Hand.deal(d, AppGraph.random)
+        push(Screen.SampleHand(id))
+    }
+    fun changeHand(f: (Hand) -> Hand) = _hand.update { it?.let(f) }
 
     fun deck(id: Long): Deck? = _deckDrafts.value[id] ?: decks.value.firstOrNull { it.id == id }
 

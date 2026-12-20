@@ -42,6 +42,7 @@ report as artifacts.
 | `game/LegendsTest` | Legend library: unique names/ids, lookup, picker grouping and search, recent legends; the shipped files cover Radiance with art |
 | `game/CardsTest` | Shipped card library: complete with pictures, filters, search, sorting, stats rows (each comparison, might between 4 and 6, power 0), keywords (all must match), name-only search, rules text (any word order, symbols as words), tags, every rules-text symbol drawable |
 | `game/DecksTest` | Deck rules: re-import keeps the deck, champions, what may go in, copies, every problem label (banned cards and battlefields), sideboard/maybeboard rules and moves, runes stay 12, stats, match runes, text round trip |
+| `game/SampleHandTest` | Sample hands: the library (main deck minus the chosen champion), deal 4, pick at most 2, mulligan in place with the picked to the bottom, keep, draw, deal again, small decks |
 | `game/DeckCodesTest` | Deck codes: Piltover Archive's golden fixtures (encode and decode, v3–v6), the README deck, our decks round trip, alt-art codes |
 | `game/DiceTest` | The d20 for who goes first: geometry, fair results (chi² over 100,000 rolls, either player first half the time), every throw lands flat with the drawn number up and stays on screen |
 | `data/MigrationTest` | A version-1 database keeps its matches when the decks table is added |
@@ -49,7 +50,7 @@ report as artifacts.
 | `game/PricesTest` | Price history: OpenRift's format, low else market, ranges back from the newest day, change, bad answers |
 | `data/CardUpdatesTest` | In-app updates with a fake network: saved and installed, at most hourly, ETag and 304, "Check now", failures and too-little data keep the current data, pictures fetched once (404s not retried), new legend art cropped, price history once a day |
 | `stats/StatsTest` | Win rate (draw = a third), legends and opponents, decks, best run, going first vs second, evenings and months, periods |
-| `ui/AppTest` | Real app on Robolectric with a fixed clock: a full best-of-3 played through the counter, the dice, undo, restart mid-match (saved state), the match menu, abandon (discard, or save with the rest "not played"), draw, history and stats screens, logging a past match, card library and filters, deck builder (views, runes, battlefields, sideboard/maybe, deck codes, banned cards), decks in matches, the deck tray (views, grouping, fan-out, drags), settings and accent, empty states; screenshots of each, and animation frames for GIFs. `AppDarkTest` reruns it all in dark mode |
+| `ui/AppTest` | Real app on Robolectric with a fixed clock: a full best-of-3 played through the counter, the dice, undo, restart mid-match (saved state), the match menu, abandon (discard, or save with the rest "not played"), draw, history and stats screens, logging a past match, card library and filters, deck builder (views, runes, battlefields, sideboard/maybe, deck codes, banned cards), decks in matches, the deck tray (views, grouping, fan-out, drags), sample hand and mulligan, settings and accent, empty states; screenshots of each, and animation frames for GIFs. `AppDarkTest` reruns it all in dark mode |
 
 Robolectric quirk: at phone sizes, **dialogs containing a text field never go idle**. The app has
 none: setup forms and the legend picker are screens/overlays, not dialogs. Dialogs without text fields
@@ -234,6 +235,12 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   (`DeckCodeFormat.looksLikeCode`). The deck's ⋮ → **Import** (owner: decks get edited on other sites) takes the same box
   and replaces the deck (`DeckRules.replaceWith`: same deck id, name and maybeboard kept, so its matches still
   point at it; `AppTest.reimportADeck`).
+- **Sample hand** (deck's ⋮ → "Sample hand"; owner's name and flow, from a GIF mockup): `game/SampleHand.kt` (pure;
+  `AppGraph.random`): 4 cards from the main deck without the chosen champion's one copy; tap cards to pick up to 2 (they
+  shrink a little and darken); one button reads KEEP HAND / MULLIGAN 1 / MULLIGAN 2 (label rolls), then DRAW; "Deal
+  another hand" beside it. Picked cards drop away and replacements fly into the same places (no "new" markers). No
+  first/second switch or turn logic (owner: players do that by hand). `ui/SampleHandScreen.kt`, dark stage in both
+  themes; `AppTest.sampleHand` (shots `66*`, frames `anim/hand_*`). Goldfishing beyond drawing is undecided.
 - **Decks in matches**: `Match.deck` is a snapshot of the deck when the match started (JSON field,
   old rows null; later edits don't rewrite history). Play / Log a match: with saved decks, the
   "Your deck" slot opens a deck picker (recent first, "Just a legend" for the old flow) and sets the

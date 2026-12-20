@@ -1334,6 +1334,49 @@ open class AppTest {
     }
 
     @Test
+    fun sampleHand() {
+        val code = "CIAAAAAAAAAQCAAAA4AACAIAABMQAAILAAAAICIMDMOVOX3AM5UHIAIDAAACO6XYAEAQKAAABX3QDGACUABKIAQAAEBQAAAWDBOQCAQAABMHE"
+        launch()
+        click("Decks"); click("Import")
+        rule.onNode(hasSetTextAction() and hasText("Deck code or list", substring = true)).performTextInput(code); rule.waitForIdle()
+        click("IMPORT"); rule.waitFor("Imported deck")
+        rule.onNode(hasContentDescription("Deck options")).performClick(); rule.waitForIdle()
+        screenShot("66_deck_menu_sample")
+        var frame = 0
+        fun frames(n: Int, action: () -> Unit) {
+            rule.mainClock.autoAdvance = false
+            action()
+            // Frames once, from the light run (the dark run would write over them).
+            repeat(n) { if (prefix.isEmpty()) { if (it % 4 == 0) Thread.sleep(60); rule.onRoot().captureRoboImage("screenshots/anim/hand_%03d.png".format(frame++)) }; rule.mainClock.advanceTimeBy(20) }
+            rule.mainClock.autoAdvance = true; rule.waitForIdle()
+        }
+        frames(45) { click("Sample hand") }
+        rule.waitFor("KEEP HAND")
+        val cards = { rule.onAllNodes(hasContentDescription("Hand ", substring = true)).fetchSemanticsNodes() }
+        assertEquals(4, cards().size)
+        settleImages(); shot("66b_sample_hand")
+        frames(20) { rule.onAllNodes(hasContentDescription("Hand ", substring = true))[1].performClick() }
+        rule.waitFor("MULLIGAN 1")
+        frames(20) { rule.onAllNodes(hasContentDescription("Hand ", substring = true))[3].performClick() }
+        rule.waitFor("MULLIGAN 2")
+        settleImages(); shot("66c_sample_hand_picked")
+        // A third card can't be picked.
+        rule.onAllNodes(hasContentDescription("Hand ", substring = true))[0].performClick(); rule.waitForIdle()
+        rule.onNode(hasText("MULLIGAN 2")).assertExists()
+        frames(60) { click("MULLIGAN 2") }
+        rule.waitFor("DRAW")
+        assertEquals(4, cards().size)
+        settleImages(); shot("66d_sample_hand_mulliganed")
+        frames(35) { click("DRAW") }
+        assertEquals(5, cards().size)
+        settleImages(); shot("66e_sample_hand_drawn")
+        frames(75) { click("Deal another hand") }
+        rule.waitFor("KEEP HAND")
+        assertEquals(4, cards().size)
+        rule.onNode(hasContentDescription("Back")).performClick(); rule.waitFor("Imported deck")
+    }
+
+    @Test
     fun trayWithAFullDeck() {
         val code = "CIAAAAAAAAAQCAAAA4AACAIAABMQAAILAAAAICIMDMOVOX3AM5UHIAIDAAACO6XYAEAQKAAABX3QDGACUABKIAQAAEBQAAAWDBOQCAQAABMHE"
         launch()
