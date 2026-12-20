@@ -25,7 +25,7 @@ match, browse the cards and build decks. Not affiliated with Riot Games.
   one out or onto another board, pull the tray up to fan the piles out, tap the champion to change it. View a deck as a list, a grid of
   every card, or stacked with counts; group by type or cost and sort by energy or name. Energy curve,
   power vs runes, and each battlefield with what it does. Import and export **deck codes** (the format
-  Piltover Archive, Riftmana and other deck sites use) or plain card lists. Pick a deck when you start
+  Piltover Archive, Riftmana and other deck sites use) or plain card lists, and re-import a newer version of a deck from a code. Pick a deck when you start
   a match to track its record and games. Choose each card's art, and see the deck's value on Cardmarket.
 - Light and dark themes, your choice of accent colour, smooth sliding screens.
 - No ads, no account, no tracking: your matches and decks stay on your phone. The app goes online

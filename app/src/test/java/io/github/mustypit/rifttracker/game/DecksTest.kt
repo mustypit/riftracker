@@ -32,6 +32,15 @@ class DecksTest {
     }
 
     @Test
+    fun aReimportReplacesTheCardsButKeepsTheDeck() {
+        val mine = legalDeck().copy(id = 7, name = "Mine", maybe = mapOf(card("Kai'Sa, Survivor").slug to 1), updatedAt = 5)
+        val newer = legalDeck().copy(name = "Imported deck", battlefields = emptyList(), side = mapOf(legalDeck().main.keys.first() to 1))
+        val r = DeckRules.replaceWith(mine, newer)
+        assertEquals(7L, r.id); assertEquals("Mine", r.name); assertEquals(mine.maybe, r.maybe)
+        assertEquals(newer.main, r.main); assertEquals(newer.side, r.side); assertEquals(emptyList<String>(), r.battlefields)
+    }
+
+    @Test
     fun changingTheChampion() {
         val d = DeckRules.newDeck(legend, champion)
         assertEquals(1, d.count(champion.slug))

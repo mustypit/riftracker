@@ -1304,6 +1304,35 @@ open class AppTest {
      * The deck tray with a full deck: grid by type (the default), stacks, pulled up (piles fan out), by cost.
      * Frames anim/trayfull_* (for GIFs) and screenshots 49*.
      */
+    /** Deck ⋮ → Import: a newer version from a deck site replaces the deck; its name and maybeboard stay. */
+    @Test
+    fun reimportADeck() {
+        val code = "CIAAAAAAAAAQCAAAA4AACAIAABMQAAILAAAAICIMDMOVOX3AM5UHIAIDAAACO6XYAEAQKAAABX3QDGACUABKIAQAAEBQAAAWDBOQCAQAABMHE"
+        launch()
+        rule.waitFor("Log a past match")
+        val store = DeckStore(AppDb.get(context).decks())
+        val old = DeckRules.newDeck(Cards.bySlug("iron-revenant")!!, Cards.bySlug("mordekaiser-twice-slain")!!, "My deck")
+            .copy(maybe = mapOf("amateur-demolitionist" to 1), updatedAt = clock.get())
+        val id = runBlocking(Dispatchers.IO) { store.save(old) }.id
+        click("Decks")
+        click("My deck")
+        rule.waitFor("MAIN DECK", substring = true)
+        rule.onNode(hasContentDescription("Deck options")).performClick(); rule.waitForIdle()
+        screenShot("48_deck_menu_import")
+        click("Import")
+        rule.onNode(hasSetTextAction() and hasText("Deck code or list", substring = true)).performTextInput(code); rule.waitForIdle()
+        shot("48b_deck_reimport")
+        click("REPLACE DECK")
+        rule.waitFor("My deck")
+        val expected = DeckCodes.toDeck(code, "x").first!!
+        rule.waitUntil(5_000) { runBlocking(Dispatchers.IO) { store.all.first() }.first { it.id == id }.main == expected.main }
+        val now = runBlocking(Dispatchers.IO) { store.all.first() }.single { it.id == id }
+        assertEquals("My deck", now.name)
+        assertEquals(expected.legend, now.legend)
+        assertEquals(old.maybe, now.maybe)
+        settleImages(); shot("48c_deck_reimported")
+    }
+
     @Test
     fun trayWithAFullDeck() {
         val code = "CIAAAAAAAAAQCAAAA4AACAIAABMQAAILAAAAICIMDMOVOX3AM5UHIAIDAAACO6XYAEAQKAAABX3QDGACUABKIAQAAEBQAAAWDBOQCAQAABMHE"

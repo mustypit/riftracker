@@ -52,6 +52,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
@@ -342,6 +343,7 @@ fun DeckScreen(vm: MainViewModel, id: Long) {
     var tab by remember(id) { vm.kept(Screen.DeckDetail(id), "tab") { mutableStateOf(DeckTab.Deck) } }
     val scroll = remember(id) { vm.kept(Screen.DeckDetail(id), "scroll") { ScrollState(0) } }
     var renaming by remember { mutableStateOf(false) }
+    var importing by remember { mutableStateOf(false) }
     var pickingField by remember { mutableStateOf<Int?>(null) }
     var moving by remember { mutableStateOf<Pair<String, Board>?>(null) }
     // The list row that's open for editing (board + section + slug), if any.
@@ -350,7 +352,7 @@ fun DeckScreen(vm: MainViewModel, id: Long) {
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = 96.dp)) {
-            DeckHeader(deck, onBack = { vm.back() }, onRename = { renaming = true }, onDuplicate = { vm.duplicateDeck(id) }, onArts = { vm.push(Screen.DeckArts(id)) }, onDelete = { vm.deleteDeck(id) })
+            DeckHeader(deck, onBack = { vm.back() }, onRename = { renaming = true }, onDuplicate = { vm.duplicateDeck(id) }, onArts = { vm.push(Screen.DeckArts(id)) }, onImport = { importing = true }, onDelete = { vm.deleteDeck(id) })
             DeckTabs(tab, matchCount = matches.size) { tab = it }
             AnimatedContent(tab, contentAlignment = Alignment.TopStart, transitionSpec = { tabSlide() }, label = "deck tab") { t ->
             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -445,6 +447,8 @@ fun DeckScreen(vm: MainViewModel, id: Long) {
                 onClose = { pickingField = null },
             )
         }
+        // A newer version from a deck site replaces this one (same deck, name and maybeboard kept).
+        if (importing) PasteOverlay(button = "REPLACE DECK", onClose = { importing = false }) { d -> importing = false; edit { DeckRules.replaceWith(it, d) } }
         if (renaming) RenameOverlay(deck.name, onClose = { renaming = false }) { n -> edit { it.copy(name = n) }; renaming = false }
         moving?.let { (slug, from) ->
             val c = Cards.bySlug(slug)
@@ -764,7 +768,7 @@ private fun MoveSheet(deck: Deck, c: Card, from: Board, onMove: (Board, Boolean)
 }
 
 @Composable
-private fun DeckHeader(deck: Deck, onBack: () -> Unit, onRename: () -> Unit, onDuplicate: () -> Unit, onArts: () -> Unit, onDelete: () -> Unit) {
+private fun DeckHeader(deck: Deck, onBack: () -> Unit, onRename: () -> Unit, onDuplicate: () -> Unit, onArts: () -> Unit, onImport: () -> Unit, onDelete: () -> Unit) {
     val art = legendArt(deck)
     val legend = DeckRules.legendOf(deck)
     var menu by remember { mutableStateOf(false) }
@@ -781,6 +785,7 @@ private fun DeckHeader(deck: Deck, onBack: () -> Unit, onRename: () -> Unit, onD
                     MenuRow(Icons.Default.Edit, "Rename") { menu = false; onRename() }
                     MenuRow(Icons.Default.ContentCopy, "Duplicate") { menu = false; onDuplicate() }
                     MenuRow(Icons.Default.Palette, "Card arts") { menu = false; onArts() }
+                    MenuRow(Icons.Default.Download, "Import") { menu = false; onImport() }
                     MenuDivider()
                     MenuRow(Icons.Default.Delete, "Delete deck", C.Red) { menu = false; confirmDelete = true }
                 }
@@ -980,7 +985,7 @@ private fun RenameOverlay(current: String, onClose: () -> Unit, onSave: (String)
 }
 
 @Composable
-private fun PasteOverlay(onClose: () -> Unit, onImport: (Deck) -> Unit) {
+private fun PasteOverlay(button: String = "IMPORT", onClose: () -> Unit, onImport: (Deck) -> Unit) {
     var text by remember { mutableStateOf("") }
     val parsed = remember(text) {
         when {
@@ -997,7 +1002,7 @@ private fun PasteOverlay(onClose: () -> Unit, onImport: (Deck) -> Unit) {
         )
         parsed?.second?.takeIf { it.isNotEmpty() }?.let { Text("${it.size} not found", color = C.Muted, fontSize = 13.sp) }
         val deck = parsed?.first
-        BigButton("IMPORT", if (deck != null) C.Solid else C.Track, if (deck != null) C.OnSolid else C.Muted) { if (deck != null) onImport(deck) }
+        BigButton(button, if (deck != null) C.Solid else C.Track, if (deck != null) C.OnSolid else C.Muted) { if (deck != null) onImport(deck) }
     }
 }
 

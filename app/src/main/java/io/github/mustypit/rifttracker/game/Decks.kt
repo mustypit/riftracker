@@ -51,6 +51,14 @@ enum class Board(val label: String) { MAIN("Main"), SIDE("Side"), MAYBE("Maybe")
 
 /** Riftbound deckbuilding rules, as pure functions over the card library ([Cards]). */
 object DeckRules {
+    /**
+     * [deck] replaced by [imported] (a newer version from a deck site, by code or list): the cards, runes,
+     * battlefields and arts are the imported ones; the deck itself, its name and its maybeboard (deck codes
+     * don't carry one) stay, so its matches still point at it.
+     */
+    fun replaceWith(deck: Deck, imported: Deck): Deck =
+        imported.copy(id = deck.id, name = deck.name, maybe = deck.maybe, updatedAt = deck.updatedAt)
+
     const val MAIN_SIZE = 40
     const val RUNES = 12
     const val BATTLEFIELDS = 3
