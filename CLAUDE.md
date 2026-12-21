@@ -43,7 +43,7 @@ report as artifacts.
 | `game/CardsTest` | Shipped card library: complete with pictures, filters, search, sorting, stats rows (each comparison, might between 4 and 6, power 0), keywords (all must match), name-only search, rules text (any word order, symbols as words), tags, every rules-text symbol drawable |
 | `game/DecksTest` | Deck rules: re-import keeps the deck, champions, what may go in, copies, every problem label (banned cards and battlefields), sideboard/maybeboard rules and moves, runes stay 12, stats, match runes, text round trip |
 | `game/SampleHandTest` | Sample hands: the library (main deck minus the chosen champion), deal 4, pick at most 2, mulligan in place with the picked to the bottom, keep, deal again, small decks |
-| `game/GoldfishTest` | Goldfish: start from the kept hand (legend and champion in base, 2 runes), cards move anywhere and only once, exhaust/ready and buffs only on the board, exile, draw, next turn (ready, channel 2, draw 1), runes exhaust and recycle to the bottom, points 0–8, battlefields per side |
+| `game/GoldfishTest` | Goldfish: start from the kept hand (legend and champion in their own zones, 2 runes), cards move anywhere and only once, the legend stays and only the champion goes back to its zone, units come in exhausted and moving exhausts them, exhaust/ready and buffs only on the board, exile, draw, next turn (ready, channel 2, draw 1), runes exhaust, recycle to the bottom and channel by hand, points 0–8, battlefields per side |
 | `game/DeckCodesTest` | Deck codes: Piltover Archive's golden fixtures (encode and decode, v3–v6), the README deck, our decks round trip, alt-art codes |
 | `game/DiceTest` | The d20 for who goes first: geometry, fair results (chi² over 100,000 rolls, either player first half the time), every throw lands flat with the drawn number up and stays on screen |
 | `data/MigrationTest` | A version-1 database keeps its matches when the decks table is added |
@@ -51,7 +51,7 @@ report as artifacts.
 | `game/PricesTest` | Price history: OpenRift's format, low else market, ranges back from the newest day, change, bad answers |
 | `data/CardUpdatesTest` | In-app updates with a fake network: saved and installed, at most hourly, ETag and 304, "Check now", failures and too-little data keep the current data, pictures fetched once (404s not retried), new legend art cropped, price history once a day |
 | `stats/StatsTest` | Win rate (draw = a third), legends and opponents, decks, best run, going first vs second, evenings and months, periods |
-| `ui/AppTest` | Real app on Robolectric with a fixed clock: a full best-of-3 played through the counter, the dice, undo, restart mid-match (saved state), the match menu, abandon (discard, or save with the rest "not played"), draw, history and stats screens, logging a past match, card library and filters, deck builder (views, runes, battlefields, sideboard/maybe, deck codes, banned cards), decks in matches, the deck tray (views, grouping, fan-out, drags), sample hand and mulligan, goldfishing (drags, tap, hold menu, rune recycling, next turn, undo, battlefields, leaving), settings and accent, empty states; screenshots of each, and animation frames for GIFs. `AppDarkTest` reruns it all in dark mode |
+| `ui/AppTest` | Real app on Robolectric with a fixed clock: a full best-of-3 played through the counter, the dice, undo, restart mid-match (saved state), the match menu, abandon (discard, or save with the rest "not played"), draw, history and stats screens, logging a past match, card library and filters, deck builder (views, runes, battlefields, sideboard/maybe, deck codes, banned cards), decks in matches, the deck tray (views, grouping, fan-out, drags), sample hand and mulligan, goldfishing (drags, units entering exhausted, legend and champion zones, tap, hold menu, rune recycling and channeling, next turn, undo, a raised card in a big hand, battlefields, leaving), settings and accent, empty states; screenshots of each, and animation frames for GIFs. `AppDarkTest` reruns it all in dark mode |
 
 Robolectric quirk: at phone sizes, **dialogs containing a text field never go idle**. The app has
 none: setup forms and the legend picker are screens/overlays, not dialogs. Dialogs without text fields
@@ -245,11 +245,18 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   arrow); `AppTest.sampleHand` (shots `66*`, frames `anim/hand_*`).
 - **Goldfish** (sample hand → PLAY ›; owner-approved mockups, Dec 2026): `game/Goldfish.kt` (pure, numbered copies like
   the sample hand; `Zone` HAND/BASE/MINE/THEIRS/DECK/TRASH/EXILE) and `ui/GoldfishScreen.kt` (full screen, dark, screen
-  kept on). Starts at turn 1 with the kept hand, legend and champion in base, the deck's runes shuffled with 2 channeled.
-  **Drag any card anywhere** (hand, either battlefield, base, deck top, trash, exile); the lifted, tilted card is the
-  only cue (owner: no outlines). **Tap** exhausts/readies on the board; **hold** opens Buff (green +1) · Exile · Inspect
-  (no Recycle: owner). Runes in one row, 48×67 dp, overlapping as the pool grows; tap exhausts; **dropped on the rune
-  deck** a rune is recycled to its bottom (owner: no rune menu). NEXT TURN readies all, channels 2, draws 1 ("Turn n"
+  kept on). Starts at turn 1 with the kept hand, the legend and the champion in **zones of their own** left of the base
+  (owner; `Zone.LEGEND/CHAMPION`: the legend never leaves, tap exhausts it; only the champion goes back in its zone), the
+  deck's runes shuffled with 2 channeled. **Drag any card anywhere** (hand, either battlefield, base, deck top, trash,
+  exile); the lifted, tilted card is the only cue (owner: no outlines). **Units come onto the board exhausted and moving
+  one exhausts it** (owner; `Goldfish.units`). **Tap** exhausts/readies on the board; **hold** opens Buff (green +1) ·
+  Exile · Inspect (no Recycle: owner). Runes in one row, 48×67 dp, overlapping as the pool grows; tap exhausts; **dropped
+  on the rune deck** a rune is recycled to its bottom (owner: no rune menu); the rune deck's top one **dragged onto the
+  runes** is channeled. **Tap a hand card** to raise it above the fan, straight and 1.2×, neighbours parting (owner: 7+
+  cards were hard to read); big hands tilt less to stay on screen. **Motion** (`Flip`): every piece remembers where it
+  was drawn, so moves, drops (from under the finger), draws, channels and undo glide there and resize (300 ms); off until
+  the first action; exhausting turns, buffs pop, piles and points roll, the menu and the battlefield sheet ease in.
+  Nothing under the camera cutout (`WindowInsets.displayCutout`). NEXT TURN readies all, channels 2, draws 1 ("Turn n"
   toast, nothing else); DRAW draws any time; points are a manual −/n/8/+ in the top bar; ↶ undoes any change
   (`MainViewModel.fishHistory`). Battlefields start as "+" tiles: yours lists the deck's first, a line, then all A–Z;
   the opponent's all A–Z; "None" clears (first when the deck has none); playing without them is fine. Back or ⋮ → New

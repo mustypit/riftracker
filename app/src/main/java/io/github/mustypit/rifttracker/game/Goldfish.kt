@@ -2,19 +2,24 @@ package io.github.mustypit.rifttracker.game
 
 import kotlin.random.Random
 
-/** Where a card can be in a goldfish game. [MINE] and [THEIRS] are the two battlefields; [DECK] is top first. */
-enum class Zone { HAND, BASE, MINE, THEIRS, DECK, TRASH, EXILE }
+/**
+ * Where a card can be in a goldfish game. [MINE] and [THEIRS] are the two battlefields; [DECK] is top first.
+ * [LEGEND] and [CHAMPION] hold only the legend and the chosen champion (owner: their own zones).
+ */
+enum class Zone { HAND, LEGEND, CHAMPION, BASE, MINE, THEIRS, DECK, TRASH, EXILE }
 
 /**
  * Goldfishing a deck (owner's flow, from the mockups): a kept sample hand starts a game on PLAY. The
  * board is free-form: any card goes anywhere by dragging, a tap exhausts or readies it, a hold offers
- * Buff · Exile · Inspect. NEXT TURN readies everything, channels 2 runes and draws 1; DRAW draws one
- * any time. Points are set by hand (0 to 8). Runes: tap exhausts or readies, dropped on the rune deck
- * they're recycled (to its bottom). No rules engine: nothing checks costs, timing or targets.
+ * Buff · Exile · Inspect. Units come onto the board exhausted, and moving one exhausts it (owner). The
+ * legend stays in its zone (tap exhausts it); the champion starts in its zone and only it goes back
+ * there. NEXT TURN readies everything, channels 2 runes and draws 1; DRAW draws one any time. Points
+ * are set by hand (0 to 8). Runes: tap exhausts or readies; dropped on the rune deck they're recycled
+ * (to its bottom); the rune deck's top one dragged out is channeled. No rules engine: nothing checks
+ * costs, timing or targets.
  *
  * Cards are numbered copies like [SampleHand]: `cards[i]` is copy i's slug, the sample hand's library
- * first, then the legend and the chosen champion (both start in base). Runes are numbered the same way
- * in [runes].
+ * first, then the legend and the chosen champion. Runes are numbered the same way in [runes].
  */
 data class Goldfish(
     val cards: List<String>,
@@ -32,6 +37,10 @@ data class Goldfish(
     val points: Int = 0,
     /** The battlefields in play: yours, then the opponent's; null until picked (playing without is fine). */
     val fields: List<String?> = listOf(null, null),
+    /** Copies that are units (they come in exhausted). */
+    val units: Set<Int> = emptySet(),
+    val legend: Int? = null,
+    val champion: Int? = null,
 ) {
     fun slug(copy: Int) = cards[copy]
     fun runeSlug(rune: Int) = runes[rune]
@@ -42,6 +51,8 @@ data class Goldfish(
         const val CHANNEL = 2
         const val WIN = 8
         val BOARD = setOf(Zone.BASE, Zone.MINE, Zone.THEIRS)
+        /** Where a tap exhausts or readies: the board and the legend. */
+        val TAPPABLE = BOARD + Zone.LEGEND
 
         /** The deck's runes as rune-card slugs ([runeCard] finds the card for a domain), in domain order. */
         fun runeSlugs(deck: Deck, runeCard: (Domain) -> String?): List<String> =
@@ -49,37 +60,49 @@ data class Goldfish(
 
         /**
          * Turn 1 from a kept [hand]: its hand and deck as they are, the legend and the chosen champion in
-         * base, the runes shuffled with the first [CHANNEL] channeled. No battlefields yet.
+         * their zones, the runes shuffled with the first [CHANNEL] channeled. No battlefields yet.
+         * [isUnit] says which slugs are units.
          */
-        fun start(deck: Deck, hand: SampleHand, runes: List<String>, random: Random): Goldfish {
+        fun start(deck: Deck, hand: SampleHand, runes: List<String>, random: Random, isUnit: (String) -> Boolean = { false }): Goldfish {
             val n = hand.cards.size
-            val extra = listOfNotNull(deck.legend.ifBlank { null }, deck.champion)
+            val legend = deck.legend.ifBlank { null }
+            val cards = hand.cards + listOfNotNull(legend, deck.champion)
+            val legendCopy = if (legend != null) n else null
+            val championCopy = if (deck.champion != null) n + (if (legend != null) 1 else 0) else null
             val order = runes.indices.shuffled(random)
             return Goldfish(
-                cards = hand.cards + extra,
-                zones = mapOf(Zone.HAND to hand.hand, Zone.DECK to hand.deck, Zone.BASE to extra.indices.map { n + it }),
+                cards = cards,
+                zones = mapOf(Zone.HAND to hand.hand, Zone.DECK to hand.deck,
+                    Zone.LEGEND to listOfNotNull(legendCopy), Zone.CHAMPION to listOfNotNull(championCopy)),
                 runes = runes, runeDeck = order.drop(CHANNEL), pool = order.take(CHANNEL),
+                units = cards.indices.filter { isUnit(cards[it]) }.toSet(), legend = legendCopy, champion = championCopy,
             )
         }
     }
 
     /**
-     * Puts a card in [to]: at the end, or on top of the deck. On the board it keeps whether it's
-     * exhausted or buffed; anywhere else it comes back ready and unbuffed. Dropping it where it already
-     * is changes nothing.
+     * Puts a card in [to]: at the end, or on top of the deck. A unit arriving on the board, or moving
+     * across it, is exhausted; other cards on the board keep whether they're exhausted; a buff stays on
+     * the board. Anywhere else a card comes back ready and unbuffed. Dropping it where it already is
+     * changes nothing; the legend never leaves its zone and only the champion goes in its zone.
      */
     fun move(copy: Int, to: Zone): Goldfish {
         val from = zoneOf(copy) ?: return this
-        if (from == to) return this
+        if (from == to || from == Zone.LEGEND || to == Zone.LEGEND || (to == Zone.CHAMPION && copy != champion)) return this
         val z = zones.toMutableMap()
         z[from] = of(from) - copy
         z[to] = if (to == Zone.DECK) listOf(copy) + of(to) else of(to) + copy
         val onBoard = to in BOARD
-        return copy(zones = z, exhausted = if (onBoard) exhausted else exhausted - copy, buffed = if (onBoard) buffed else buffed - copy)
+        val ex = when {
+            onBoard && copy in units -> exhausted + copy
+            onBoard -> exhausted
+            else -> exhausted - copy
+        }
+        return copy(zones = z, exhausted = ex, buffed = if (onBoard) buffed else buffed - copy)
     }
 
-    /** Exhausts or readies a card on the board. */
-    fun tap(copy: Int): Goldfish = if (zoneOf(copy) !in BOARD) this else
+    /** Exhausts or readies a card on the board or the legend. */
+    fun tap(copy: Int): Goldfish = if (zoneOf(copy) !in TAPPABLE) this else
         copy(exhausted = if (copy in exhausted) exhausted - copy else exhausted + copy)
 
     /** Gives a card on the board its buff, or takes it away. */
@@ -98,6 +121,9 @@ data class Goldfish(
 
     fun tapRune(rune: Int): Goldfish = if (rune !in pool) this else
         copy(runesExhausted = if (rune in runesExhausted) runesExhausted - rune else runesExhausted + rune)
+
+    /** Channels the rune deck's top rune. */
+    fun channel(): Goldfish = runeDeck.firstOrNull()?.let { copy(runeDeck = runeDeck.drop(1), pool = pool + it) } ?: this
 
     /** Recycles a channeled rune: to the bottom of the rune deck. */
     fun recycleRune(rune: Int): Goldfish = if (rune !in pool) this else

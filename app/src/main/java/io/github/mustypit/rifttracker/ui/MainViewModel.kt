@@ -36,6 +36,7 @@ import io.github.mustypit.rifttracker.game.Dice
 import io.github.mustypit.rifttracker.game.SampleHand as Hand
 import io.github.mustypit.rifttracker.game.Goldfish as Fish
 import io.github.mustypit.rifttracker.game.DeckCodes
+import io.github.mustypit.rifttracker.game.Cards
 
 /** The few things tests swap out. */
 object AppGraph {
@@ -301,7 +302,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun playHand(id: Long) {
         val d = deck(id) ?: return
         val h = _hand.value?.takeIf { it.kept } ?: return
-        _fish.value = Fish.start(d, h, Fish.runeSlugs(d) { DeckCodes.runeCard(it)?.slug }, AppGraph.random)
+        _fish.value = Fish.start(d, h, Fish.runeSlugs(d) { DeckCodes.runeCard(it)?.slug }, AppGraph.random) { Cards.bySlug(it)?.type == "unit" }
         fishHistory.clear(); _canUndoFish.value = false
         push(Screen.Goldfish(id))
     }

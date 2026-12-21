@@ -15,16 +15,18 @@ class GoldfishTest {
     private val runes = List(6) { "fury-rune" } + List(6) { "calm-rune" }
     private fun game(seed: Int = 1): Goldfish {
         val h = SampleHand.deal(deck, Random(seed)).mulligan()
-        return Goldfish.start(deck, h, runes, Random(seed))
+        return Goldfish.start(deck, h, runes, Random(seed)) { it == "champ" || it == "a" }
     }
 
     @Test
-    fun startsFromTheKeptHandWithLegendAndChampionInBaseAndTwoRunes() {
+    fun startsFromTheKeptHandWithLegendAndChampionInTheirZonesAndTwoRunes() {
         val h = SampleHand.deal(deck, Random(3)).let { it.toggle(it.hand[0]).mulligan() }
         val g = Goldfish.start(deck, h, runes, Random(3))
         assertEquals(h.hand, g.of(Zone.HAND))
         assertEquals(h.deck, g.of(Zone.DECK))
-        assertEquals(listOf("legend", "champ"), g.of(Zone.BASE).map(g::slug))
+        assertEquals(listOf("legend"), g.of(Zone.LEGEND).map(g::slug))
+        assertEquals(listOf("champ"), g.of(Zone.CHAMPION).map(g::slug))
+        assertTrue(g.of(Zone.BASE).isEmpty())
         assertEquals(2, g.pool.size)
         assertEquals(10, g.runeDeck.size)
         assertEquals((0 until 12).toSet(), (g.pool + g.runeDeck).toSet())
@@ -51,9 +53,46 @@ class GoldfishTest {
     }
 
     @Test
+    fun theLegendStaysAndOnlyTheChampionGoesBackToItsZone() {
+        var g = game()
+        val legend = g.legend!!
+        val champ = g.champion!!
+        for (z in Zone.entries) assertEquals(g, g.move(legend, z))
+        // The legend exhausts and readies where it is.
+        assertTrue(legend in g.tap(legend).exhausted)
+        g = g.move(champ, Zone.MINE)
+        assertTrue(g.of(Zone.CHAMPION).isEmpty())
+        val other = g.of(Zone.HAND).first()
+        assertEquals(g, g.move(other, Zone.CHAMPION))
+        g = g.move(champ, Zone.CHAMPION)
+        assertEquals(listOf(champ), g.of(Zone.CHAMPION))
+        assertFalse(champ in g.exhausted)
+        // The champion in its zone can't be tapped (it's not on the board yet).
+        assertEquals(g, g.tap(champ))
+    }
+
+    @Test
+    fun unitsComeInExhaustedAndMovingExhaustsThem() {
+        var g = game()
+        val unit = g.cards.indices.first { g.slug(it) == "a" && g.zoneOf(it) == Zone.DECK }
+        val other = g.cards.indices.first { g.slug(it) == "b" && g.zoneOf(it) == Zone.DECK }
+        g = g.move(unit, Zone.BASE).move(other, Zone.BASE)
+        assertTrue(unit in g.exhausted)
+        assertFalse(other in g.exhausted)
+        g = g.tap(unit)
+        assertFalse(unit in g.exhausted)
+        g = g.move(unit, Zone.MINE)
+        assertTrue(unit in g.exhausted)
+        g = g.nextTurn().move(unit, Zone.THEIRS)
+        assertTrue(unit in g.exhausted)
+        // The champion, a unit, comes in exhausted too.
+        assertTrue(g.champion!! in g.move(g.champion!!, Zone.BASE).exhausted)
+    }
+
+    @Test
     fun tapExhaustsAndReadiesOnlyOnTheBoard() {
         var g = game()
-        val c = g.of(Zone.HAND).first()
+        val c = g.of(Zone.HAND).first { it !in g.units }
         assertEquals(g, g.tap(c))
         g = g.move(c, Zone.MINE).tap(c)
         assertTrue(c in g.exhausted)
@@ -123,6 +162,11 @@ class GoldfishTest {
         g = g.recycleRune(r)
         assertFalse(r in g.pool)
         assertEquals(r, g.runeDeck.last())
+        // The rune deck's top one can be channeled by hand.
+        val top = g.runeDeck.first()
+        val c = g.channel()
+        assertEquals(top, c.pool.last())
+        assertEquals(g.runeDeck.drop(1), c.runeDeck)
         assertFalse(r in g.runesExhausted)
         // A rune not in the pool can't be tapped or recycled.
         assertEquals(g, g.recycleRune(r))
@@ -147,10 +191,11 @@ class GoldfishTest {
     }
 
     @Test
-    fun aDeckWithoutLegendOrChampionStartsWithAnEmptyBase() {
+    fun aDeckWithoutLegendOrChampionStartsWithEmptyZones() {
         val d = Deck(name = "d", legend = "", main = mapOf("a" to 3, "b" to 3))
         val g = Goldfish.start(d, SampleHand.deal(d, Random(2)).mulligan(), emptyList(), Random(2))
-        assertTrue(g.of(Zone.BASE).isEmpty())
+        assertTrue(g.of(Zone.LEGEND).isEmpty() && g.of(Zone.CHAMPION).isEmpty() && g.of(Zone.BASE).isEmpty())
+        assertEquals(g, g.channel())
         assertTrue(g.pool.isEmpty())
         assertTrue(g.nextTurn().pool.isEmpty())
     }
