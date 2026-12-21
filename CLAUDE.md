@@ -240,7 +240,7 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   shrink a little and darken); one button reads KEEP HAND / MULLIGAN 1 / MULLIGAN 2 (label rolls), then DRAW; "Deal
   another hand" beside it. Picked cards drop away and replacements fly into the same places (no "new" markers). No
   first/second switch or turn logic (owner: players do that by hand). `ui/SampleHandScreen.kt`, dark stage in both
-  themes; `AppTest.sampleHand` (shots `66*`, frames `anim/hand_*`). Goldfishing beyond drawing is undecided.
+  themes, no title or deck name (owner: only the back arrow); `AppTest.sampleHand` (shots `66*`, frames `anim/hand_*`). Goldfishing beyond drawing is undecided.
 - **Decks in matches**: `Match.deck` is a snapshot of the deck when the match started (JSON field,
   old rows null; later edits don't rewrite history). Play / Log a match: with saved decks, the
   "Your deck" slot opens a deck picker (recent first, "Just a legend" for the old flow) and sets the

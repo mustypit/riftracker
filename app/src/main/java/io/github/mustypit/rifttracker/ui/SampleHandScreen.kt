@@ -71,7 +71,6 @@ private data class Dealt(val round: Int, val copy: Int)
 @Composable
 fun SampleHandScreen(vm: MainViewModel, id: Long) {
     val h = vm.hand.collectAsState().value ?: return
-    val deck = vm.deck(id)
     // Places stay a moment after "Deal another hand" shrinks the hand, so drawn cards leave with the rest.
     var places by remember { mutableIntStateOf(h.hand.size) }
     LaunchedEffect(h.hand.size, h.round) {
@@ -85,10 +84,8 @@ fun SampleHandScreen(vm: MainViewModel, id: Long) {
     LaunchedEffect(places) { if (places > SampleHand.HAND) scroll.animateScrollTo(scroll.maxValue) }
     Box(Modifier.fillMaxSize().background(C.Stage)) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
-            HeaderBlock(onBack = { vm.back() }) {
-                Text("Sample hand", color = Color.White, fontWeight = FontWeight.Black, fontSize = 30.sp)
-                if (deck != null) Text(deck.name, color = Color.White.copy(alpha = 0.7f), fontWeight = FontWeight.Bold, fontSize = 14.sp)
-            }
+            // Only the way back: the cards say what this is (owner: no title or deck name).
+            HeaderBlock(onBack = { vm.back() }, color = C.Stage, ink = Color.White) {}
             Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 (0 until places).chunked(2).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
