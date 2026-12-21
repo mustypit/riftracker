@@ -1364,16 +1364,137 @@ open class AppTest {
         rule.onAllNodes(hasContentDescription("Hand ", substring = true))[0].performClick(); rule.waitForIdle()
         rule.onNode(hasText("MULLIGAN 2")).assertExists()
         frames(60) { click("MULLIGAN 2") }
-        rule.waitFor("DRAW")
+        // Keeping only decides the hand: the button now reads PLAY (no drawing here).
+        rule.waitFor("PLAY ›")
         assertEquals(4, cards().size)
         settleImages(); shot("66d_sample_hand_mulliganed")
-        frames(35) { click("DRAW") }
-        assertEquals(5, cards().size)
-        settleImages(); shot("66e_sample_hand_drawn")
         frames(75) { click("Deal another hand") }
         rule.waitFor("KEEP HAND")
         assertEquals(4, cards().size)
         rule.onNode(hasContentDescription("Back")).performClick(); rule.waitFor("Imported deck")
+    }
+
+    @Test
+    fun goldfish() {
+        val code = "CIAAAAAAAAAQCAAAA4AACAIAABMQAAILAAAAICIMDMOVOX3AM5UHIAIDAAACO6XYAEAQKAAABX3QDGACUABKIAQAAEBQAAAWDBOQCAQAABMHE"
+        launch()
+        click("Decks"); click("Import")
+        rule.onNode(hasSetTextAction() and hasText("Deck code or list", substring = true)).performTextInput(code); rule.waitForIdle()
+        click("IMPORT"); rule.waitFor("Imported deck")
+        rule.onNode(hasContentDescription("Deck options")).performClick(); rule.waitForIdle()
+        click("Sample hand"); rule.waitFor("KEEP HAND")
+        click("KEEP HAND"); rule.waitFor("PLAY ›")
+        var frame = 0
+        fun frames(n: Int, action: () -> Unit) {
+            rule.mainClock.autoAdvance = false
+            action()
+            repeat(n) { if (prefix.isEmpty()) { if (it % 4 == 0) Thread.sleep(60); rule.onRoot().captureRoboImage("screenshots/anim/fish_%03d.png".format(frame++)) }; rule.mainClock.advanceTimeBy(20) }
+            rule.mainClock.autoAdvance = true; rule.waitForIdle()
+        }
+        frames(30) { click("PLAY ›") }
+        rule.waitFor("NEXT TURN")
+        val all = { d: String -> rule.onAllNodes(hasContentDescription(d, substring = true)).fetchSemanticsNodes() }
+        // Turn 1: the kept hand, the legend and champion in base, 2 runes channeled, no battlefields yet.
+        rule.onNode(hasText("Turn 1")).assertExists()
+        assertEquals(4, all("In hand ").size)
+        assertEquals(2, all("Base ").size)
+        assertEquals(2, all("Rune ").count { !it.config[SemanticsProperties.ContentDescription].first().startsWith("Rune deck") })
+        rule.onNode(hasContentDescription("Rune deck 10")).assertExists()
+        rule.onNode(hasContentDescription("Deck 35")).assertExists()
+        rule.onNode(hasContentDescription("Pick your battlefield")).assertExists()
+        settleImages(); shot("67_goldfish_start")
+
+        // Drag the top hand card onto your battlefield: it lifts and tilts under the finger, and lands there.
+        fun center(d: String) = rule.onNode(hasContentDescription(d)).fetchSemanticsNode().boundsInRoot.center
+        fun dragTo(node: SemanticsNodeInteraction, to: Offset, shotName: String? = null) {
+            val from = node.fetchSemanticsNode().boundsInRoot.center
+            node.performTouchInput { val start = center; down(start); repeat(12) { k -> moveTo(start + (to - from) * ((k + 1) / 12f)) } }
+            rule.waitForIdle()
+            if (shotName != null) { settleImages(); shot(shotName) }
+            node.performTouchInput { up() }; rule.waitForIdle()
+        }
+        val inHand = { all("In hand ").map { it.config[SemanticsProperties.ContentDescription].first().removePrefix("In hand ") } }
+        val name = inHand().last()
+        dragTo(rule.onAllNodes(hasContentDescription("In hand ", substring = true)).onLast(), center("Your battlefield"), "67b_goldfish_drag")
+        rule.onNode(hasContentDescription("Your battlefield $name")).assertExists()
+        assertEquals(3, inHand().size)
+
+        // Tap exhausts and readies; hold opens Buff · Exile · Inspect.
+        rule.onNode(hasContentDescription("Your battlefield $name")).performClick(); rule.waitForIdle()
+        rule.onNode(hasContentDescription("Your battlefield $name, exhausted")).assertExists()
+        rule.onNode(hasContentDescription("Your battlefield $name, exhausted")).performSemanticsAction(SemanticsActions.OnLongClick); rule.waitForIdle()
+        rule.onNode(hasContentDescription("Inspect")).assertExists()
+        settleImages(); shot("67c_goldfish_menu")
+        rule.onNode(hasContentDescription("Buff")).performClick(); rule.waitForIdle()
+        rule.onNode(hasContentDescription("Your battlefield $name, exhausted, buffed")).assertExists()
+
+        // Runes: tap exhausts one; dropped on the rune deck, one is recycled.
+        rule.onAllNodes(hasContentDescription("Rune ", substring = true) and !hasContentDescription("Rune deck", substring = true))[0].performClick(); rule.waitForIdle()
+        assertEquals(1, all(", exhausted").count { it.config[SemanticsProperties.ContentDescription].first().startsWith("Rune ") })
+        dragTo(rule.onAllNodes(hasContentDescription("Rune ", substring = true) and !hasContentDescription("Rune deck", substring = true))[1], center("Rune deck 10"), "67d_goldfish_recycle_rune")
+        rule.onNode(hasContentDescription("Rune deck 11")).assertExists()
+
+        // A hand card onto the trash, then exile one from the menu: the exile pile appears.
+        dragTo(rule.onAllNodes(hasContentDescription("In hand ", substring = true)).onLast(), center("Trash 0"))
+        rule.onNode(hasContentDescription("Trash 1")).assertExists()
+        rule.onNode(hasContentDescription("Exile", substring = true)).assertDoesNotExist()
+        rule.onAllNodes(hasContentDescription("Base ", substring = true))[1].performSemanticsAction(SemanticsActions.OnLongClick); rule.waitForIdle()
+        rule.onNode(hasContentDescription("Exile")).performClick(); rule.waitForIdle()
+        rule.onNode(hasContentDescription("Exile 1")).assertExists()
+
+        // DRAW takes one; NEXT TURN readies everything, channels 2 and draws 1 ("Turn 2" shows for a moment).
+        rule.onNode(hasContentDescription("DRAW")).performClick(); rule.waitForIdle()
+        assertEquals(3, inHand().size)
+        rule.onNode(hasContentDescription("More points")).performClick(); rule.waitForIdle()
+        rule.onNode(hasContentDescription("Points 1")).assertExists()
+        rule.mainClock.autoAdvance = false
+        rule.onNode(hasContentDescription("NEXT TURN")).performClick()
+        rule.mainClock.advanceTimeBy(400); rule.waitForIdle()
+        settleImages(); shot("67e_goldfish_next_turn")
+        rule.mainClock.advanceTimeBy(2000); rule.mainClock.autoAdvance = true; rule.waitForIdle()
+        rule.onAllNodes(hasText("Turn 2")).onFirst().assertExists()
+        assertEquals(4, inHand().size)
+        assertEquals(0, all(", exhausted").size)
+        rule.onNode(hasContentDescription("Rune deck 9")).assertExists()
+        rule.onNode(hasContentDescription("Your battlefield $name, buffed")).assertExists()
+        // ↶ undoes any change.
+        rule.onNode(hasContentDescription("Undo")).performClick(); rule.waitForIdle()
+        rule.onAllNodes(hasText("Turn 1")).onFirst().assertExists()
+        rule.onNode(hasContentDescription("NEXT TURN")).performClick(); rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(2000); rule.waitForIdle()
+        rule.onAllNodes(hasText("Turn 2")).assertCountEquals(1)
+
+        // Battlefields: yours lists the deck's first, then a line, then every other one; the opponent's is
+        // every battlefield. "None" clears a pick.
+        rule.onNode(hasContentDescription("Pick your battlefield")).performClick(); rule.waitForIdle()
+        settleImages(); shot("67f_goldfish_pick_battlefield")
+        val firstField = all("Battlefield ").first().config[SemanticsProperties.ContentDescription].first().removePrefix("Battlefield ")
+        rule.onAllNodes(hasContentDescription("Battlefield ", substring = true))[0].performClick(); rule.waitForIdle()
+        rule.onNode(hasContentDescription("Battlefield $firstField, change your battlefield")).assertExists()
+        rule.onNode(hasContentDescription("Pick their battlefield")).performClick(); rule.waitForIdle()
+        rule.onNode(hasContentDescription("No battlefield")).assertDoesNotExist()
+        rule.onAllNodes(hasContentDescription("Battlefield ", substring = true))[2].performClick(); rule.waitForIdle()
+        rule.onNode(hasContentDescription("Pick their battlefield")).assertDoesNotExist()
+        rule.onNode(hasContentDescription("Battlefield $firstField, change your battlefield")).performClick(); rule.waitForIdle()
+        rule.onNode(hasContentDescription("No battlefield")).performClick(); rule.waitForIdle()
+        rule.onNode(hasContentDescription("Pick your battlefield")).assertExists()
+        settleImages(); shot("67g_goldfish_board")
+
+        // Leaving asks first: keep playing, or end the game and go back to the sample hand.
+        rule.onNode(hasContentDescription("Back")).performClick(); rule.waitForIdle()
+        rule.onNode(hasText("End this game?")).assertExists()
+        screenShot("67h_goldfish_end")
+        click("KEEP PLAYING")
+        rule.onNode(hasText("NEXT TURN")).assertExists()
+        rule.onNode(hasContentDescription("Back")).performClick(); rule.waitForIdle()
+        click("END GAME")
+        rule.waitFor("PLAY ›")
+        // ⋮ → New hand ends the game too, and deals a fresh hand.
+        click("PLAY ›"); rule.waitFor("NEXT TURN")
+        rule.onNode(hasContentDescription("Game options")).performClick(); rule.waitForIdle()
+        rule.onNode(hasContentDescription("New hand")).performClick(); rule.waitForIdle()
+        click("END GAME")
+        rule.waitFor("KEEP HAND")
     }
 
     @Test

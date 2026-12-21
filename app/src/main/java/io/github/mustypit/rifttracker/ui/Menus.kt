@@ -89,7 +89,7 @@ fun MenuDivider() {
  * main one first) and Cancel. Used for abandoning a match and deleting a match or a deck.
  */
 @Composable
-fun Prompt(title: String, onCancel: () -> Unit, detail: String? = null, actions: @Composable ColumnScope.() -> Unit) {
+fun Prompt(title: String, onCancel: () -> Unit, detail: String? = null, cancel: String? = "Cancel", actions: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest = onCancel, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
             Modifier.padding(horizontal = 24.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(C.Card).padding(22.dp),
@@ -99,7 +99,7 @@ fun Prompt(title: String, onCancel: () -> Unit, detail: String? = null, actions:
             if (detail != null) Text(detail, color = C.Muted, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
             Spacer(Modifier.height(18.dp))
             Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally, content = actions)
-            TextButton(onClick = onCancel, modifier = Modifier.padding(top = 6.dp)) { Text("Cancel", color = C.Muted, fontWeight = FontWeight.Bold) }
+            if (cancel != null) TextButton(onClick = onCancel, modifier = Modifier.padding(top = 6.dp)) { Text(cancel, color = C.Muted, fontWeight = FontWeight.Bold) }
         }
     }
 }

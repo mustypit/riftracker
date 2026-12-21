@@ -36,7 +36,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -57,7 +56,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.mustypit.rifttracker.game.Cards
 import io.github.mustypit.rifttracker.game.SampleHand
-import kotlinx.coroutines.delay
 
 /** What one place in the hand shows: a copy dealt in a round (a new round is a new card even for the same copy). */
 private data class Dealt(val round: Int, val copy: Int)
@@ -65,23 +63,18 @@ private data class Dealt(val round: Int, val copy: Int)
 /**
  * Sample hand (deck's ⋮ menu, owner's flow from the GIF mockup): four cards dealt in; tapping a card
  * picks it for the mulligan (it shrinks a little and darkens); one button reads KEEP HAND, MULLIGAN 1
- * or MULLIGAN 2, then DRAW; "Deal another hand" beside it. Picked cards drop away and their
+ * or MULLIGAN 2, then PLAY › (starts goldfishing: keeping only decides the hand, owner); "Deal another
+ * hand" beside it. Picked cards drop away and their
  * replacements fly into the same places. No markers on new cards, no first/second switch.
  */
 @Composable
 fun SampleHandScreen(vm: MainViewModel, id: Long) {
     val h = vm.hand.collectAsState().value ?: return
-    // Places stay a moment after "Deal another hand" shrinks the hand, so drawn cards leave with the rest.
-    var places by remember { mutableIntStateOf(h.hand.size) }
-    LaunchedEffect(h.hand.size, h.round) {
-        if (h.hand.size >= places) places = h.hand.size else { delay(600); places = h.hand.size }
-    }
+    val places = h.hand.size
     // Nothing is shown on the first frame, so the first hand is dealt in like every other.
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
     val scroll = rememberScrollState()
-    // A drawn card shows at the end: scroll down to it.
-    LaunchedEffect(places) { if (places > SampleHand.HAND) scroll.animateScrollTo(scroll.maxValue) }
     Box(Modifier.fillMaxSize().background(C.Stage)) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
             // Only the way back: the cards say what this is (owner: no title or deck name).
@@ -107,13 +100,12 @@ fun SampleHandScreen(vm: MainViewModel, id: Long) {
                 vm.changeHand { it.again(AppGraph.random) }
             }
             val label = when {
-                h.kept -> "DRAW"
+                h.kept -> "PLAY ›"
                 h.picked.isEmpty() -> "KEEP HAND"
                 else -> "MULLIGAN ${h.picked.size}"
             }
-            val can = !h.kept || h.deck.isNotEmpty()
-            HandButton(label, if (can) C.Accent else Color(0xFF262626), if (can) C.OnAccent else Color.White.copy(alpha = 0.4f), modifier = Modifier.weight(1f)) {
-                vm.changeHand { if (it.kept) it.draw() else it.mulligan() }
+            HandButton(label, C.Accent, C.OnAccent, modifier = Modifier.weight(1f)) {
+                if (h.kept) vm.playHand(id) else vm.changeHand { it.mulligan() }
             }
         }
     }
@@ -127,7 +119,7 @@ private fun HandPlace(index: Int, target: Dealt?, h: SampleHand, modifier: Modif
         transitionSpec = {
             // Cards leave downwards, a little apart; a new card flies in once the old one has gone.
             val replacing = initialState != null
-            val inDelay = if (index >= SampleHand.HAND) 0 else index * 120 + if (replacing) 380 else 80
+            val inDelay = index * 120 + if (replacing) 380 else 80
             val outDelay = (index % SampleHand.HAND) * 50
             val enter = if (targetState == null) EnterTransition.None else
                 slideInVertically(tween(480, inDelay, EaseOutCubic)) { it * 3 } + fadeIn(tween(150, inDelay))

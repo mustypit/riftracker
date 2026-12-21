@@ -34,6 +34,8 @@ import io.github.mustypit.rifttracker.game.CardQuery
 import io.github.mustypit.rifttracker.game.Deck
 import io.github.mustypit.rifttracker.game.Dice
 import io.github.mustypit.rifttracker.game.SampleHand as Hand
+import io.github.mustypit.rifttracker.game.Goldfish as Fish
+import io.github.mustypit.rifttracker.game.DeckCodes
 
 /** The few things tests swap out. */
 object AppGraph {
@@ -54,6 +56,7 @@ sealed interface Screen {
     data class DeckDetail(val id: Long) : Screen
     data class DeckArts(val id: Long) : Screen
     data class SampleHand(val id: Long) : Screen
+    data class Goldfish(val id: Long) : Screen
     data class DeckAddCards(val id: Long) : Screen
 }
 
@@ -287,6 +290,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         push(Screen.SampleHand(id))
     }
     fun changeHand(f: (Hand) -> Hand) = _hand.update { it?.let(f) }
+
+    /** The goldfish game on show (sample hand → PLAY), and the states before each change, for ↶. */
+    private val _fish = MutableStateFlow<Fish?>(null)
+    val fish: StateFlow<Fish?> = _fish.asStateFlow()
+    private val fishHistory = ArrayDeque<Fish>()
+    private val _canUndoFish = MutableStateFlow(false)
+    val canUndoFish: StateFlow<Boolean> = _canUndoFish.asStateFlow()
+    /** Starts goldfishing the kept sample hand of deck [id]. */
+    fun playHand(id: Long) {
+        val d = deck(id) ?: return
+        val h = _hand.value?.takeIf { it.kept } ?: return
+        _fish.value = Fish.start(d, h, Fish.runeSlugs(d) { DeckCodes.runeCard(it)?.slug }, AppGraph.random)
+        fishHistory.clear(); _canUndoFish.value = false
+        push(Screen.Goldfish(id))
+    }
+    fun changeFish(f: (Fish) -> Fish) {
+        val old = _fish.value ?: return
+        val new = f(old)
+        if (new == old) return
+        fishHistory.addLast(old); if (fishHistory.size > 200) fishHistory.removeFirst()
+        _fish.value = new; _canUndoFish.value = true
+    }
+    fun undoFish() {
+        val prev = fishHistory.removeLastOrNull() ?: return
+        _fish.value = prev; _canUndoFish.value = fishHistory.isNotEmpty()
+    }
+    /** Ends the game and goes back to the sample hand; [newHand] deals a fresh one there. */
+    fun endGoldfish(newHand: Boolean) {
+        if (newHand) changeHand { it.again(AppGraph.random) }
+        if (_stack.value.lastOrNull() is Screen.Goldfish) back()
+        _fish.value = null; fishHistory.clear(); _canUndoFish.value = false
+    }
 
     fun deck(id: Long): Deck? = _deckDrafts.value[id] ?: decks.value.firstOrNull { it.id == id }
 

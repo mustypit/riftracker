@@ -1,0 +1,651 @@
+package io.github.mustypit.rifttracker.ui
+
+import android.app.Activity
+import android.content.ContextWrapper
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.composed
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import io.github.mustypit.rifttracker.R
+import io.github.mustypit.rifttracker.game.Battlefields
+import io.github.mustypit.rifttracker.game.Cards
+import io.github.mustypit.rifttracker.game.Goldfish
+import io.github.mustypit.rifttracker.game.Zone
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/** What's being dragged: a card copy or a channeled rune. */
+private sealed interface Piece {
+    data class Card(val copy: Int) : Piece
+    data class Rune(val rune: Int) : Piece
+}
+
+/** A piece under the finger, at [at] (root coordinates). */
+private data class Lifted(val piece: Piece, val at: Offset)
+
+/** Where a dragged piece can land. Cards: any zone; runes: only the rune deck (recycling). */
+private enum class Target(val zone: Zone?) {
+    HAND(Zone.HAND), BASE(Zone.BASE), MINE(Zone.MINE), THEIRS(Zone.THEIRS), DECK(Zone.DECK), TRASH(Zone.TRASH), EXILE(Zone.EXILE), RUNE_DECK(null)
+}
+
+private val CARD_W = 56.dp
+private val CARD_H = 78.dp
+private val RUNE_W = 48.dp
+private val RUNE_H = 67.dp
+private val HAND_W = 112.dp
+private val HAND_H = 156.dp
+private val PILE_W = 60.dp
+private val PILE_H = 84.dp
+private val BAR = 124.dp
+private val TOP = 52.dp
+private val Lane = Color(0xFF161719)
+
+/**
+ * Goldfishing a kept sample hand (owner's mockups, frames 1–10): two battlefields (tap "+" to pick),
+ * base with the legend and champion, the rune pool in one row (overlapping as it grows) beside the
+ * rune deck, the hand fanned at the bottom, then the deck, trash and exile piles and DRAW · NEXT TURN.
+ * Drag any card anywhere (the lifted, tilted card is the only cue: owner, no outlines); tap exhausts or
+ * readies; hold opens Buff · Exile · Inspect. Runes: tap exhausts, drop on the rune deck recycles.
+ * Back or ⋮ → New hand asks first; ↶ undoes any change. Dark in both themes, full screen like the counter.
+ */
+@Composable
+fun GoldfishScreen(vm: MainViewModel, id: Long) {
+    val g = vm.fish.collectAsState().value ?: return
+    val canUndo by vm.canUndoFish.collectAsState()
+    val deck = vm.deck(id)
+    var lifted by remember { mutableStateOf<Lifted?>(null) }
+    var menu by remember { mutableStateOf<Pair<Int, Rect>?>(null) }
+    var picking by remember { mutableStateOf<Int?>(null) }
+    var ending by remember { mutableStateOf<Boolean?>(null) }
+    var more by remember { mutableStateOf(false) }
+    val targets = remember { mutableStateMapOf<Target, Rect>() }
+    var origin by remember { mutableStateOf(Offset.Zero) }
+
+    BackHandler {
+        when {
+            picking != null -> picking = null
+            menu != null -> menu = null
+            else -> ending = false
+        }
+    }
+    FullScreen()
+
+    fun change(f: (Goldfish) -> Goldfish) = vm.changeFish(f)
+    fun drop() {
+        val l = lifted ?: return
+        lifted = null
+        val hit = targets.filterValues { it.contains(l.at) }.keys
+        when (val p = l.piece) {
+            is Piece.Card -> {
+                val t = listOf(Target.DECK, Target.TRASH, Target.EXILE, Target.MINE, Target.THEIRS, Target.BASE, Target.HAND).firstOrNull { it in hit } ?: return
+                change { it.move(p.copy, t.zone!!) }
+            }
+            is Piece.Rune -> if (Target.RUNE_DECK in hit) change { it.recycleRune(p.rune) }
+        }
+    }
+    val handlers = Handlers(
+        lift = { p, at -> menu = null; lifted = Lifted(p, at) },
+        move = { at -> lifted = lifted?.copy(at = at) },
+        drop = ::drop,
+    )
+    fun Modifier.target(t: Target) = onGloballyPositioned { targets[t] = it.boundsInRoot() }
+
+    Box(Modifier.fillMaxSize().background(C.Stage).onGloballyPositioned { origin = it.positionInRoot() }) {
+        Column(Modifier.fillMaxSize()) {
+            TopBar(g, canUndo, onBack = { ending = false }, onUndo = vm::undoFish, onMore = { more = true }, onPoints = { d -> change { it.points(d) } })
+            Row(Modifier.weight(1f).fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(Zone.MINE to Target.MINE, Zone.THEIRS to Target.THEIRS).forEachIndexed { side, (zone, t) ->
+                    Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(12.dp)).background(Lane).target(t)
+                        .semantics { contentDescription = if (side == 0) "Your battlefield" else "Their battlefield" }) {
+                        FieldBand(g.fields[side], side) { picking = side }
+                        ZoneRow(g, zone, lifted, handlers, onTap = { c -> change { it.tap(c) } }, onHold = { c, r -> menu = c to r },
+                            modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 8.dp))
+                    }
+                }
+            }
+            Column(Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp).fillMaxWidth().height(112.dp).clip(RoundedCornerShape(12.dp)).background(Lane)
+                .target(Target.BASE).semantics { contentDescription = "Base" }.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                Text("BASE", style = Caps.copy(fontSize = 10.sp), color = Color(0xFF8A8A8A))
+                ZoneRow(g, Zone.BASE, lifted, handlers, onTap = { c -> change { it.tap(c) } }, onHold = { c, r -> menu = c to r },
+                    modifier = Modifier.fillMaxWidth().weight(1f))
+            }
+            Row(Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp).fillMaxWidth().height(88.dp).clip(RoundedCornerShape(12.dp)).background(Lane)
+                .padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                RunePool(g, lifted, handlers, Modifier.weight(1f).height(RUNE_H)) { r -> change { it.tapRune(r) } }
+                Row(Modifier.target(Target.RUNE_DECK).semantics { contentDescription = "Rune deck ${g.runeDeck.size}" }, verticalAlignment = Alignment.CenterVertically) {
+                    Pile(g.runeDeck.size, RUNE_W, RUNE_H) { CardBack(Modifier.fillMaxSize()) }
+                }
+            }
+            Spacer(Modifier.height(176.dp))
+            Bar(g, lifted, handlers, { t, m -> m.target(t) }, onDraw = { change { it.draw() } }, onNext = { change { it.nextTurn() } })
+        }
+        Hand(g, lifted, handlers, Modifier.align(Alignment.BottomCenter).padding(bottom = BAR + 14.dp).fillMaxWidth().height(196.dp).target(Target.HAND),
+            onHold = { c, r -> menu = c to r })
+        TurnToast(g.turn, Modifier.align(Alignment.TopCenter).padding(top = TOP + 10.dp))
+
+        lifted?.let { l -> LiftedPiece(g, l, origin) }
+        menu?.let { (c, r) ->
+            CardMenu(g, c, r, origin,
+                onDismiss = { menu = null },
+                onBuff = { change { it.buff(c) }; menu = null },
+                onExile = { change { it.exile(c) }; menu = null },
+                onInspect = { menu = null; vm.push(Screen.CardDetail(g.slug(c))) })
+        }
+        picking?.let { side ->
+            FieldSheet(side, g.fields[side], deck?.battlefields.orEmpty(), onPick = { n -> change { it.field(side, n) }; picking = null }, onClose = { picking = null })
+        }
+        if (more) Box(Modifier.align(Alignment.TopEnd).padding(top = 6.dp)) {
+            DarkMenu(onDismiss = { more = false }, below = 44.dp) {
+                MenuRow(Icons.Default.Refresh, "New hand") { more = false; ending = true }
+            }
+        }
+    }
+    ending?.let { newHand ->
+        Prompt("End this game?", onCancel = { ending = null }, cancel = null) {
+            BigButton("END GAME", C.Accent, C.OnAccent) { ending = null; vm.endGoldfish(newHand) }
+            BigButton("KEEP PLAYING", C.Solid, C.OnSolid) { ending = null }
+        }
+    }
+}
+
+/** Status and navigation bars hidden while playing (swipe to show), screen kept on: like the counter. */
+@Composable
+private fun FullScreen() {
+    val view = LocalView.current
+    DisposableEffect(Unit) {
+        view.keepScreenOn = true
+        val window = generateSequence(view.context) { (it as? ContextWrapper)?.baseContext }.filterIsInstance<Activity>().firstOrNull()?.window
+        val bars = window?.let { WindowCompat.getInsetsController(it, view) }
+        bars?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        bars?.hide(WindowInsetsCompat.Type.systemBars())
+        onDispose { view.keepScreenOn = false; bars?.show(WindowInsetsCompat.Type.systemBars()) }
+    }
+}
+
+private class Handlers(val lift: (Piece, Offset) -> Unit, val move: (Offset) -> Unit, val drop: () -> Unit)
+
+@Composable
+private fun TopBar(g: Goldfish, canUndo: Boolean, onBack: () -> Unit, onUndo: () -> Unit, onMore: () -> Unit, onPoints: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth().height(TOP).background(Color.Black).padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
+        RollingText("Turn ${g.turn}", Modifier.weight(1f)) { Text(it, color = Color.White, fontWeight = FontWeight.Black, fontSize = 19.sp) }
+        Row(Modifier.height(32.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF1D1E20)), verticalAlignment = Alignment.CenterVertically) {
+            Text("−", color = Color(0xFFBBBBBB), fontSize = 18.sp, modifier = Modifier.clickable { onPoints(-1) }.semantics { contentDescription = "Fewer points" }.padding(horizontal = 10.dp))
+            Row(Modifier.semantics(mergeDescendants = true) { contentDescription = "Points ${g.points}" }) {
+                Text("${g.points}", color = Color.White, fontWeight = FontWeight.Black, fontSize = 15.sp)
+                Text("/${Goldfish.WIN}", color = Color(0xFF777777), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            }
+            Text("+", color = Color(0xFFBBBBBB), fontSize = 18.sp, modifier = Modifier.clickable { onPoints(1) }.semantics { contentDescription = "More points" }.padding(horizontal = 10.dp))
+        }
+        IconButton(onClick = onUndo, enabled = canUndo) { Icon(Icons.AutoMirrored.Filled.Undo, "Undo", tint = Color.White.copy(alpha = if (canUndo) 0.9f else 0.3f)) }
+        IconButton(onClick = onMore) { Icon(Icons.Default.MoreVert, "Game options", tint = Color.White.copy(alpha = 0.9f)) }
+    }
+}
+
+/** A short label that rolls up when it changes (the turn). */
+@Composable
+private fun RollingText(text: String, modifier: Modifier, content: @Composable (String) -> Unit) {
+    AnimatedContent(text, modifier, transitionSpec = {
+        (slideInVertically { it } + fadeIn()) togetherWith (slideOutVertically { -it } + fadeOut())
+    }, label = "turn") { content(it) }
+}
+
+/** A battlefield's band: its art and name, or "+" to pick one. */
+@Composable
+private fun FieldBand(name: String?, side: Int, onClick: () -> Unit) {
+    val who = if (side == 0) "your" else "their"
+    Box(Modifier.fillMaxWidth().height(48.dp).clickable(onClick = onClick)
+        .semantics { contentDescription = name?.let { "Battlefield $it, change $who battlefield" } ?: "Pick $who battlefield" }) {
+        if (name == null) {
+            Box(Modifier.fillMaxSize().background(Color(0xFF202124)), contentAlignment = Alignment.Center) {
+                Text("+", color = Color(0xFF9A9A9A), fontSize = 26.sp, fontWeight = FontWeight.Light)
+            }
+        } else {
+            BattlefieldThumb(name, Modifier.fillMaxSize(), corner = 0)
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.3f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.75f))))
+            Text(name, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, end = 8.dp, bottom = 5.dp))
+        }
+    }
+}
+
+/** A zone's cards in one row, spread out, overlapping when they don't fit. */
+@Composable
+private fun ZoneRow(
+    g: Goldfish, zone: Zone, lifted: Lifted?, h: Handlers,
+    onTap: (Int) -> Unit, onHold: (Int, Rect) -> Unit, modifier: Modifier,
+) {
+    val ids = g.of(zone)
+    val label = when (zone) { Zone.MINE -> "Your battlefield"; Zone.THEIRS -> "Their battlefield"; else -> "Base" }
+    Spread(ids.size, CARD_W, 8.dp, modifier) { i ->
+        val c = ids[i]
+        BoardCard(g, c, label, hidden = (lifted?.piece as? Piece.Card)?.copy == c, h, onTap = { onTap(c) }, onHold = { r -> onHold(c, r) })
+    }
+}
+
+/** Lays out [n] items of [itemWidth] in a row, [gap] apart, closer (overlapping) when the row is too narrow; centred vertically. */
+@Composable
+private fun Spread(n: Int, itemWidth: Dp, gap: Dp, modifier: Modifier, item: @Composable (Int) -> Unit) {
+    Layout({ repeat(n) { i -> Box { item(i) } } }, modifier) { ms, c ->
+        val ps = ms.map { it.measure(Constraints()) }
+        val w = if (c.hasBoundedWidth) c.maxWidth else ps.sumOf { it.width }
+        val iw = itemWidth.roundToPx()
+        val step = if (n <= 1) 0f else min((iw + gap.roundToPx()).toFloat(), (w - iw).toFloat().coerceAtLeast(0f) / (n - 1))
+        val height = if (c.hasBoundedHeight) c.maxHeight else ps.maxOfOrNull { it.height } ?: 0
+        layout(w, height) { ps.forEachIndexed { i, p -> p.place((i * step).roundToInt(), (height - p.height) / 2) } }
+    }
+}
+
+/** A card on the board: exhausted ones lie sideways and darker; a buff is a green +1. */
+@Composable
+private fun BoardCard(g: Goldfish, c: Int, where: String, hidden: Boolean, h: Handlers, onTap: () -> Unit, onHold: (Rect) -> Unit) {
+    val card = Cards.bySlug(g.slug(c))
+    val ex = c in g.exhausted
+    val buffed = c in g.buffed
+    Box(
+        Modifier.size(CARD_W, CARD_H)
+            .piece(c, Piece.Card(c), h, onTap = onTap, onHold = onHold)
+            .semantics { contentDescription = "$where ${card?.name ?: g.slug(c)}" + (if (ex) ", exhausted" else "") + (if (buffed) ", buffed" else "") },
+    ) {
+        // While dragged the piece stays (its gesture lives here) but draws nothing, shadow included.
+        if (hidden) return@Box
+        Box(Modifier.fillMaxSize().graphicsLayer {
+            if (ex) { rotationZ = 90f; scaleX = 0.9f; scaleY = 0.9f }
+        }) {
+            if (card != null) CardImage(card, Modifier.fillMaxSize().shadow(4.dp, RoundedCornerShape(5.dp)), corner = 5.dp, showBanned = false)
+            if (ex) Box(Modifier.fillMaxSize().clip(RoundedCornerShape(5.dp)).background(Color.Black.copy(alpha = 0.45f)))
+        }
+        if (buffed) Text("+1", color = Color.White, fontWeight = FontWeight.Black, fontSize = 11.sp,
+            modifier = Modifier.align(Alignment.TopEnd).offset(6.dp, (-6).dp).clip(RoundedCornerShape(10.dp)).background(C.Green).padding(horizontal = 6.dp, vertical = 1.dp))
+    }
+}
+
+/**
+ * Drag, tap and hold on a piece. Moving past the touch slop lifts it (it follows the finger until let go);
+ * letting go quickly is a tap; holding still opens its menu. Positions are in root coordinates.
+ */
+private fun Modifier.piece(key: Any, p: Piece, h: Handlers, onTap: (() -> Unit)?, onHold: ((Rect) -> Unit)?): Modifier = composed {
+    val tap by rememberUpdatedState(onTap); val hold by rememberUpdatedState(onHold)
+    val handlers by rememberUpdatedState(h); val piece by rememberUpdatedState(p)
+    var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val haptics = LocalHapticFeedback.current
+    fun bounds() = coords?.boundsInRoot() ?: Rect.Zero
+    onGloballyPositioned { coords = it }
+        .semantics {
+            onTap?.let { onClick { tap?.invoke(); true } }
+            onHold?.let { onLongClick { hold?.invoke(bounds()); true } }
+        }
+        .pointerInput(key) {
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                val first = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                    var result: String? = null
+                    while (result == null) {
+                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                        result = when {
+                            change == null -> "cancel"
+                            !change.pressed -> { change.consume(); "tap" }
+                            (change.position - down.position).getDistance() > viewConfiguration.touchSlop -> "drag"
+                            else -> null
+                        }
+                    }
+                    result
+                }
+                val root = { o: Offset -> coords?.localToRoot(o) ?: o }
+                when (first) {
+                    "tap" -> tap?.invoke()
+                    "cancel" -> Unit
+                    null -> if (hold != null) {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        hold?.invoke(bounds())
+                    }
+                    else -> {
+                        handlers.lift(piece, root(down.position))
+                        while (true) {
+                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                            change.consume()
+                            if (!change.pressed) break
+                            handlers.move(root(change.position))
+                        }
+                        handlers.drop()
+                    }
+                }
+            }
+        }
+}
+
+/** The channeled runes in one row, bigger than board cards, overlapping as the pool grows. */
+@Composable
+private fun RunePool(g: Goldfish, lifted: Lifted?, h: Handlers, modifier: Modifier, onTap: (Int) -> Unit) {
+    Spread(g.pool.size, RUNE_W, 5.dp, modifier) { i ->
+        val r = g.pool[i]
+        val card = Cards.bySlug(g.runeSlug(r))
+        val ex = r in g.runesExhausted
+        val hidden = (lifted?.piece as? Piece.Rune)?.rune == r
+        Box(
+            Modifier.size(RUNE_W, RUNE_H)
+                .piece("r$r", Piece.Rune(r), h, onTap = { onTap(r) }, onHold = null)
+                .semantics { contentDescription = "Rune ${card?.name ?: g.runeSlug(r)}" + if (ex) ", exhausted" else "" }
+                .graphicsLayer { if (ex) { rotationZ = 90f; scaleX = 0.9f; scaleY = 0.9f } },
+        ) {
+            if (hidden) return@Box
+            if (card != null) CardImage(card, Modifier.fillMaxSize().shadow(4.dp, RoundedCornerShape(4.dp)), corner = 4.dp, showBanned = false)
+            if (ex) Box(Modifier.fillMaxSize().clip(RoundedCornerShape(4.dp)).background(Color.Black.copy(alpha = 0.55f)))
+        }
+    }
+}
+
+/** The hand, fanned gently from the bottom (cards nearly straight). */
+@Composable
+private fun Hand(g: Goldfish, lifted: Lifted?, h: Handlers, modifier: Modifier, onHold: (Int, Rect) -> Unit) {
+    val ids = g.of(Zone.HAND)
+    BoxWithConstraints(modifier) {
+        val n = ids.size
+        val gap = if (n <= 1) 0.dp else min(62f, (maxWidth.value - HAND_W.value - 16f) / (n - 1)).dp
+        val step = if (n > 5) 3f else 3.8f
+        ids.forEachIndexed { i, c ->
+            val card = Cards.bySlug(g.slug(c))
+            val d = i - (n - 1) / 2f
+            Box(
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)
+                    .offset(x = gap * d, y = (d * d * 3f).dp)
+                    .graphicsLayer { rotationZ = d * step; transformOrigin = TransformOrigin(0.5f, 1f) }
+                    .size(HAND_W, HAND_H)
+                    .piece(c, Piece.Card(c), h, onTap = null, onHold = { r -> onHold(c, r) })
+                    .semantics { contentDescription = "In hand ${card?.name ?: g.slug(c)}" },
+            ) {
+                if (card != null && (lifted?.piece as? Piece.Card)?.copy != c) CardImage(card, Modifier.fillMaxSize().shadow(10.dp, RoundedCornerShape(8.dp)), corner = 8.dp, showBanned = false)
+            }
+        }
+    }
+}
+
+/** Deck, trash and exile (once something is exiled), then DRAW over NEXT TURN. */
+@Composable
+private fun Bar(g: Goldfish, lifted: Lifted?, h: Handlers, target: (Target, Modifier) -> Modifier, onDraw: () -> Unit, onNext: () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(BAR).background(Color.Black).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        val deck = g.of(Zone.DECK)
+        Box(target(Target.DECK, Modifier).semantics { contentDescription = "Deck ${deck.size}" }) {
+            val top = deck.firstOrNull()
+            Pile(deck.size, PILE_W, PILE_H, Modifier.then(if (top != null) Modifier.piece("deck$top", Piece.Card(top), h, onTap = null, onHold = null) else Modifier)) {
+                if (deck.isNotEmpty()) CardBack(Modifier.fillMaxSize()) else EmptyPile()
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        listOf(Target.TRASH to Zone.TRASH, Target.EXILE to Zone.EXILE).forEach { (t, z) ->
+            val ids = g.of(z)
+            if (z == Zone.EXILE && ids.isEmpty()) return@forEach
+            val top = ids.lastOrNull()?.takeIf { (lifted?.piece as? Piece.Card)?.copy != it } ?: ids.getOrNull(ids.size - 2)
+            val name = if (z == Zone.TRASH) "Trash" else "Exile"
+            Box(target(t, Modifier).semantics { contentDescription = "$name ${ids.size}" }) {
+                val last = ids.lastOrNull()
+                Pile(ids.size, PILE_W, PILE_H, if (last != null) Modifier.piece("$name$last", Piece.Card(last), h, onTap = null, onHold = null) else Modifier) {
+                    val card = top?.let { Cards.bySlug(g.slug(it)) }
+                    if (card != null) Box(Modifier.fillMaxSize().graphicsLayer { if (z == Zone.EXILE) alpha = 0.6f }) { CardImage(card, Modifier.fillMaxSize(), corner = 6.dp, showBanned = false) }
+                    else EmptyPile()
+                }
+            }
+            Spacer(Modifier.width(10.dp))
+        }
+        Spacer(Modifier.weight(1f))
+        Column(Modifier.width(122.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            BarButton("DRAW", Color(0xFF262626), Color.White, 44.dp, enabled = g.of(Zone.DECK).isNotEmpty(), onClick = onDraw)
+            BarButton("NEXT TURN", C.Accent, C.OnAccent, 54.dp, onClick = onNext)
+        }
+    }
+}
+
+@Composable
+private fun BarButton(text: String, color: Color, ink: Color, height: Dp, enabled: Boolean = true, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    Box(
+        Modifier.fillMaxWidth().height(height).squishWhenPressed(source, 0.95f).clip(RoundedCornerShape(14.dp)).background(color)
+            .clickable(enabled = enabled, interactionSource = source, indication = ripple(), onClick = onClick).semantics { contentDescription = text },
+        contentAlignment = Alignment.Center,
+    ) { Text(text, color = ink.copy(alpha = if (enabled) 1f else 0.4f), fontWeight = FontWeight.Black, fontSize = 13.sp, letterSpacing = 0.6.sp, maxLines = 1) }
+}
+
+/** A pile with its count in a badge under it. */
+@Composable
+private fun Pile(count: Int, w: Dp, h: Dp, modifier: Modifier = Modifier, face: @Composable () -> Unit) {
+    Box(modifier.size(w, h + 6.dp)) {
+        Box(Modifier.size(w, h).shadow(6.dp, RoundedCornerShape(6.dp))) { face() }
+        Text("$count", color = Color.White, fontWeight = FontWeight.Black, fontSize = 13.sp, lineHeight = 17.sp,
+            modifier = Modifier.align(Alignment.BottomCenter).clip(RoundedCornerShape(9.dp)).background(Color.Black)
+                .border(1.5.dp, Color(0xFF333333), RoundedCornerShape(9.dp)).padding(horizontal = 8.dp))
+    }
+}
+
+@Composable
+private fun EmptyPile() = Box(Modifier.fillMaxSize().clip(RoundedCornerShape(6.dp)).border(1.5.dp, Color(0xFF333333), RoundedCornerShape(6.dp)))
+
+/**
+ * The app's card back: the icon's vortex in gold on the warm dark face of the icon's cards, a gold
+ * frame and a ruby at the top (colours sampled from the icon render).
+ */
+@Composable
+fun CardBack(modifier: Modifier) {
+    val vortex = painterResource(R.drawable.ic_launcher_monochrome)
+    Canvas(modifier) {
+        val w = size.width
+        val s = w / 100f
+        val r = CornerRadius(9 * s)
+        drawRoundRect(Color(0xFF1C1A1B), cornerRadius = r)
+        inset(3 * s) {
+            drawRoundRect(Brush.radialGradient(listOf(Color(0xFF6A4C33), Color(0xFF40342B), Color(0xFF1E1916)), center = center, radius = size.maxDimension * 0.62f), cornerRadius = CornerRadius(7 * s))
+            drawRoundRect(Brush.linearGradient(listOf(Color(0xFFE8CF86), Color(0xFFB19558), Color(0xFFDFB86F)), Offset.Zero, Offset(size.width, size.height)),
+                cornerRadius = CornerRadius(7 * s), style = Stroke(3 * s))
+        }
+        inset(8.5f * s) { drawRoundRect(Color(0xFFB19558).copy(alpha = 0.45f), cornerRadius = CornerRadius(4 * s), style = Stroke(1 * s)) }
+        drawCircle(Brush.radialGradient(listOf(Color(0xFFE8B84A).copy(alpha = 0.5f), Color.Transparent), center = center, radius = w * 0.45f), radius = w * 0.45f, center = center)
+        // The vortex spans 49.4 of the icon's 108 units: drawn 64% of the card wide.
+        val ps = w * 0.64f * 108f / 49.4f
+        translate(center.x - ps / 2, center.y - ps / 2) { with(vortex) { draw(Size(ps, ps), colorFilter = ColorFilter.tint(Color(0xFFF0D77A))) } }
+        val ruby = Path().apply { moveTo(50 * s, 2.5f * s); lineTo(55 * s, 8 * s); lineTo(50 * s, 13.5f * s); lineTo(45 * s, 8 * s); close() }
+        drawPath(ruby, Color(0xFFB3451F))
+        drawPath(ruby, Color(0xFFDFB86F), style = Stroke(1.4f * s))
+    }
+}
+
+/** The piece under the finger: a little bigger, tilted, with a deep shadow (the only drag cue). */
+@Composable
+private fun LiftedPiece(g: Goldfish, l: Lifted, origin: Offset) {
+    val density = LocalDensity.current
+    val (w, h, tilt) = when (l.piece) { is Piece.Card -> Triple(96.dp, 134.dp, -6f); is Piece.Rune -> Triple(RUNE_W * 1.12f, RUNE_H * 1.12f, -8f) }
+    val slug = when (val p = l.piece) { is Piece.Card -> g.slug(p.copy); is Piece.Rune -> g.runeSlug(p.rune) }
+    val card = Cards.bySlug(slug) ?: return
+    val at = l.at - origin
+    val x = with(density) { (at.x - (w / 2).toPx()).roundToInt() }
+    val y = with(density) { (at.y - (h * 0.75f).toPx()).roundToInt() }
+    Box(Modifier.offset { IntOffset(x, y) }.size(w, h).graphicsLayer { rotationZ = tilt }.shadow(18.dp, RoundedCornerShape(7.dp))) {
+        CardImage(card, Modifier.fillMaxSize(), corner = 7.dp, showBanned = false)
+    }
+}
+
+/** Hold menu over a dimmed board: the card raised where it lies, Buff · Exile · Inspect beside it. */
+@Composable
+private fun CardMenu(g: Goldfish, c: Int, at: Rect, origin: Offset, onDismiss: () -> Unit, onBuff: () -> Unit, onExile: () -> Unit, onInspect: () -> Unit) {
+    val density = LocalDensity.current
+    val card = Cards.bySlug(g.slug(c))
+    val zone = g.zoneOf(c)
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)) {
+        val r = at.translate(-origin)
+        val menuW = 180.dp
+        with(density) {
+            if (card != null) Box(Modifier.offset { IntOffset(r.left.roundToInt(), r.top.roundToInt()) }.size(r.width.toDp(), r.height.toDp())
+                .graphicsLayer { scaleX = 1.08f; scaleY = 1.08f }) {
+                CardImage(card, Modifier.fillMaxSize().border(2.dp, Color.White, RoundedCornerShape(5.dp)), corner = 5.dp, showBanned = false)
+            }
+            val right = r.right + 12.dp.toPx()
+            val x = if (right + menuW.toPx() < constraints.maxWidth) right else (r.left - 12.dp.toPx() - menuW.toPx()).coerceAtLeast(8.dp.toPx())
+            val rows = (if (zone in Goldfish.BOARD) 1 else 0) + (if (zone != Zone.EXILE) 1 else 0) + 1
+            val y = r.top.coerceIn(8.dp.toPx(), (constraints.maxHeight - (rows * 52 + 16).dp.toPx()).coerceAtLeast(8.dp.toPx()))
+            Column(
+                Modifier.offset { IntOffset(x.roundToInt(), y.roundToInt()) }.width(menuW).shadow(18.dp, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp))
+                    .background(C.Panel).border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(18.dp)).padding(vertical = 6.dp),
+            ) {
+                if (zone in Goldfish.BOARD) MenuRow(Icons.Default.Add, if (c in g.buffed) "Remove buff" else "Buff", onClick = onBuff)
+                if (zone != Zone.EXILE) MenuRow(Icons.Default.Block, "Exile", onClick = onExile)
+                MenuRow(Icons.Default.Search, "Inspect", onClick = onInspect)
+            }
+        }
+    }
+}
+
+/** "Turn 4" for a moment after NEXT TURN (owner: just the turn, nothing else). */
+@Composable
+private fun TurnToast(turn: Int, modifier: Modifier) {
+    var shown by remember { mutableStateOf<Int?>(null) }
+    var last by remember { mutableIntStateOf(turn) }
+    LaunchedEffect(turn) {
+        // Only when a turn starts (not on opening or undoing back a turn).
+        if (turn <= last) { last = turn; return@LaunchedEffect }
+        last = turn; shown = turn; delay(1400); shown = null
+    }
+    AnimatedVisibility(shown != null, modifier, enter = fadeIn(), exit = fadeOut()) {
+        Text("Turn ${shown ?: turn}", color = C.OnAccent, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp,
+            modifier = Modifier.shadow(8.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)).background(C.Accent).padding(horizontal = 16.dp, vertical = 8.dp))
+    }
+}
+
+/**
+ * Picking a battlefield (a sheet over the board). Yours: the deck's battlefields first, a line, then
+ * every other one A–Z; the opponent's: every battlefield A–Z. "None" clears a pick, and stands first
+ * when the deck has no battlefields.
+ */
+@Composable
+private fun FieldSheet(side: Int, current: String?, deckFields: List<String>, onPick: (String?) -> Unit, onClose: () -> Unit) {
+    val all = remember { Battlefields.all.map { it.name }.distinct().sorted() }
+    val first = if (side == 0) deckFields.distinct() else emptyList()
+    val rest = all.filter { n -> first.none { it.equals(n, ignoreCase = true) } }
+    val none = current != null || (side == 0 && deckFields.isEmpty())
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose)) {
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.72f).clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                .background(C.Panel).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}.padding(horizontal = 14.dp),
+        ) {
+            Box(Modifier.padding(vertical = 10.dp).align(Alignment.CenterHorizontally).size(40.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF444444)))
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (none) item("none") {
+                    Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF24252A)).clickable { onPick(null) }
+                        .semantics { contentDescription = "No battlefield" }, contentAlignment = Alignment.Center) {
+                        Text("None", color = Color(0xFFCCCCCC), fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                    }
+                }
+                items(first, key = { "d$it" }) { FieldRow(it, it == current) { onPick(it) } }
+                if (first.isNotEmpty()) item("line") { Box(Modifier.padding(horizontal = 4.dp, vertical = 4.dp).fillMaxWidth().height(1.dp).background(Color(0xFF2E2F33))) }
+                items(rest, key = { "a$it" }) { FieldRow(it, it == current) { onPick(it) } }
+                item("end") { Spacer(Modifier.height(16.dp)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FieldRow(name: String, chosen: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Box(Modifier.fillMaxWidth().height(62.dp).clip(shape).then(if (chosen) Modifier.border(2.5.dp, C.Accent, shape) else Modifier)
+        .clickable(onClick = onClick).semantics { contentDescription = "Battlefield $name" + if (chosen) ", chosen" else "" }) {
+        BattlefieldThumb(name, Modifier.fillMaxSize(), corner = 0)
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.75f), 0.7f to Color.Transparent)))
+        Text(name, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.align(Alignment.CenterStart).padding(horizontal = 14.dp))
+    }
+}

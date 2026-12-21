@@ -65,21 +65,8 @@ class SampleHandTest {
     }
 
     @Test
-    fun drawsOnlyAfterKeepingUntilTheDeckIsEmpty() {
-        val h = SampleHand.deal(deck, Random(5))
-        assertEquals(h, h.draw())
-        var k = h.mulligan()
-        val top = k.deck.first()
-        k = k.draw()
-        assertEquals(top, k.hand.last())
-        repeat(40) { k = k.draw() }
-        assertEquals(39, k.hand.size)
-        assertTrue(k.deck.isEmpty())
-    }
-
-    @Test
     fun dealingAnotherHandStartsOver() {
-        val h = SampleHand.deal(deck, Random(6)).mulligan().draw()
+        val h = SampleHand.deal(deck, Random(6)).mulligan()
         val n = h.again(Random(7))
         assertEquals(4, n.hand.size)
         assertEquals(35, n.deck.size)

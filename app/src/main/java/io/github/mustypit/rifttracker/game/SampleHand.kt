@@ -5,8 +5,8 @@ import kotlin.random.Random
 /**
  * A sample opening hand from a deck (owner: "sample hand", in the deck's ⋮ menu). Riftbound: draw 4,
  * then one mulligan of up to 2 cards: set them aside, draw as many, put the set-aside cards on the
- * bottom of the deck. After that, cards are drawn one at a time. No turns, runes or first/second
- * player: the owner handles those by hand.
+ * bottom of the deck. A kept hand is played on as a [Goldfish] game (PLAY); the sample hand itself
+ * has no turns, runes or first/second player.
  *
  * Cards are copies, numbered (`cards[i]` is copy i's slug) so the same card twice stays two cards.
  * [deck] is the rest of the main deck, top first; [hand] in the order shown; a replacement takes the
@@ -17,7 +17,7 @@ data class SampleHand(
     val deck: List<Int>,
     val hand: List<Int>,
     val picked: Set<Int> = emptySet(),
-    /** Mulligan taken or the hand kept: no more picking, cards are drawn. */
+    /** Mulligan taken or the hand kept: no more picking; the hand can be played. */
     val kept: Boolean = false,
     /** Counts "Deal another hand"s, so a copy dealt again into the same place is still a new card on screen. */
     val round: Int = 0,
@@ -59,9 +59,6 @@ data class SampleHand(
         val newHand = hand.map { if (it in picked && i < drawn.size) drawn[i++] else it }
         return copy(deck = deck.drop(drawn.size) + out, hand = newHand, picked = emptySet(), kept = true)
     }
-
-    fun draw(): SampleHand =
-        if (!kept || deck.isEmpty()) this else copy(deck = deck.drop(1), hand = hand + deck.first())
 
     /** "Deal another hand": everything back, shuffled again. */
     fun again(random: Random): SampleHand {
