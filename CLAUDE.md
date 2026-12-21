@@ -255,6 +255,8 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   the opponent's all A–Z; "None" clears (first when the deck has none); playing without them is fine. Back or ⋮ → New
   hand asks "End this game?" (END GAME / KEEP PLAYING). Piles: deck, trash, exile (only once used) with count badges;
   `CardBack` is the icon's vortex on the icon cards' colours. No rules engine (costs, timing, targets are the player's).
+  **Layout** = the approved mockup's 360×780 dp phone scaled as a whole to fit (owner: proportionally; `LocalDensity` override);
+  height still left over goes to the hand and the base, never the battlefields (owner) (`Fit`).
   `AppTest.goldfish` (shots `67*`, frames `anim/fish_*`). Editor for layout tweaks: claude.ai/artifact/1AJRaPL7BPuur1H9GV2e69.
 - **Decks in matches**: `Match.deck` is a snapshot of the deck when the match started (JSON field,
   old rows null; later edits don't rewrite history). Play / Log a match: with saved decks, the

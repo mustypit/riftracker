@@ -95,6 +95,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Density
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -134,6 +136,25 @@ private val HAND_H = 156.dp
 private val PILE_W = 60.dp
 private val PILE_H = 84.dp
 private val BAR = 124.dp
+private val FIELD = 196.dp
+
+/**
+ * Heights for this phone. In the mockup's units (780 dp tall, 14 dp between hand and bar); extra height goes to the hand
+ * (bigger cards, up to 1.2×) and then the base (bigger cards too), never the battlefields (owner).
+ * On shorter phones the battlefields give way.
+ */
+private data class Fit(val field: Dp, val base: Dp, val baseCard: Dp, val hand: Dp) {
+    companion object {
+        fun of(height: Dp): Fit {
+            val extra = height.value - 780f
+            if (extra <= 0f) return Fit(maxOf(FIELD.value + extra, 110f).dp, 112.dp, CARD_W, HAND_W)
+            val handGrowth = minOf(extra * 0.4f, HAND_H.value * 0.2f)
+            val base = 112f + (extra - handGrowth)
+            val baseCard = minOf((base - 34f) * CARD_W.value / CARD_H.value, CARD_W.value * 1.5f)
+            return Fit(FIELD, base.dp, baseCard.dp, (HAND_W.value * (HAND_H.value + handGrowth) / HAND_H.value).dp)
+        }
+    }
+}
 private val TOP = 52.dp
 private val Lane = Color(0xFF161719)
 
@@ -147,6 +168,19 @@ private val Lane = Color(0xFF161719)
  */
 @Composable
 fun GoldfishScreen(vm: MainViewModel, id: Long) {
+    // The approved mockup is a 360×780 dp phone: everything scales by the same factor to fit this one
+    // (owner: proportionally); height still left over goes to the hand and base (see [Fit]).
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val scale = minOf(maxWidth.value / 360f, maxHeight.value / 780f)
+        val density = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides Density(density.density * scale, density.fontScale)) {
+            GoldfishBoard(vm, id)
+        }
+    }
+}
+
+@Composable
+private fun GoldfishBoard(vm: MainViewModel, id: Long) {
     val g = vm.fish.collectAsState().value ?: return
     val canUndo by vm.canUndoFish.collectAsState()
     val deck = vm.deck(id)
@@ -187,10 +221,11 @@ fun GoldfishScreen(vm: MainViewModel, id: Long) {
     )
     fun Modifier.target(t: Target) = onGloballyPositioned { targets[t] = it.boundsInRoot() }
 
-    Box(Modifier.fillMaxSize().background(C.Stage).onGloballyPositioned { origin = it.positionInRoot() }) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(C.Stage).onGloballyPositioned { origin = it.positionInRoot() }) {
+        val fit = Fit.of(maxHeight)
         Column(Modifier.fillMaxSize()) {
             TopBar(g, canUndo, onBack = { ending = false }, onUndo = vm::undoFish, onMore = { more = true }, onPoints = { d -> change { it.points(d) } })
-            Row(Modifier.weight(1f).fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.height(fit.field + 10.dp).fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(Zone.MINE to Target.MINE, Zone.THEIRS to Target.THEIRS).forEachIndexed { side, (zone, t) ->
                     Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(12.dp)).background(Lane).target(t)
                         .semantics { contentDescription = if (side == 0) "Your battlefield" else "Their battlefield" }) {
@@ -200,11 +235,11 @@ fun GoldfishScreen(vm: MainViewModel, id: Long) {
                     }
                 }
             }
-            Column(Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp).fillMaxWidth().height(112.dp).clip(RoundedCornerShape(12.dp)).background(Lane)
+            Column(Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp).fillMaxWidth().height(fit.base).clip(RoundedCornerShape(12.dp)).background(Lane)
                 .target(Target.BASE).semantics { contentDescription = "Base" }.padding(horizontal = 10.dp, vertical = 8.dp)) {
                 Text("BASE", style = Caps.copy(fontSize = 10.sp), color = Color(0xFF8A8A8A))
                 ZoneRow(g, Zone.BASE, lifted, handlers, onTap = { c -> change { it.tap(c) } }, onHold = { c, r -> menu = c to r },
-                    modifier = Modifier.fillMaxWidth().weight(1f))
+                    modifier = Modifier.fillMaxWidth().weight(1f), cardWidth = fit.baseCard)
             }
             Row(Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp).fillMaxWidth().height(88.dp).clip(RoundedCornerShape(12.dp)).background(Lane)
                 .padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -213,11 +248,14 @@ fun GoldfishScreen(vm: MainViewModel, id: Long) {
                     Pile(g.runeDeck.size, RUNE_W, RUNE_H) { CardBack(Modifier.fillMaxSize()) }
                 }
             }
-            Spacer(Modifier.height(176.dp))
+            // The hand sits just under the runes (its cards' tops 8 dp below them), whatever the phone's height.
+            Hand(g, lifted, handlers, fit.hand, Modifier.fillMaxWidth().height(fit.hand * HAND_H.value / HAND_W.value + 40.dp).offset(y = (-28).dp).target(Target.HAND),
+                onHold = { c, r -> menu = c to r })
+            Spacer(Modifier.height(BAR))
+        }
+        Box(Modifier.align(Alignment.BottomCenter)) {
             Bar(g, lifted, handlers, { t, m -> m.target(t) }, onDraw = { change { it.draw() } }, onNext = { change { it.nextTurn() } })
         }
-        Hand(g, lifted, handlers, Modifier.align(Alignment.BottomCenter).padding(bottom = BAR + 14.dp).fillMaxWidth().height(196.dp).target(Target.HAND),
-            onHold = { c, r -> menu = c to r })
         TurnToast(g.turn, Modifier.align(Alignment.TopCenter).padding(top = TOP + 10.dp))
 
         lifted?.let { l -> LiftedPiece(g, l, origin) }
@@ -310,13 +348,13 @@ private fun FieldBand(name: String?, side: Int, onClick: () -> Unit) {
 @Composable
 private fun ZoneRow(
     g: Goldfish, zone: Zone, lifted: Lifted?, h: Handlers,
-    onTap: (Int) -> Unit, onHold: (Int, Rect) -> Unit, modifier: Modifier,
+    onTap: (Int) -> Unit, onHold: (Int, Rect) -> Unit, modifier: Modifier, cardWidth: Dp = CARD_W,
 ) {
     val ids = g.of(zone)
     val label = when (zone) { Zone.MINE -> "Your battlefield"; Zone.THEIRS -> "Their battlefield"; else -> "Base" }
-    Spread(ids.size, CARD_W, 8.dp, modifier) { i ->
+    Spread(ids.size, cardWidth, 8.dp, modifier) { i ->
         val c = ids[i]
-        BoardCard(g, c, label, hidden = (lifted?.piece as? Piece.Card)?.copy == c, h, onTap = { onTap(c) }, onHold = { r -> onHold(c, r) })
+        BoardCard(g, c, label, cardWidth, hidden = (lifted?.piece as? Piece.Card)?.copy == c, h, onTap = { onTap(c) }, onHold = { r -> onHold(c, r) })
     }
 }
 
@@ -335,12 +373,12 @@ private fun Spread(n: Int, itemWidth: Dp, gap: Dp, modifier: Modifier, item: @Co
 
 /** A card on the board: exhausted ones lie sideways and darker; a buff is a green +1. */
 @Composable
-private fun BoardCard(g: Goldfish, c: Int, where: String, hidden: Boolean, h: Handlers, onTap: () -> Unit, onHold: (Rect) -> Unit) {
+private fun BoardCard(g: Goldfish, c: Int, where: String, width: Dp, hidden: Boolean, h: Handlers, onTap: () -> Unit, onHold: (Rect) -> Unit) {
     val card = Cards.bySlug(g.slug(c))
     val ex = c in g.exhausted
     val buffed = c in g.buffed
     Box(
-        Modifier.size(CARD_W, CARD_H)
+        Modifier.size(width, width * CARD_H.value / CARD_W.value)
             .piece(c, Piece.Card(c), h, onTap = onTap, onHold = onHold)
             .semantics { contentDescription = "$where ${card?.name ?: g.slug(c)}" + (if (ex) ", exhausted" else "") + (if (buffed) ", buffed" else "") },
     ) {
@@ -434,11 +472,11 @@ private fun RunePool(g: Goldfish, lifted: Lifted?, h: Handlers, modifier: Modifi
 
 /** The hand, fanned gently from the bottom (cards nearly straight). */
 @Composable
-private fun Hand(g: Goldfish, lifted: Lifted?, h: Handlers, modifier: Modifier, onHold: (Int, Rect) -> Unit) {
+private fun Hand(g: Goldfish, lifted: Lifted?, h: Handlers, cardWidth: Dp, modifier: Modifier, onHold: (Int, Rect) -> Unit) {
     val ids = g.of(Zone.HAND)
     BoxWithConstraints(modifier) {
         val n = ids.size
-        val gap = if (n <= 1) 0.dp else min(62f, (maxWidth.value - HAND_W.value - 16f) / (n - 1)).dp
+        val gap = if (n <= 1) 0.dp else min(62f * cardWidth.value / HAND_W.value, (maxWidth.value - cardWidth.value - 48f) / (n - 1)).dp
         val step = if (n > 5) 3f else 3.8f
         ids.forEachIndexed { i, c ->
             val card = Cards.bySlug(g.slug(c))
@@ -447,7 +485,7 @@ private fun Hand(g: Goldfish, lifted: Lifted?, h: Handlers, modifier: Modifier, 
                 Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)
                     .offset(x = gap * d, y = (d * d * 3f).dp)
                     .graphicsLayer { rotationZ = d * step; transformOrigin = TransformOrigin(0.5f, 1f) }
-                    .size(HAND_W, HAND_H)
+                    .size(cardWidth, cardWidth * HAND_H.value / HAND_W.value)
                     .piece(c, Piece.Card(c), h, onTap = null, onHold = { r -> onHold(c, r) })
                     .semantics { contentDescription = "In hand ${card?.name ?: g.slug(c)}" },
             ) {
