@@ -65,6 +65,7 @@ import androidx.compose.ui.composed
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -76,6 +77,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -89,6 +91,12 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -126,11 +134,14 @@ import io.github.mustypit.rifttracker.game.Cards
 import io.github.mustypit.rifttracker.game.Goldfish
 import io.github.mustypit.rifttracker.game.Zone
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sign
+import kotlin.math.sqrt
 
 /** What's being dragged: a card copy or a channeled rune. */
 private sealed interface Piece {
@@ -151,55 +162,130 @@ private enum class Target(val zone: Zone?) {
 }
 
 /** Where a piece was drawn: its centre and width (root pixels). */
-private data class Spot(val center: Offset, val width: Float)
+/** [tilt]: the lifted card's slant, which a drop straightens out; a drop settles a little faster. */
+private data class Spot(val center: Offset, val width: Float, val tilt: Float = 0f, val drop: Boolean = false)
 
 /**
- * Motion for every piece: each remembers where it was last drawn, by key (card copy, "r" + rune), so
- * a piece that moves, also into another zone, glides there from its old place and grows or shrinks to
- * its new size. One let go under the finger flies from there ([from]). Off until the player first
- * does something, so the board doesn't fly in when the screen opens.
+ * Motion for every piece: each remembers where it was last laid out, by key (card copy, "r" + rune),
+ * so a piece that moves by a button or undo (draw, next turn, channel), also into another zone, glides
+ * there from its old place and grows or shrinks to its new size. A piece let go after a drag glides from
+ * under the finger (its key and the lifted card's spot go in [from]), also back when the drop changes nothing. Off until the player first does something, so the board doesn't
+ * fly in when the screen opens. Only a change of layout position starts a glide: the board is laid out
+ * again many times while things animate, and restarting then froze the glide (cards sat still, then jumped).
  */
 private class Flip {
     val last = HashMap<Any, Spot>()
     val from = mutableStateMapOf<Any, Spot>()
+    /** Starts a piece's glide where it's laid out now (a drop that moves nothing gets no new layout). */
+    val starts = HashMap<Any, (Spot) -> Unit>()
+    /** Pieces gliding now, drawn by the board's overlay (above every zone) instead of in their zone. */
+    val flying = mutableStateMapOf<Any, Flying>()
+    /** Bumped on each drop: a piece whose drop moved nothing glides back from the finger on the next frame. */
+    var drops by mutableIntStateOf(0)
+    /** Where each pile is ("deck", "runes"): a piece seen for the first time comes out of its pile. */
+    val piles = HashMap<String, Spot>()
     var on = false
 }
 
-private val LocalFlip = staticCompositionLocalOf { Flip() }
-private const val GLIDE = 300
+/** A gliding piece: its picture ([layer], recorded where it's laid out in [here]) drawn centred on [pos], [wid] wide, tilted by [spin]. */
+private class Flying(val layer: GraphicsLayer, val here: Array<Rect?>, val pos: Animatable<Offset, *>, val wid: Animatable<Float, *>, val spin: Animatable<Float, *>) {
+    fun draw(scope: DrawScope, origin: Offset) = with(scope) {
+        val at = here[0] ?: return@with
+        val mid = Offset(at.width / 2, at.height / 2)
+        val topLeft = pos.value - mid - origin
+        translate(topLeft.x, topLeft.y) { rotate(spin.value, mid) { scale((wid.value / at.width).coerceIn(0.3f, 3f), mid) { drawLayer(layer) } } }
+    }
+}
 
-private fun Modifier.flip(key: Any): Modifier = composed {
+private val LocalFlip = staticCompositionLocalOf { Flip() }
+
+private fun Modifier.flip(key: Any, pile: String? = null): Modifier = composed {
     val f = LocalFlip.current
-    val move = remember(key) { Animatable(Offset.Zero, Offset.VectorConverter) }
-    val grow = remember(key) { Animatable(1f) }
+    // Where the piece shows while it glides (root pixels: centre, width, tilt). It springs towards its layout
+    // spot; when the spot moves mid-glide (the hand reflowing as cards come in) it carries on at its speed.
+    val pos = remember(key) { Animatable(Offset.Zero, Offset.VectorConverter) }
+    val wid = remember(key) { Animatable(1f) }
+    val spin = remember(key) { Animatable(0f) }
     var shown by remember(key) { mutableStateOf(false) }
     val here = remember(key) { arrayOfNulls<Rect>(1) }
     val scope = rememberCoroutineScope()
-    fun go(start: Spot, now: Rect) {
+    val layer = rememberGraphicsLayer()
+    val me = remember(key) { Flying(layer, here, pos, wid, spin) }
+    val runs = remember(key) { intArrayOf(0) }
+    fun flying() = f.flying[key] === me
+    fun glide(now: Rect, drop: Boolean = false) {
+        val run = ++runs[0]
+        f.flying[key] = me
         scope.launch {
-            move.snapTo(start.center - now.center)
-            grow.snapTo((start.width / now.width).coerceIn(0.3f, 3f))
-            shown = true
-            launch { move.animateTo(Offset.Zero, tween(GLIDE, easing = FastOutSlowInEasing)) }
-            grow.animateTo(1f, tween(GLIDE, easing = FastOutSlowInEasing))
+            val stiff = if (drop) 520f else 380f
+            // Keep only the speed towards the new spot, at most what the spring can stop without overshooting
+            // (ω·distance): it carries on smoothly, never wobbling past its slot and back.
+            val w = sqrt(stiff)
+            fun keep(v: Float, d: Float) = if (abs(d) < 0.5f) 0f else (v * sign(d)).coerceIn(0f, w * abs(d)) * sign(d)
+            val d = now.center - pos.value
+            val dist = d.getDistance()
+            val v = if (dist < 0.5f) Offset.Zero else (d / dist) * keep(pos.velocity.x * d.x / dist + pos.velocity.y * d.y / dist, dist)
+            try {
+                coroutineScope {
+                    launch { pos.animateTo(now.center, spring(1f, stiff, Offset(0.5f, 0.5f)), v) }
+                    launch { spin.animateTo(0f, spring(1f, stiff, 0.1f), keep(spin.velocity, -spin.value)) }
+                    wid.animateTo(now.width, spring(1f, stiff, 0.5f), keep(wid.velocity, now.width - wid.value))
+                }
+            } finally {
+                if (runs[0] == run && flying()) f.flying.remove(key)
+            }
         }
     }
-    val pending = f.from[key]
-    LaunchedEffect(pending) {
-        val now = here[0] ?: return@LaunchedEffect
-        if (pending != null) { f.from.remove(key); go(pending, now) }
+    fun go(start: Spot, now: Rect) {
+        shown = true
+        if (f.from[key] == start) f.from.remove(key)
+        f.flying[key] = me
+        scope.launch {
+            pos.snapTo(start.center); wid.snapTo(start.width); spin.snapTo(start.tilt)
+            glide(now, start.drop)
+        }
     }
+    DisposableEffect(key) {
+        f.starts[key] = { spot -> here[0]?.let { go(spot, it) } }
+        onDispose { if (flying()) f.flying.remove(key); f.starts.remove(key) }
+    }
+    fun moved(a: Spot, b: Rect) = (a.center - b.center).getDistance() > 2f || abs(a.width - b.width) > 2f
+    // Started at the drop already (starts); a new layout would have taken it by now.
+    LaunchedEffect(f.drops) { withFrameNanos { }; f.from.remove(key) }
     onPlaced { c ->
         val now = Rect(c.positionInRoot(), c.size.toSize())
         val prev = here[0]
         here[0] = now
-        val start = f.from.remove(key) ?: prev?.let { Spot(it.center + move.value, it.width * grow.value) } ?: f.last[key]
+        val before = f.last[key]
         f.last[key] = Spot(now.center, now.width)
-        if (f.on && start != null && ((start.center - now.center).getDistance() > 2f || abs(start.width - now.width) > 2f)) go(start, now) else shown = true
+        val dropped = f.from.remove(key)
+        when {
+            dropped != null -> go(dropped, now)
+            // Laid out again where it already was: leave any glide running.
+            prev != null && !moved(Spot(prev.center, prev.width), now) -> Unit
+            !f.on -> shown = true
+            // Its spot moved while it glides: on towards the new one, without slowing down.
+            prev != null && flying() -> glide(now)
+            // Moved within its zone (the hand reflowing, a card raised).
+            prev != null -> go(Spot(prev.center, prev.width), now)
+            // New here (another zone): from where it was last laid out.
+            before != null && moved(before, now) -> go(before, now)
+            // Never seen yet (a second card drawn, a second rune channeled): out of its pile.
+            before == null && pile != null && f.piles[pile] != null -> go(f.piles.getValue(pile), now)
+            else -> shown = true
+        }
     }.graphicsLayer {
-        alpha = if (shown) 1f else 0f
-        translationX = move.value.x; translationY = move.value.y
-        scaleX = grow.value; scaleY = grow.value
+        // Hidden from the drop until its glide from the finger starts.
+        alpha = if (shown && key !in f.from) 1f else 0f
+        val r = here[0]
+        if (flying() && r != null) {
+            translationX = pos.value.x - r.center.x; translationY = pos.value.y - r.center.y
+            val k = (wid.value / r.width).coerceIn(0.3f, 3f)
+            scaleX = k; scaleY = k; rotationZ = spin.value
+        }
+    }.drawWithContent {
+        // In flight: recorded for the overlay, not drawn here.
+        if (flying()) layer.record { this@drawWithContent.drawContent() } else drawContent()
     }
 }
 
@@ -287,24 +373,30 @@ private fun GoldfishBoard(vm: MainViewModel, id: Long) {
     }
     FullScreen()
 
-    fun change(f: (Goldfish) -> Goldfish) { flip.on = true; raised = null; vm.changeFish(f) }
+    // A glide left from an earlier drop (a rune recycled out of sight) is forgotten first.
+    fun change(f: (Goldfish) -> Goldfish) { flip.on = true; flip.from.clear(); raised = null; vm.changeFish(f) }
     fun drop() {
         val l = lifted ?: return
         lifted = null
         val hit = targets.filterValues { it.contains(l.at) }.keys
-        // Whatever happens, the piece flies from under the finger to where it ends up.
-        val (key, w, h) = when (val p = l.piece) { is Piece.Card -> Triple<Any, Dp, Dp>(p.copy, LIFT_W, LIFT_H); is Piece.Rune -> Triple("r${p.rune}", RUNE_W * 1.12f, RUNE_H * 1.12f) }
-        with(density) { flip.from[key] = Spot(Offset(l.at.x, l.at.y - (h * 0.25f).toPx()), w.toPx()) }
+        // The dropped piece glides from where it was under the finger (as LiftedPiece draws it) to its place.
+        val (key, size) = when (val p = l.piece) { is Piece.Card -> p.copy to liftSize(l.piece); is Piece.Rune -> "r${p.rune}" to liftSize(l.piece) }
+        val (w, h, tilt) = size
+        val spot = with(density) { Spot(l.at - Offset(0f, (h * 0.25f).toPx()), w.toPx(), tilt, drop = true) }
         when (val p = l.piece) {
             is Piece.Card -> {
-                val t = listOf(Target.DECK, Target.TRASH, Target.EXILE, Target.MINE, Target.THEIRS, Target.CHAMPION, Target.BASE, Target.HAND).firstOrNull { it in hit } ?: return
-                change { it.move(p.copy, t.zone!!) }
+                val t = listOf(Target.DECK, Target.TRASH, Target.EXILE, Target.MINE, Target.THEIRS, Target.CHAMPION, Target.BASE, Target.HAND).firstOrNull { it in hit }
+                if (t != null) change { it.move(p.copy, t.zone!!) }
             }
             is Piece.Rune -> when {
                 p.rune in g.pool && Target.RUNE_DECK in hit -> change { it.recycleRune(p.rune) }
                 p.rune == g.runeDeck.firstOrNull() && Target.RUNES in hit && Target.RUNE_DECK !in hit -> change { it.channel() }
             }
         }
+        flip.from[key] = spot
+        flip.drops++
+        // Nothing changed: no new layout comes, so the piece starts back from the finger where it is.
+        if (vm.fish.value === g) flip.starts[key]?.invoke(spot)
     }
     val handlers = Handlers(
         lift = { p, at -> flip.on = true; menu = null; raised = null; lifted = Lifted(p, at) },
@@ -319,7 +411,7 @@ private fun GoldfishBoard(vm: MainViewModel, id: Long) {
             TopBar(g, canUndo, onBack = { ending = false }, onUndo = { flip.on = true; raised = null; vm.undoFish() }, onMore = { more = true }, onPoints = { d -> change { it.points(d) } })
             Row(Modifier.height(fit.field + 10.dp).fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(Zone.MINE to Target.MINE, Zone.THEIRS to Target.THEIRS).forEachIndexed { side, (zone, t) ->
-                    Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(12.dp)).background(Lane).target(t)
+                    Column(Modifier.weight(1f).fillMaxHeight().background(Lane, RoundedCornerShape(12.dp)).target(t)
                         .semantics { contentDescription = if (side == 0) "Your battlefield" else "Their battlefield" }) {
                         FieldBand(g.fields[side], side) { picking = side }
                         ZoneRow(g, zone, lifted, handlers, onTap = { c -> change { it.tap(c) } }, onHold = { c, r -> menu = c to r },
@@ -330,7 +422,7 @@ private fun GoldfishBoard(vm: MainViewModel, id: Long) {
             // Legend and champion in zones of their own (owner), then the base.
             Row(Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp).fillMaxWidth().height(fit.base), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(Zone.LEGEND to "LEGEND", Zone.CHAMPION to "CHAMPION").forEach { (zone, label) ->
-                    Column(Modifier.width(fit.baseCard + 20.dp).fillMaxHeight().clip(RoundedCornerShape(12.dp)).background(Lane)
+                    Column(Modifier.width(fit.baseCard + 20.dp).fillMaxHeight().background(Lane, RoundedCornerShape(12.dp))
                         .then(if (zone == Zone.CHAMPION) Modifier.target(Target.CHAMPION) else Modifier)
                         .semantics { contentDescription = if (zone == Zone.LEGEND) "Legend zone" else "Champion zone" }.padding(vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally) {
@@ -339,14 +431,14 @@ private fun GoldfishBoard(vm: MainViewModel, id: Long) {
                             modifier = Modifier.width(fit.baseCard).weight(1f), cardWidth = fit.baseCard)
                     }
                 }
-                Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(12.dp)).background(Lane)
+                Column(Modifier.weight(1f).fillMaxHeight().background(Lane, RoundedCornerShape(12.dp))
                     .target(Target.BASE).semantics { contentDescription = "Base" }.padding(horizontal = 10.dp, vertical = 8.dp)) {
                     Text("BASE", style = Caps.copy(fontSize = 10.sp), color = Color(0xFF8A8A8A))
                     ZoneRow(g, Zone.BASE, lifted, handlers, onTap = { c -> change { it.tap(c) } }, onHold = { c, r -> menu = c to r },
                         modifier = Modifier.fillMaxWidth().weight(1f), cardWidth = fit.baseCard)
                 }
             }
-            Row(Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp).fillMaxWidth().height(88.dp).clip(RoundedCornerShape(12.dp)).background(Lane)
+            Row(Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp).fillMaxWidth().height(88.dp).background(Lane, RoundedCornerShape(12.dp))
                 .target(Target.RUNES).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 RunePool(g, lifted, handlers, Modifier.weight(1f).height(RUNE_H)) { r -> change { it.tapRune(r) } }
                 // The top rune drags out onto the runes to be channeled by hand.
@@ -355,7 +447,7 @@ private fun GoldfishBoard(vm: MainViewModel, id: Long) {
                 val first = g.runeDeck.firstOrNull()
                 Row(Modifier.target(Target.RUNE_DECK).semantics { contentDescription = "Rune deck ${g.runeDeck.size}" }, verticalAlignment = Alignment.CenterVertically) {
                     Pile(g.runeDeck.size, RUNE_W, RUNE_H, if (first != null) Modifier.piece("rd$first", Piece.Rune(first), handlers, onTap = null, onHold = null) else Modifier,
-                        faceKey = top?.let { "r$it" }) { if (top != null) CardBack(Modifier.fillMaxSize()) else EmptyPile() }
+                        faceKey = top?.let { "r$it" }, name = "runes") { if (top != null) CardBack(Modifier.fillMaxSize()) else EmptyPile() }
                 }
             }
             // The hand sits just under the runes (its cards' tops 8 dp below them), whatever the phone's height.
@@ -368,6 +460,11 @@ private fun GoldfishBoard(vm: MainViewModel, id: Long) {
         }
         TurnToast(g.turn, Modifier.align(Alignment.TopCenter).padding(top = TOP + 10.dp))
 
+        // Pieces in flight are drawn here, over every zone and the bar (each zone would cover what passes under it).
+        Box(Modifier.fillMaxSize().drawWithContent {
+            drawContent()
+            flip.flying.values.forEach { fl -> fl.draw(this, origin) }
+        })
         lifted?.let { l -> LiftedPiece(g, l, origin) }
         menu?.let { (c, r) ->
             CardMenu(g, c, r, origin,
@@ -439,7 +536,7 @@ private fun RollingText(text: String, modifier: Modifier, content: @Composable (
 @Composable
 private fun FieldBand(name: String?, side: Int, onClick: () -> Unit) {
     val who = if (side == 0) "your" else "their"
-    Box(Modifier.fillMaxWidth().height(48.dp).clickable(onClick = onClick)
+    Box(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)).clickable(onClick = onClick)
         .semantics { contentDescription = name?.let { "Battlefield $it, change $who battlefield" } ?: "Pick $who battlefield" }) {
         if (name == null) {
             Box(Modifier.fillMaxSize().background(Color(0xFF202124)), contentAlignment = Alignment.Center) {
@@ -464,7 +561,7 @@ private fun ZoneRow(
     val label = when (zone) { Zone.MINE -> "Your battlefield"; Zone.THEIRS -> "Their battlefield"; Zone.LEGEND -> "Legend"; Zone.CHAMPION -> "Champion"; else -> "Base" }
     Spread(ids.size, cardWidth, 8.dp, modifier) { i ->
         val c = ids[i]
-        key(c) { BoardCard(g, c, label, cardWidth, hidden = (lifted?.piece as? Piece.Card)?.copy == c, h, onTap = { onTap(c) }, onHold = { r -> onHold(c, r) }) }
+        key(c) { BoardCard(g, c, label, cardWidth, narrow = zone == Zone.LEGEND || zone == Zone.CHAMPION, hidden = (lifted?.piece as? Piece.Card)?.copy == c, h, onTap = { onTap(c) }, onHold = { r -> onHold(c, r) }) }
     }
 }
 
@@ -483,7 +580,7 @@ private fun Spread(n: Int, itemWidth: Dp, gap: Dp, modifier: Modifier, item: @Co
 
 /** A card on the board: exhausted ones lie sideways and darker; a buff is a green +1. */
 @Composable
-private fun BoardCard(g: Goldfish, c: Int, where: String, width: Dp, hidden: Boolean, h: Handlers, onTap: () -> Unit, onHold: (Rect) -> Unit) {
+private fun BoardCard(g: Goldfish, c: Int, where: String, width: Dp, narrow: Boolean = false, hidden: Boolean, h: Handlers, onTap: () -> Unit, onHold: (Rect) -> Unit) {
     val card = Cards.bySlug(g.slug(c))
     val ex = c in g.exhausted
     val buffed = c in g.buffed
@@ -496,7 +593,9 @@ private fun BoardCard(g: Goldfish, c: Int, where: String, width: Dp, hidden: Boo
         // While dragged the piece stays (its gesture lives here) but draws nothing, shadow included.
         if (hidden) return@Box
         Box(Modifier.fillMaxSize().graphicsLayer {
-            rotationZ = 90f * turn; scaleX = 1f - 0.1f * turn; scaleY = 1f - 0.1f * turn
+            // Sideways it's wider than tall: in the legend and champion zones it shrinks to stay inside.
+            val small = if (narrow) 0.24f else 0.1f
+            rotationZ = 90f * turn; scaleX = 1f - small * turn; scaleY = 1f - small * turn
         }) {
             if (card != null) CardImage(card, Modifier.fillMaxSize().shadow(4.dp, RoundedCornerShape(5.dp)), corner = 5.dp, showBanned = false)
             if (turn > 0f) Box(Modifier.fillMaxSize().clip(RoundedCornerShape(5.dp)).background(Color.Black.copy(alpha = 0.45f * turn)))
@@ -574,7 +673,7 @@ private fun RunePool(g: Goldfish, lifted: Lifted?, h: Handlers, modifier: Modifi
         key(r) {
             val turn by animateFloatAsState(if (ex) 1f else 0f, tween(220), label = "exhaust")
             Box(
-                Modifier.size(RUNE_W, RUNE_H).flip("r$r")
+                Modifier.size(RUNE_W, RUNE_H).flip("r$r", "runes")
                     .piece("r$r", Piece.Rune(r), h, onTap = { onTap(r) }, onHold = null)
                     .semantics { contentDescription = "Rune ${card?.name ?: g.runeSlug(r)}" + if (ex) ", exhausted" else "" }
                     .graphicsLayer { rotationZ = 90f * turn; scaleX = 1f - 0.1f * turn; scaleY = 1f - 0.1f * turn },
@@ -609,12 +708,12 @@ private fun Hand(g: Goldfish, lifted: Lifted?, h: Handlers, cardWidth: Dp, raise
                 val up = i == r
                 // Neighbours part around a raised card, more when the fan is tight.
                 val part = if (r < 0 || up) 0.dp else minOf(20f, maxOf(0f, cardWidth.value * 0.5f - gap.value)).dp * (if (i < r) -1f else 1f)
-                val tilt by animateFloatAsState(if (up) 0f else d * step, tween(GLIDE), label = "tilt")
-                val zoom by animateFloatAsState(if (up) 1.2f else 1f, tween(GLIDE), label = "zoom")
+                val tilt by animateFloatAsState(if (up) 0f else d * step, spring(1f, 380f, 0.1f), label = "tilt")
+                val zoom by animateFloatAsState(if (up) 1.2f else 1f, spring(1f, 380f, 0.002f), label = "zoom")
                 Box(
                     Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp).zIndex(if (up) 100f else i.toFloat())
                         .offset(x = gap * d + part, y = if (up) -(cardHeight * 0.3f) else (d * d * 3f).dp)
-                        .flip(c)
+                        .flip(c, "deck")
                         .graphicsLayer { rotationZ = tilt; scaleX = zoom; scaleY = zoom; transformOrigin = TransformOrigin(0.5f, 1f) }
                         .size(cardWidth, cardHeight)
                         .piece(c, Piece.Card(c), h, onTap = { onTap(c) }, onHold = { rect -> onHold(c, rect) })
@@ -635,7 +734,7 @@ private fun Bar(g: Goldfish, lifted: Lifted?, h: Handlers, target: (Target, Modi
         Box(target(Target.DECK, Modifier).semantics { contentDescription = "Deck ${deck.size}" }) {
             val top = deck.firstOrNull()
             val shown = deck.firstOrNull { (lifted?.piece as? Piece.Card)?.copy != it }
-            Pile(deck.size, PILE_W, PILE_H, Modifier.then(if (top != null) Modifier.piece("deck$top", Piece.Card(top), h, onTap = null, onHold = null) else Modifier), faceKey = shown) {
+            Pile(deck.size, PILE_W, PILE_H, Modifier.then(if (top != null) Modifier.piece("deck$top", Piece.Card(top), h, onTap = null, onHold = null) else Modifier), faceKey = shown, name = "deck") {
                 if (shown != null) CardBack(Modifier.fillMaxSize()) else EmptyPile()
             }
         }
@@ -675,8 +774,10 @@ private fun BarButton(text: String, color: Color, ink: Color, height: Dp, enable
 
 /** A pile with its count in a badge under it (the number rolls); its top card ([faceKey]) glides in and out. */
 @Composable
-private fun Pile(count: Int, w: Dp, h: Dp, modifier: Modifier = Modifier, faceKey: Any? = null, face: @Composable () -> Unit) {
+private fun Pile(count: Int, w: Dp, h: Dp, modifier: Modifier = Modifier, faceKey: Any? = null, name: String? = null, face: @Composable () -> Unit) {
+    val f = LocalFlip.current
     Box(modifier.size(w, h + 6.dp)) {
+        if (name != null) Box(Modifier.size(w, h).onPlaced { c -> f.piles[name] = Rect(c.positionInRoot(), c.size.toSize()).let { Spot(it.center, it.width) } })
         key(faceKey) {
             Box(Modifier.size(w, h).then(if (faceKey != null) Modifier.flip(faceKey) else Modifier).shadow(6.dp, RoundedCornerShape(6.dp))) { face() }
         }
@@ -718,11 +819,14 @@ fun CardBack(modifier: Modifier) {
     }
 }
 
+/** The lifted piece's width, height and tilt. */
+private fun liftSize(p: Piece): Triple<Dp, Dp, Float> = when (p) { is Piece.Card -> Triple(LIFT_W, LIFT_H, -6f); is Piece.Rune -> Triple(RUNE_W * 1.12f, RUNE_H * 1.12f, -8f) }
+
 /** The piece under the finger: a little bigger, tilted, with a deep shadow (the only drag cue). */
 @Composable
 private fun LiftedPiece(g: Goldfish, l: Lifted, origin: Offset) {
     val density = LocalDensity.current
-    val (w, h, tilt) = when (l.piece) { is Piece.Card -> Triple(LIFT_W, LIFT_H, -6f); is Piece.Rune -> Triple(RUNE_W * 1.12f, RUNE_H * 1.12f, -8f) }
+    val (w, h, tilt) = liftSize(l.piece)
     val pop = remember { Animatable(0f) }
     LaunchedEffect(Unit) { pop.animateTo(1f, tween(140)) }
     val slug = when (val p = l.piece) { is Piece.Card -> g.slug(p.copy); is Piece.Rune -> g.runeSlug(p.rune) }

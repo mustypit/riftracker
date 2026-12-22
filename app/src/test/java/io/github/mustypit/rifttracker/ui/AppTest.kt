@@ -59,6 +59,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import kotlin.math.abs
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -1530,6 +1531,100 @@ open class AppTest {
         rule.onNode(hasContentDescription("New hand")).performClick(); rule.waitForIdle()
         click("END GAME")
         rule.waitFor("KEEP HAND")
+    }
+
+    /**
+     * Goldfish motion, measured frame by frame (16 ms): drops (also one that changes nothing), draws, channels,
+     * a raised hand card and undo glide steadily to their place (never frozen, then jumping); cards that only ready stay put.
+     */
+    @Test
+    fun goldfishMotion() {
+        val code = "CIAAAAAAAAAQCAAAA4AACAIAABMQAAILAAAAICIMDMOVOX3AM5UHIAIDAAACO6XYAEAQKAAABX3QDGACUABKIAQAAEBQAAAWDBOQCAQAABMHE"
+        launch()
+        click("Decks"); click("Import")
+        rule.onNode(hasSetTextAction() and hasText("Deck code or list", substring = true)).performTextInput(code); rule.waitForIdle()
+        click("IMPORT"); rule.waitFor("Imported deck")
+        rule.onNode(hasContentDescription("Deck options")).performClick(); rule.waitForIdle()
+        click("Sample hand"); rule.waitFor("KEEP HAND")
+        click("KEEP HAND"); rule.waitFor("PLAY ›")
+        click("PLAY ›"); rule.waitFor("NEXT TURN")
+        val hand = { rule.onAllNodes(hasContentDescription("In hand ", substring = true)) }
+        val pool = { rule.onAllNodes(hasContentDescription("Rune ", substring = true) and !hasContentDescription("Rune deck", substring = true)) }
+        val legend = { rule.onNode(hasContentDescription("Legend ", substring = true) and !hasContentDescription("zone", substring = true)) }
+        fun desc(n: SemanticsNodeInteraction) = n.fetchSemanticsNode().config[SemanticsProperties.ContentDescription].first()
+        // The node's centre on screen (with its glide) each frame after the action.
+        fun track(frames: Int, node: () -> SemanticsNodeInteraction, action: () -> Unit): List<Offset> {
+            rule.mainClock.autoAdvance = false
+            action()
+            val path = List(frames) { rule.mainClock.advanceTimeBy(16); node().fetchSemanticsNode().boundsInRoot.center }
+            rule.mainClock.autoAdvance = true; rule.waitForIdle()
+            return path
+        }
+        fun assertGlides(label: String, path: List<Offset>) {
+            val end = path.last()
+            val d = path.map { (it - end).getDistance() }
+            assertTrue("$label starts away from its place: $d", d.first() > 30f)
+            for (i in 1 until d.size) assertTrue("$label moves steadily to its place (frame $i): $d", d[i] <= d[i - 1] + 1.5f)
+            assertTrue("$label isn't frozen: $d", d[d.size / 3] < d.first() * 0.75f)
+            assertTrue("$label settles: $d", d[d.size - 2] < 1f)
+        }
+        fun assertStill(label: String, path: List<Offset>) {
+            val spread = path.maxOf { (it - path.first()).getDistance() }
+            assertTrue("$label stays put: $path", spread < 3f)
+        }
+        fun dragTo(node: SemanticsNodeInteraction, to: Offset) {
+            val from = node.fetchSemanticsNode().boundsInRoot.center
+            node.performTouchInput { val start = center; down(start); repeat(12) { k -> moveTo(start + (to - from) * ((k + 1) / 12f)) } }
+            rule.waitForIdle()
+        }
+        fun center(d: String) = rule.onNode(hasContentDescription(d)).fetchSemanticsNode().boundsInRoot.center
+
+        // A card dropped on a battlefield glides there from under the finger.
+        val name = desc(hand().onLast()).removePrefix("In hand ")
+        dragTo(hand().onLast(), center("Your battlefield"))
+        val dropped = { rule.onNode(hasContentDescription("Your battlefield $name", substring = true)) }
+        assertGlides("A dropped card", track(40, dropped) { hand().onLast().performTouchInput { up() } })
+        // The legend can't leave: dropped elsewhere, it glides back to its zone.
+        dragTo(legend(), center("Your battlefield"))
+        assertGlides("The legend dropped back", track(40, legend) { legend().performTouchInput { up() } })
+        // DRAW: the card glides from the deck into the hand.
+        assertGlides("A drawn card", track(40, { hand().onLast() }) { rule.onNode(hasContentDescription("DRAW")).performClick() })
+        // Quick draws: the hand reflows under cards still gliding; none stalls and pushes off again.
+        rule.mainClock.autoAdvance = false
+        val xs = mutableListOf<Float>()
+        val drawn = hand().fetchSemanticsNodes().size // the first card drawn: out of the deck while its slot moves on
+        fun sample(n: Int) = repeat(n) { rule.mainClock.advanceTimeBy(16); xs += hand()[drawn].fetchSemanticsNode().boundsInRoot.center.x }
+        repeat(2) { rule.onNode(hasContentDescription("DRAW")).performClick(); sample(4) }
+        rule.onNode(hasContentDescription("DRAW")).performClick(); sample(40)
+        rule.mainClock.autoAdvance = true; rule.waitForIdle()
+        assertTrue("The hand moves as cards come in: $xs", abs(xs.last() - xs.first()) > 20f)
+        val past = if (xs.last() > xs.first()) xs.max() - xs.last() else xs.last() - xs.min()
+        assertTrue("It doesn't wobble past its slot and back: $xs", past < 3f)
+        val steps = xs.zipWithNext { a, b -> abs(b - a) }
+        // Stop-and-go (the old jitter): a sudden slowdown, then speeding up again.
+        for (k in 1 until steps.size - 1) if (steps[k] < 0.35f * steps[k - 1])
+            assertTrue("The hand keeps gliding while cards come in (frame $k): $xs", steps[k + 1] <= steps[k] + 1f)
+        repeat(3) { rule.onNode(hasContentDescription("Undo")).performClick(); rule.waitForIdle() }
+        // NEXT TURN: a channeled rune glides out of the rune deck, the legend and a ready card stay where they are.
+        legend().performClick(); rule.waitForIdle()
+        assertTrue(desc(legend()).endsWith(", exhausted"))
+        assertStill("The legend readying", track(40, legend) { rule.onNode(hasContentDescription("NEXT TURN")).performClick() })
+        rule.mainClock.advanceTimeBy(2000); rule.waitForIdle()
+        assertGlides("A channeled rune", track(40, { pool().onLast() }) { rule.onNode(hasContentDescription("NEXT TURN")).performClick() })
+        rule.mainClock.advanceTimeBy(2000); rule.waitForIdle()
+        assertStill("A card on the board", track(40, dropped) { rule.onNode(hasContentDescription("NEXT TURN")).performClick() })
+        rule.mainClock.advanceTimeBy(2000); rule.waitForIdle()
+        // A tapped hand card rises above the fan.
+        val names = hand().fetchSemanticsNodes().map { it.config[SemanticsProperties.ContentDescription].first() }
+        val second = names.first { n -> names.count { it == n } == 1 }.removePrefix("In hand ")
+        val raisedCard = { rule.onNode(hasContentDescription("In hand $second", substring = true)) }
+        assertGlides("A raised card", track(40, raisedCard) { raisedCard().performSemanticsAction(SemanticsActions.OnClick) })
+        assertTrue(desc(raisedCard()).endsWith(", raised"))
+        // Undo puts the dropped card back in the hand, gliding.
+        repeat(5) { rule.onNode(hasContentDescription("Undo")).performClick(); rule.waitForIdle() } // the 3 turns, the legend, the draw
+        assertGlides("An undone drop", track(40, { rule.onNode(hasContentDescription("In hand $name", substring = true)) }) {
+            rule.onNode(hasContentDescription("Undo")).performClick()
+        })
     }
 
     @Test
