@@ -81,17 +81,19 @@ data class Goldfish(
     }
 
     /**
-     * Puts a card in [to]: at the end, or on top of the deck. A unit arriving on the board, or moving
+     * Puts a card in [to]: at the end, or on top of the deck; on the board and in the hand at place [index] if
+     * given, also to rearrange the zone it's in (nothing else changes then). A unit arriving on the board, or moving
      * across it, is exhausted; other cards on the board keep whether they're exhausted; a buff stays on
-     * the board. Anywhere else a card comes back ready and unbuffed. Dropping it where it already is
-     * changes nothing; the legend never leaves its zone and only the champion goes in its zone.
+     * the board. Anywhere else a card comes back ready and unbuffed. Without an [index], dropping it where it
+     * already is changes nothing; the legend never leaves its zone and only the champion goes in its zone.
      */
-    fun move(copy: Int, to: Zone): Goldfish {
+    fun move(copy: Int, to: Zone, index: Int? = null): Goldfish {
         val from = zoneOf(copy) ?: return this
+        if (from == to && index != null && (to in BOARD || to == Zone.HAND)) return copy(zones = zones + (to to of(to).placed(copy, index)))
         if (from == to || from == Zone.LEGEND || to == Zone.LEGEND || (to == Zone.CHAMPION && copy != champion)) return this
         val z = zones.toMutableMap()
         z[from] = of(from) - copy
-        z[to] = if (to == Zone.DECK) listOf(copy) + of(to) else of(to) + copy
+        z[to] = if (to == Zone.DECK) listOf(copy) + of(to) else of(to).placed(copy, index ?: of(to).size)
         val onBoard = to in BOARD
         val ex = when {
             onBoard && copy in units -> exhausted + copy
@@ -99,6 +101,13 @@ data class Goldfish(
             else -> exhausted - copy
         }
         return copy(zones = z, exhausted = ex, buffed = if (onBoard) buffed else buffed - copy)
+    }
+
+    private fun List<Int>.placed(id: Int, index: Int) = (this - id).toMutableList().also { it.add(index.coerceIn(0, it.size), id) }
+
+    /** Recycles a card: to the bottom of the deck. */
+    fun recycle(copy: Int): Goldfish = move(copy, Zone.DECK).let { g ->
+        if (g === this) this else g.copy(zones = g.zones + (Zone.DECK to g.of(Zone.DECK) - copy + copy))
     }
 
     /** Exhausts or readies a card on the board or the legend. */
@@ -128,6 +137,9 @@ data class Goldfish(
     /** Recycles a channeled rune: to the bottom of the rune deck. */
     fun recycleRune(rune: Int): Goldfish = if (rune !in pool) this else
         copy(pool = pool - rune, runeDeck = runeDeck + rune, runesExhausted = runesExhausted - rune)
+
+    /** Moves a channeled rune to place [index] in the row. */
+    fun arrangeRune(rune: Int, index: Int): Goldfish = if (rune !in pool) this else copy(pool = pool.placed(rune, index))
 
     fun points(delta: Int) = copy(points = (points + delta).coerceIn(0, WIN))
 

@@ -322,6 +322,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         fishHistory.addLast(old); if (fishHistory.size > 200) fishHistory.removeFirst()
         _fish.value = new; _canUndoFish.value = true
     }
+    /** Rearranges a zone: nothing for ↶ to undo. */
+    fun arrangeFish(f: (Fish) -> Fish) = _fish.update { it?.let(f) }
     fun undoFish() {
         val prev = fishHistory.removeLastOrNull() ?: return
         _fish.value = prev; _canUndoFish.value = fishHistory.isNotEmpty()

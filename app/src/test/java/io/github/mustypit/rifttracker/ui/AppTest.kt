@@ -1596,7 +1596,7 @@ open class AppTest {
         rule.onNode(hasContentDescription("Exile")).performClick(); rule.waitForIdle()
         rule.onNode(hasContentDescription("Exile 1")).assertExists()
 
-        // DRAW takes one; NEXT TURN readies everything, channels 2 and draws 1 ("Turn 2" shows for a moment).
+        // DRAW takes one; NEXT TURN readies everything, channels 2 and draws 1.
         rule.onNode(hasContentDescription("DRAW")).performClick(); rule.waitForIdle()
         assertEquals(3, inHand().size)
         rule.onNode(hasContentDescription("More points")).performClick(); rule.waitForIdle()
@@ -1628,6 +1628,78 @@ open class AppTest {
         settleImages(); shot("67j_goldfish_raised")
         rule.onNode(hasContentDescription("In hand $middle, raised")).performClick(); rule.waitForIdle()
         assertEquals(0, all(", raised").size)
+
+        // A card held over the hand opens a place there; let go between two others, it stays between them.
+        val names = inHand()
+        dragTo(rule.onAllNodes(hasContentDescription("In hand ", substring = true)).onLast(), rule.onAllNodes(hasContentDescription("In hand ", substring = true))[2].fetchSemanticsNode().boundsInRoot.center, "67k_goldfish_making_room")
+        assertEquals(names.sorted(), inHand().sorted())
+        assertEquals(names.last(), inHand()[2])
+
+        // The trash: a tap opens it over the board and hand, newest first.
+        val trashed = mutableListOf<String>()
+        repeat(4) { k ->
+            trashed += inHand().last()
+            dragTo(rule.onAllNodes(hasContentDescription("In hand ", substring = true)).onLast(), center("Trash ${k + 1}"))
+        }
+        val inTrash = { all("In trash ").map { it.config[SemanticsProperties.ContentDescription].first().removePrefix("In trash ") } }
+        frames(20) { rule.onNode(hasContentDescription("Trash 5")).performTouchInput { down(center); up() } }
+        assertEquals(trashed.reversed(), inTrash().take(4))
+        settleImages(); shot("67l_goldfish_trash")
+        // A tap shows a card large, another puts it back.
+        frames(14) { rule.onAllNodes(hasContentDescription("In trash ", substring = true))[1].performTouchInput { down(center); up() } }
+        settleImages(); shot("67m_goldfish_trash_card")
+        frames(14) { rule.onNode(hasContentDescription("Put ${inTrash()[1]} back")).performClick() }
+        // Hold: Recycle (under the deck), Exile, To hand; the trash stays open.
+        fun hold(where: String, k: Int) {
+            rule.onAllNodes(hasContentDescription(where, substring = true))[k].performTouchInput { down(center); advanceEventTime(350); up() }; rule.waitForIdle()
+        }
+        fun pick(what: String) = frames(16) { rule.onNode(hasContentDescription(what)).performClick() }
+        val decked = all("Deck ").first { it.config[SemanticsProperties.ContentDescription].first().matches(Regex("Deck \\d+")) }.config[SemanticsProperties.ContentDescription].first().removePrefix("Deck ").toInt()
+        hold("In trash ", 1)
+        rule.onNode(hasContentDescription("Inspect")).assertDoesNotExist()
+        settleImages(); shot("67n_goldfish_trash_menu")
+        pick("Recycle")
+        rule.onNode(hasContentDescription("Deck ${decked + 1}")).assertExists()
+        assertEquals(4, inTrash().size)
+        hold("In trash ", 0); pick("To hand")
+        assertEquals(trashed.last(), inHand().last())
+        hold("In trash ", 0); pick("Exile")
+        rule.onNode(hasContentDescription("Exile 2")).assertExists()
+        assertEquals(2, inTrash().size)
+        frames(20) { rule.onNode(hasContentDescription("Close trash")).performSemanticsAction(SemanticsActions.OnClick) }
+        assertEquals(0, inTrash().size)
+        rule.onNode(hasContentDescription("Trash 2")).assertExists()
+        // Exile opens the same way, with Recycle and To hand; emptied, it closes by itself.
+        rule.onNode(hasContentDescription("Exile 2")).performTouchInput { down(center); up() }; rule.waitForIdle()
+        assertEquals(2, all("In exile ").size)
+        hold("In exile ", 0)
+        rule.onNode(hasContentDescription("Exile")).assertDoesNotExist()
+        settleImages(); shot("67o_goldfish_exile_menu")
+        pick("To hand")
+        hold("In exile ", 0); pick("Recycle")
+        assertEquals(0, all("In exile ").size)
+        rule.onNode(hasContentDescription("Close exile")).assertDoesNotExist()
+        rule.onNode(hasContentDescription("Exile", substring = true)).assertDoesNotExist()
+
+        // A full trash scrolls; a card further down opens from, and goes back to, where it shows.
+        repeat(16) {
+            rule.onNode(hasContentDescription("DRAW")).performClick(); rule.waitForIdle()
+            dragTo(rule.onAllNodes(hasContentDescription("In hand ", substring = true)).onLast(), rule.onNode(hasContentDescription("Trash ", substring = true)).fetchSemanticsNode().boundsInRoot.center)
+        }
+        rule.onNode(hasContentDescription("Trash 18")).performTouchInput { down(center); up() }; rule.waitForIdle()
+        val cardAt = { k: Int -> rule.onAllNodes(hasContentDescription("In trash ", substring = true))[k].fetchSemanticsNode().positionInRoot }
+        val placed = cardAt(9)
+        rule.onAllNodes(hasContentDescription("In trash ", substring = true))[7].performTouchInput { down(center); repeat(10) { moveBy(Offset(0f, -40f)); advanceEventTime(16) }; advanceEventTime(200); up() }; rule.waitForIdle()
+        assertTrue("The trash scrolled: $placed ${cardAt(9)}", placed.y - cardAt(9).y > 200f)
+        settleImages(); shot("67p_goldfish_full_trash")
+        val scrolled = cardAt(9)
+        hold("In trash ", 9)
+        settleImages(); shot("67q_goldfish_full_trash_menu")
+        pick("Exile")
+        // The next card took its place, without the pile jumping.
+        assertEquals(scrolled.y, cardAt(9).y, 2f)
+        rule.onNode(hasContentDescription("Trash 17")).assertExists()
+        rule.onNode(hasContentDescription("Close trash")).performSemanticsAction(SemanticsActions.OnClick); rule.waitForIdle()
 
         // Battlefields: yours lists the deck's first, then a line, then every other one; the opponent's is
         // every battlefield. "None" clears a pick.
@@ -1727,7 +1799,9 @@ open class AppTest {
         rule.onNode(hasContentDescription("DRAW")).performClick(); sample(40)
         rule.mainClock.autoAdvance = true; rule.waitForIdle()
         assertTrue("The hand moves as cards come in: $xs", abs(xs.last() - xs.first()) > 20f)
-        val past = if (xs.last() > xs.first()) xs.max() - xs.last() else xs.last() - xs.min()
+        // After the last draw its slot stays where it is (each draw before it moved the slot).
+        val settling = xs.takeLast(40)
+        val past = if (settling.last() > settling.first()) settling.max() - settling.last() else settling.last() - settling.min()
         assertTrue("It doesn't wobble past its slot and back: $xs", past < 3f)
         val steps = xs.zipWithNext { a, b -> abs(b - a) }
         // Stop-and-go (the old jitter): a sudden slowdown, then speeding up again.
@@ -1749,6 +1823,21 @@ open class AppTest {
         val raisedCard = { rule.onNode(hasContentDescription("In hand $second", substring = true)) }
         assertGlides("A raised card", track(40, raisedCard) { raisedCard().performSemanticsAction(SemanticsActions.OnClick) })
         assertTrue(desc(raisedCard()).endsWith(", raised"))
+        // The open trash: its cards fly out of the pile, and one taken to the hand flies on from there.
+        raisedCard().performSemanticsAction(SemanticsActions.OnClick); rule.waitForIdle()
+        repeat(2) { k ->
+            dragTo(hand().onLast(), center("Trash $k"))
+            hand().onLast().performTouchInput { up() }; rule.waitForIdle()
+        }
+        val inTrash = { rule.onAllNodes(hasContentDescription("In trash ", substring = true)) }
+        assertGlides("A card of the opened trash", track(40, { inTrash()[1] }) {
+            rule.onNode(hasContentDescription("Trash 2")).performTouchInput { down(center); up() }
+            repeat(5) { if (inTrash().fetchSemanticsNodes().size < 2) rule.mainClock.advanceTimeByFrame() }
+        })
+        inTrash()[0].performSemanticsAction(SemanticsActions.OnLongClick); rule.waitForIdle()
+        assertGlides("A card taken from the trash", track(40, { hand().onLast() }) { rule.onNode(hasContentDescription("To hand")).performClick() })
+        rule.onNode(hasContentDescription("Close trash")).performSemanticsAction(SemanticsActions.OnClick); rule.waitForIdle()
+        repeat(3) { rule.onNode(hasContentDescription("Undo")).performClick(); rule.waitForIdle() }
         // Undo puts the dropped card back in the hand, gliding.
         repeat(5) { rule.onNode(hasContentDescription("Undo")).performClick(); rule.waitForIdle() } // the 3 turns, the legend, the draw
         assertGlides("An undone drop", track(40, { rule.onNode(hasContentDescription("In hand $name", substring = true)) }) {

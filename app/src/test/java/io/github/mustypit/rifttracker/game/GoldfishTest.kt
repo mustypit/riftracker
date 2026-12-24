@@ -199,4 +199,39 @@ class GoldfishTest {
         assertTrue(g.pool.isEmpty())
         assertTrue(g.nextTurn().pool.isEmpty())
     }
+
+    @Test
+    fun cardsLandBetweenOthersAndZonesCanBeRearranged() {
+        var g = game()
+        val (a, b, c, d) = g.of(Zone.HAND)
+        g = g.move(a, Zone.MINE).move(b, Zone.MINE).move(c, Zone.MINE, 1)
+        assertEquals(listOf(a, c, b), g.of(Zone.MINE))
+        // Rearranged: the same cards, nothing exhausted or readied by it.
+        val before = g.exhausted
+        g = g.move(a, Zone.MINE, 2)
+        assertEquals(listOf(c, b, a), g.of(Zone.MINE))
+        assertEquals(before, g.exhausted)
+        // A place past the end is the end.
+        g = g.move(a, Zone.HAND, 9)
+        assertEquals(listOf(d, a), g.of(Zone.HAND))
+        assertEquals(listOf(a, d), g.move(a, Zone.HAND, 0).of(Zone.HAND))
+        val (r, q) = g.pool
+        assertEquals(listOf(q, r), g.arrangeRune(r, 1).pool)
+        assertEquals(g, g.arrangeRune(g.runeDeck.first(), 0))
+        assertEquals(g.cards.indices.toList(), g.zones.values.flatten().sorted())
+    }
+
+    @Test
+    fun recyclingPutsACardUnderTheDeck() {
+        var g = game()
+        val c = g.of(Zone.HAND).first()
+        g = g.move(c, Zone.TRASH)
+        val top = g.of(Zone.DECK).first()
+        g = g.recycle(c)
+        assertEquals(c, g.of(Zone.DECK).last())
+        assertEquals(top, g.of(Zone.DECK).first())
+        assertTrue(g.of(Zone.TRASH).isEmpty())
+        assertEquals(g, g.recycle(g.legend!!))
+        assertEquals(g.cards.indices.toList(), g.zones.values.flatten().sorted())
+    }
 }

@@ -29,7 +29,7 @@ match, browse the cards and build decks. Not affiliated with Riot Games.
   Piltover Archive, Riftmana and other deck sites use) or plain card lists, and re-import a newer version of a deck from a code. Pick a deck when you start
   a match to track its record and games. Choose each card's art, see the deck's value on Cardmarket, and deal
   **sample hands** with the mulligan, then play them out: **goldfish** a deck turn by turn, dragging cards anywhere on a
-  practice board.
+  practice board and looking through the trash and exile.
 - Light and dark themes, your choice of accent colour, smooth sliding screens.
 - No ads, no account, no tracking: your matches and decks stay on your phone. The app goes online
   only to fetch card data, pictures and prices from OpenRift. (If your phone's own Google backup is on,
