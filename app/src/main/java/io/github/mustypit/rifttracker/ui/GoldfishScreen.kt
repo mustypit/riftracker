@@ -1,7 +1,5 @@
 package io.github.mustypit.rifttracker.ui
 
-import android.app.Activity
-import android.content.ContextWrapper
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -111,7 +109,6 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.res.painterResource
@@ -130,9 +127,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.zIndex
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import io.github.mustypit.rifttracker.R
 import io.github.mustypit.rifttracker.game.Battlefields
 import io.github.mustypit.rifttracker.game.Cards
@@ -607,20 +601,6 @@ private fun GoldfishBoard(vm: MainViewModel, id: Long) {
             BigButton("END GAME", C.Accent, C.OnAccent) { ending = null; vm.endGoldfish(newHand) }
             BigButton("KEEP PLAYING", C.Solid, C.OnSolid) { ending = null }
         }
-    }
-}
-
-/** Status and navigation bars hidden while playing (swipe to show), screen kept on: like the counter. */
-@Composable
-private fun FullScreen() {
-    val view = LocalView.current
-    DisposableEffect(Unit) {
-        view.keepScreenOn = true
-        val window = generateSequence(view.context) { (it as? ContextWrapper)?.baseContext }.filterIsInstance<Activity>().firstOrNull()?.window
-        val bars = window?.let { WindowCompat.getInsetsController(it, view) }
-        bars?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        bars?.hide(WindowInsetsCompat.Type.systemBars())
-        onDispose { view.keepScreenOn = false; bars?.show(WindowInsetsCompat.Type.systemBars()) }
     }
 }
 

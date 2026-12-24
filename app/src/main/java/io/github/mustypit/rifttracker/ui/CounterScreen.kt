@@ -1,7 +1,5 @@
 package io.github.mustypit.rifttracker.ui
 
-import android.app.Activity
-import android.content.ContextWrapper
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -52,7 +50,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -90,7 +87,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -102,9 +98,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import io.github.mustypit.rifttracker.game.Battlefields
 import io.github.mustypit.rifttracker.game.D20
 import io.github.mustypit.rifttracker.game.Dice
@@ -138,19 +131,7 @@ fun CounterScreen(vm: MainViewModel, match: Match) {
     // The phone lies on the table for a whole game: keep the screen on.
     // Full screen while counting: hide the status and navigation bars (a swipe from the edge shows
     // them for a moment). Everything comes back when the counter closes.
-    val view = LocalView.current
-    DisposableEffect(Unit) {
-        view.keepScreenOn = true
-        val window = generateSequence(view.context) { (it as? ContextWrapper)?.baseContext }
-            .filterIsInstance<Activity>().firstOrNull()?.window
-        val bars = window?.let { WindowCompat.getInsetsController(it, view) }
-        bars?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        bars?.hide(WindowInsetsCompat.Type.systemBars())
-        onDispose {
-            view.keepScreenOn = false
-            bars?.show(WindowInsetsCompat.Type.systemBars())
-        }
-    }
+    FullScreen()
 
     val darkness by vm.settings.darkness.collectAsState()
     var panels by remember { mutableStateOf(setOf<Side>()) }
