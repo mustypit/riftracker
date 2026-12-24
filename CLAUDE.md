@@ -45,7 +45,7 @@ No minification.
 |---|---|
 | `game/RulesTest` | Scoring with simulated presses: win at 8 (any kind of point), side-track contents, corrections, undo (also of the winning point), draws, timeline; best-of-1/3 flow, who's suggested to go first, logged matches |
 | `game/LegendsTest` | Legend library: unique names/ids, lookup, picker grouping and search, recent legends; the shipped files cover Radiance with art |
-| `game/CardsTest` | Shipped card library: complete with pictures, filters, search, sorting, stats rows (each comparison, might between 4 and 6, power 0), keywords (all must match), name-only search, rules text (any word order, symbols as words), tags, every rules-text symbol drawable |
+| `game/CardsTest` | Shipped card library: complete with pictures, filters, search, sorting, number ranges (might 4–6, the last number and up, tapping the row), tags (regions are alternatives, others all must match), keywords, sets, rarities, what typing suggests (tags, numbers like "might 5+", rules text) with counts that match what a tap finds, name-only search, rules text (any word order, symbols as words), tags, every rules-text symbol drawable |
 | `game/DecksTest` | Deck rules: re-import keeps the deck, champions, what may go in, copies, every problem label (banned cards and battlefields), sideboard/maybeboard rules and moves, runes stay 12, stats, match runes, text round trip |
 | `game/SampleHandTest` | Sample hands: the library (main deck minus the chosen champion), deal 4, pick at most 2, mulligan in place with the picked to the bottom, keep, deal again, small decks |
 | `game/GoldfishTest` | Goldfish: start from the kept hand (legend and champion in their own zones, 2 runes), cards move anywhere and only once, the legend stays and only the champion goes back to its zone, units come in exhausted and moving exhausts them, exhaust/ready and buffs only on the board, exile, draw, next turn (ready, channel 2, draw 1), runes exhaust, recycle to the bottom and channel by hand, points 0–8, battlefields per side |
@@ -136,25 +136,29 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
 - **Cards tab search bar**: scrolling back up slides a compact search bar (with a filters button) over the grid;
   scrolling on down hides it; the normal header takes over at the top (`AppTest.cardSearchBarFrames` → GIF).
 - **Card library** (Cards tab): `game/Cards.kt`: `Card`; `CardQuery` (name text, rules text, tags,
-  domains, type, stats rows, keywords, sort) and `Cards.search`. The search box matches **names only**
-  (owner: "shadow" must only find cards named …shadow…). While typing, matching tags and keywords show as chips under the box (`Cards.suggest`: a word must start with the text,
-  whole-name starts first, then most common; owner wanted typing to filter tags, not a redesign); a tap adds the filter and clears the box. Rules text (sheet's "Text", like Scryfall):
+  domains, type, `numbers` per stat, keywords, sets, rarities, sort) and `Cards.search`. The search box matches
+  **names only** (owner: "shadow" must only find cards named …shadow…), and **while typing** `Cards.suggest` offers
+  what the text could mean as a filter, as chips under the box with how many cards a tap leaves (never 0; owner's
+  "typing system", Dec 2026): tags, keywords, sets and rarities with a word starting with it (whole-name starts first,
+  then most common), a number for each stat ("4", "might 5+", "energy 2-4", "<=3"), and last the words in the rules
+  text. A tap adds it and clears the box. Text that's no card's name but could be a filter keeps the cards on screen. Rules text (sheet's "Text", like Scryfall):
   every word must appear, any order, over `Cards.plainText` (markup dropped, symbols as words:
-  "might", "2 energy", "fury rune"). Tags (type line: champions, regions, species): multi-select like
-  keywords, card needs every one. Stats rows are `StatFilter(stat ENERGY/POWER/MIGHT, compare
-  = < > ≤ ≥ ≠, value)` and combine with AND ("might between 4 and 6" = ≥ 4 plus ≤ 6); a card without
-  that stat never matches (power counts as 0 for cards with an energy cost). Keywords: a card needs
-  every one picked. `RulesText.parse` splits OpenRift markup `[Keyword]`, `_(reminder)_`, `:rb_…:` into
+  "might", "2 energy", "fury rune"). Tags (type line: champions, regions, species) and keywords: a card needs
+  every one, except **regions, sets and rarities, where any will do** (no card is from both Ionia and Noxus).
+  `numbers`: a range per `Stat`, whose last number means "and up" (8+, power 4+); a card without that stat
+  never matches (power counts as 0 for cards with an energy cost). `Cards.matcher(q)` prepares the test once per
+  list; the sheet's counts (`tagFilters`, `setCounts`, `rarityCounts`, `numbersLeft`) take the pool of cards (a deck's
+  allowed ones when adding). `RulesText.parse` splits OpenRift markup `[Keyword]`, `_(reminder)_`, `:rb_…:` into
   words and symbols. Data: `assets/cards/cards.json` + `assets/cards/<slug>.webp` (whole card, 400 px,
   ~31 MB for ~1,100 cards; the importer writes them, each card's newest standard printing).
   `ui/CardsScreen.kt` (owner-approved mockups): search field in the black header, no count header and
   no set dividers; domain and type chips; active filters as yellow removable tokens + "+ Filters";
   "N cards" + sort (Energy/Name/Set); one flat 3-column grid (battlefields full width). Filter sheet is
-  an in-screen overlay (not a dialog: Robolectric quirk with text fields): Scryfall-style stats rows of
-  three dropdowns (stat, comparison shown as its symbol, value 0–12) + "+ Add stat", a Text field, and
-  tag and keyword multi-selects (`MultiPicker`: tokens in the field, checkbox list with counts that typing narrows;
-  text typed in the tag box is itself a filter, `CardQuery.tagText`: some tag contains it, so "shadow"
-  finds Shadow Isles cards). The sheet resizes by dragging its handle or title row (far down closes
+  an in-screen overlay (not a dialog: Robolectric quirk with text fields): a **row of numbers** for
+  Energy, Might and Power (tap one, a second for a range, or drag across; numbers no card has are faded), one
+  searchable **Tags & keywords** field (`TagField`: picked ones as tokens inside, at most eight matches and only while
+  it's in use; owner: a wall of keyword chips was too cluttered), Set and Rarity chips with counts, and Text.
+  A search without cards offers "Drop <filter>" chips (`NoCards`). The sheet resizes by dragging its handle or title row (far down closes
   it). Backdrop and sheet catch taps with `pointerInput`, not `clickable`: `clickable` merges all the
   sheet's controls into one accessibility node (tests then hit the wrong spot). Card page: the card picture large (nearly full width), grouped **Cost**
   tile (energy disc + one power symbol per power, in the card's domains; it's "power", not "runes"),
@@ -290,7 +294,7 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   (never destructive: it's the user's history).
 - **Shared UI pieces** (use these, don't restyle per screen): `ui/Components.kt` (header block, chips,
   segmented control, text field, `BigButton`, match row, empty state); `ui/Menus.kt`: `DarkMenu` + `MenuRow` for
-  ⋮ action menus, `PickerMenu` + `PickerItem` for picking a value (sorts, filter fields), `Prompt` for every
+  ⋮ action menus, `PickerMenu` + `PickerItem` for picking a value (sorts), `Prompt` for every
   confirmation (abandon match, delete match, delete deck); `ui/CardViews.kt`: card pictures (`CardImage`,
   thumbs, `CardArt` cache), printed symbols, rules text, `BannedTag`, `PrintingCarousel`. Fixed colours
   live in `C` (`Theme.kt`): `C.Panel` for dark floating panels (menus, deck tray), `C.Stage` behind legend art.

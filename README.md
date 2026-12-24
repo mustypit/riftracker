@@ -14,8 +14,9 @@ match, browse the cards and build decks. Not affiliated with Riot Games.
 - **Matches and stats:** every match saved with a point-by-point chart. The Matches tab has your
   history plus win rates per legend you played, against each opposing legend and per battlefield,
   for all time or the last 30 or 7 days. Log matches played without the app.
-- **Cards:** the whole card library with pictures, Scryfall-style filters (domains, type, energy /
-  power / might, keywords, tags, rules text; typing in the search box offers matching tags and keywords)
+- **Cards:** the whole card library with pictures, filters for domain, type, energy /
+  power / might, tags, keywords, set, rarity and rules text (type "ion", "might 5+" or "draw" in the search
+  box and tap the filter it offers)
   and banned cards marked. New cards and banlist changes
   arrive on their own: the app checks [OpenRift](https://openrift.app) when it opens. Every printing of
   a card (alternate arts, overnumbered, signed, promos) with its Cardmarket price, a price chart (7 days to all time) and a link to the shop.

@@ -26,6 +26,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
@@ -79,14 +80,12 @@ import io.github.mustypit.rifttracker.game.CardPrice
 import io.github.mustypit.rifttracker.game.CardQuery
 import io.github.mustypit.rifttracker.game.CardType
 import io.github.mustypit.rifttracker.game.Cards
-import io.github.mustypit.rifttracker.game.Compare
 import io.github.mustypit.rifttracker.game.DeckCodes
 import io.github.mustypit.rifttracker.game.DeckRules
 import io.github.mustypit.rifttracker.game.Domain
 import io.github.mustypit.rifttracker.game.Prices
 import io.github.mustypit.rifttracker.game.Printing
 import io.github.mustypit.rifttracker.game.Stat
-import io.github.mustypit.rifttracker.game.StatFilter
 
 private val NOW = LocalDateTime.parse("2026-11-07T21:00").toInstant(ZoneOffset.UTC).toEpochMilli()
 
@@ -743,11 +742,6 @@ open class AppTest {
     /** Card images load off the main thread; give them a moment before a screenshot. */
     private fun settleImages() { repeat(3) { Thread.sleep(250); rule.mainClock.advanceTimeBy(50); rule.waitForIdle() } }
 
-    private fun pick(field: String, option: String) {
-        rule.onNode(hasContentDescription(field)).performClick(); rule.waitForIdle()
-        rule.onAllNodes(hasText(option)).onLast().performClick(); rule.waitForIdle() // the open menu's item
-    }
-
     @Test
     fun cardLibrary() {
         launch()
@@ -766,31 +760,32 @@ open class AppTest {
         rule.onNode(hasContentDescription("Fury filter")).performClick()
         rule.onNode(hasContentDescription("Mind filter")).performClick()
         click("Units")
-        // Might between 4 and 6, with Shield: two stats rows and a keyword.
+        // Might between 4 and 6 by dragging across the numbers, and Shield from the tag field.
         click("+ Filters")
-        click("+ Add stat")
-        pick("Stat 1", "Might"); pick("Comparison 1", "greater than or equal to"); pick("Value 1", "4")
-        click("+ Add stat")
-        pick("Stat 2", "Might"); pick("Comparison 2", "less than or equal to"); pick("Value 2", "6")
-        rule.onNode(hasSetTextAction() and hasContentDescription("Add keyword")).performScrollTo().performTextInput("shi"); rule.waitForIdle()
-                rule.onNode(hasContentDescription("Keyword Shield")).performScrollTo().performSemanticsAction(SemanticsActions.OnClick); rule.waitForIdle()
+        rule.onNode(hasContentDescription("Might 4")).performTouchInput {
+            // One move past the slop, then the finger lifts two numbers further along.
+            down(center); moveBy(Offset(width * 0.9f, 0f)); updatePointerBy(0, Offset(width * 1.1f, 0f)); up()
+        }
+        rule.waitForIdle()
+        rule.onNode(hasContentDescription("Might 6 on")).assertExists()
+        rule.onNode(hasContentDescription("Might 7")).assertExists()
+        val tagField = hasSetTextAction() and hasContentDescription("Add tag or keyword")
+        rule.onNode(hasContentDescription("Add Tank")).assertDoesNotExist() // nothing offered until it's used
+        rule.onNode(tagField).performScrollTo().performTextInput("shi"); rule.waitForIdle()
+        screenShot("20c_card_tag_field")
+        rule.onNode(hasContentDescription("Add Shield")).performClick(); rule.waitForIdle()
         val q = CardQuery(
-            domains = setOf(Domain.FURY, Domain.MIND),
-            type = CardType.UNITS,
-            stats = listOf(
-                StatFilter(Stat.MIGHT, Compare.GE, 4),
-                StatFilter(Stat.MIGHT, Compare.LE, 6),
-            ),
-            keywords = setOf("Shield"),
+            domains = setOf(Domain.FURY, Domain.MIND), type = CardType.UNITS,
+            numbers = mapOf(Stat.MIGHT to 4..6), keywords = setOf("Shield"),
         )
         val expected = Cards.search(q)
         assertTrue("some Fury/Mind units with might 4-6 and Shield", expected.isNotEmpty())
         assertTrue(expected.all { it.might in 4..6 && "Shield" in it.keywords })
         rule.waitFor("SHOW ${expected.size} CARDS")
+        rule.onNode(hasContentDescription("Take out Shield")).assertExists()
         screenShot("20c_card_filters")
         click("SHOW ${expected.size} CARDS")
-        rule.onNode(hasContentDescription("Remove Might ≥ 4")).assertExists()
-        rule.onNode(hasContentDescription("Remove Might ≤ 6")).assertExists()
+        rule.onNode(hasContentDescription("Remove Might 4–6")).assertExists()
         rule.onNode(hasContentDescription("Remove Shield")).assertExists()
         rule.waitFor("${expected.size} CARDS")
         rule.onNode(hasContentDescription("Card ${expected.first().name}")).assertExists()
@@ -806,29 +801,60 @@ open class AppTest {
         rule.onNode(hasContentDescription("Back")).performClick(); rule.waitForIdle()
         // Filters are kept after looking at a card.
         rule.onNode(hasContentDescription("Fury filter on")).assertExists()
-        rule.onNode(hasContentDescription("Remove Might ≥ 4")).assertExists()
-        // Rules text and tags, from the sheet; the search box itself looks at names only.
+        rule.onNode(hasContentDescription("Remove Might 4–6")).assertExists()
+        // Tapping numbers: one, a second for a range, one of them again for just that one, and off.
         click("+ Filters")
         click("Clear all")
-        type("Rules text, e.g. draw 2", "draw 2")
-        rule.onNode(hasSetTextAction() and hasContentDescription("Add tag")).performScrollTo().performTextInput("frel"); rule.waitForIdle()
-        // Typing alone already searches by tag; picking from the list makes it an exact tag.
-        val typedN = Cards.search(CardQuery(domains = q.domains, type = q.type, rulesText = "draw 2", tagText = "frel")).size
-        rule.waitFor("SHOW $typedN CARDS")
-        rule.onNode(hasContentDescription("Tag Freljord")).performScrollTo().performSemanticsAction(SemanticsActions.OnClick); rule.waitForIdle()
+        fun number(v: Int) { rule.onNode(hasContentDescription("Energy $v") or hasContentDescription("Energy $v on")).performScrollTo().performClick(); rule.waitForIdle() }
+        fun energy(expected: IntRange?) = vm { assertEquals(expected, it.cardSearch.value.numbers[Stat.ENERGY]) }
+        number(2); energy(2..2); number(4); energy(2..4); number(3); energy(3..3); number(3); energy(null)
+        // Two regions are alternatives; sets and rules text narrow it.
+        rule.onNode(tagField).performScrollTo().performTextInput("frel"); rule.waitForIdle()
+        rule.onNode(hasContentDescription("Add Freljord")).performClick(); rule.waitForIdle()
+        rule.onNode(tagField).performTextInput("ion"); rule.waitForIdle()
+        rule.onNode(tagField).performImeAction(); rule.waitForIdle() // Done picks the first match
+        vm { assertEquals(setOf("Freljord", "Ionia"), it.cardSearch.value.tags) }
+        rule.onNode(hasContentDescription("Set Unleashed")).performScrollTo().performClick(); rule.waitForIdle()
+        rule.onNode(hasContentDescription("Add Tank")).assertDoesNotExist() // put away again
+        type("Rules text, e.g. draw 2", "draw")
         // The sheet resizes by dragging its handle.
         val topBefore = rule.onNode(hasText("Clear all")).fetchSemanticsNode().boundsInWindow.top
         rule.onNode(hasText("Filters")).performTouchInput { swipeUp(startY = centerY, endY = centerY - 300f) }; rule.waitForIdle()
         val topAfter = rule.onNode(hasText("Clear all")).fetchSemanticsNode().boundsInWindow.top
         assertTrue("dragging up makes the sheet taller ($topBefore -> $topAfter)", topAfter < topBefore - 100)
         screenShot("20d_card_text_tags")
-        val tq = CardQuery(
-            domains = q.domains, type = q.type, rulesText = "draw 2", tags = setOf("Freljord"),
-        )
-        val n = Cards.search(tq).size
+        val n = Cards.search(CardQuery(domains = q.domains, type = q.type, rulesText = "draw", tags = setOf("Freljord", "Ionia"), sets = setOf("Unleashed"))).size
+        assertTrue("some cards left", n > 1)
         click("SHOW $n CARDS")
-        rule.onNode(hasContentDescription("Remove Text: “draw 2”")).assertExists()
+        rule.onNode(hasContentDescription("Remove Text: “draw”")).assertExists()
         rule.onNode(hasContentDescription("Remove Freljord")).assertExists()
+        rule.onNode(hasContentDescription("Remove Unleashed")).assertExists()
+    }
+
+    /** Typing a number or a rules word offers filters while the cards stay; a search without cards says what to drop. */
+    @Test
+    fun cardSearchUnderstandsWhatYouType() {
+        launch()
+        click("Cards")
+        rule.waitFor("${Cards.all.size} CARDS")
+        type("Search cards", "4")
+        rule.waitFor("${Cards.all.size} CARDS")
+        settleImages(); shot("20e_card_number_typed")
+        rule.onNode(hasContentDescription("Filter Might 4")).performClick(); rule.waitForIdle()
+        rule.waitFor("${Cards.all.count { it.might == 4 }} CARDS")
+        type("Search cards", "tank")
+        rule.onNode(hasContentDescription("Filter Tank")).performClick(); rule.waitForIdle()
+        vm { assertEquals(CardQuery(numbers = mapOf(Stat.MIGHT to 4..4), keywords = setOf("Tank")), it.cardSearch.value) }
+        // Tank is on units only: as a spell there's nothing, and either filter can be dropped.
+        click("Spells")
+        rule.waitFor("No cards")
+        shot("20f_no_cards")
+        rule.onNode(hasContentDescription("Drop Spells")).performClick(); rule.waitForIdle()
+        rule.waitFor("${Cards.all.count { it.might == 4 && "Tank" in it.keywords }} CARDS")
+        type("Search cards", "zzzz")
+        rule.waitFor("No cards")
+        rule.onNode(hasContentDescription("Clear search")).performClick(); rule.waitForIdle()
+        rule.waitFor("${Cards.all.count { it.might == 4 && "Tank" in it.keywords }} CARDS")
     }
 
     /** Records browsing the card library (screenshots/anim/cards_*). */

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -89,9 +90,10 @@ fun Chip(text: String, selected: Boolean = false, onClick: () -> Unit) {
 }
 
 @Composable
-fun RiftTextField(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, onHeader: Boolean = false) {
+fun RiftTextField(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, onHeader: Boolean = false, clearable: Boolean = false) {
     OutlinedTextField(
         value = value, onValueChange = onChange, label = { Text(label) }, singleLine = true,
+        trailingIcon = if (clearable && value.isNotEmpty()) ({ IconButton({ onChange("") }) { Icon(Icons.Filled.Close, "Clear search", tint = C.Muted) } }) else null,
         shape = RoundedCornerShape(14.dp),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
         colors = OutlinedTextFieldDefaults.colors(

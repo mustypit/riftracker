@@ -3,6 +3,7 @@ package io.github.mustypit.rifttracker.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
@@ -12,6 +13,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
@@ -23,25 +27,35 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -49,18 +63,23 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -76,37 +95,36 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import io.github.mustypit.rifttracker.data.CardUpdates
+import io.github.mustypit.rifttracker.game.ActiveFilter
 import io.github.mustypit.rifttracker.game.Board
 import io.github.mustypit.rifttracker.game.Card
 import io.github.mustypit.rifttracker.game.CardQuery
-import kotlinx.coroutines.flow.MutableStateFlow
 import io.github.mustypit.rifttracker.game.CardSort
 import io.github.mustypit.rifttracker.game.CardType
 import io.github.mustypit.rifttracker.game.Cards
-import io.github.mustypit.rifttracker.game.FilterKind
-import io.github.mustypit.rifttracker.game.Compare
 import io.github.mustypit.rifttracker.game.DeckRules
 import io.github.mustypit.rifttracker.game.Domain
+import io.github.mustypit.rifttracker.game.FilterSuggestion
 import io.github.mustypit.rifttracker.game.Prices
 import io.github.mustypit.rifttracker.game.Printing
 import io.github.mustypit.rifttracker.game.Stat
-import io.github.mustypit.rifttracker.game.StatFilter
+import io.github.mustypit.rifttracker.game.TagFilter
 import java.net.URLEncoder
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
-import androidx.compose.animation.core.Animatable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.key
 
 /** "3×" on a card; pops when the number changes. */
 @Composable
@@ -148,8 +166,12 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
     val allDecks by vm.decks.collectAsState()
     val deck = deckId?.let { id -> drafts[id] ?: allDecks.firstOrNull { it.id == id } }
     val deckDomains = deck?.let { DeckRules.domains(it) }.orEmpty()
-    val all = remember(q, Cards.all) { Cards.search(q) }
-    val results = if (deck == null) all else all.filter { DeckRules.allowed(deck, it) }
+    val pool = remember(deck, Cards.all) { if (deck == null) Cards.all else Cards.all.filter { DeckRules.allowed(deck, it) } }
+    val suggestions = remember(q, pool) { Cards.suggest(q, pool) }
+    val results = remember(q, pool) {
+        // Text that's no card's name but could be a filter ("4", "draw"): the cards stay while it's picked.
+        Cards.search(q, pool).ifEmpty { if (suggestions.isEmpty()) emptyList() else Cards.search(q.copy(text = ""), pool) }
+    }
     val board by vm.addBoard.collectAsState()
     // Kept in the view model (per deck when adding to one), so going back from a card page keeps the place.
     val grid = if (deckId == null) vm.cardsGrid else remember(deckId) { vm.kept(Screen.DeckAddCards(deckId), "grid") { LazyGridState() } }
@@ -202,8 +224,8 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
             item(span = { GridItemSpan(maxLineSpan) }, key = "header") {
                 Column(Modifier.fullBleed(16.dp)) {
                     HeaderBlock(onBack = deck?.let { { vm.back() } }) {
-                        RiftTextField("Search cards", q.text, { t -> update { it.copy(text = t) } }, onHeader = true)
-                        FilterSuggestions(q, ::update)
+                        RiftTextField("Search cards", q.text, { t -> update { it.copy(text = t) } }, onHeader = true, clearable = true)
+                        FilterSuggestions(suggestions) { search.value = it }
                     }
                     Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -226,13 +248,7 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
                         }
                         // Active filters, each removable, then the way in to add more.
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            q.stats.forEachIndexed { i, f ->
-                                FilterToken(f.text, statIcon = f.stat) { update { it.copy(stats = it.stats.filterIndexed { j, _ -> j != i }) } }
-                            }
-                            if (q.rulesText.isNotBlank()) FilterToken("Text: “${q.rulesText.trim()}”") { update { it.copy(rulesText = "") } }
-                            if (q.tagText.isNotBlank()) FilterToken("Tag: “${q.tagText.trim()}”") { update { it.copy(tagText = "") } }
-                            q.tags.sorted().forEach { k -> FilterToken(k) { update { it.copy(tags = it.tags - k) } } }
-                            q.keywords.sorted().forEach { k -> FilterToken(k) { update { it.copy(keywords = it.keywords - k) } } }
+                            q.active().forEach { f -> FilterToken(f) { search.value = f.without } }
                             Text(
                                 "+ Filters", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = C.Ink,
                                 modifier = Modifier.clip(RoundedCornerShape(10.dp)).border(1.5.dp, C.Line, RoundedCornerShape(10.dp))
@@ -247,7 +263,7 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
                 }
             }
             if (results.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "empty") {
-                EmptyState("No cards", "Try fewer filters.", Modifier.fillMaxWidth())
+                NoCards(q, pool) { search.value = it }
             }
             items(results, key = { it.slug }, span = { GridItemSpan(if (it.landscape) maxLineSpan else 1) }) { c ->
                 var at by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -320,18 +336,18 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
             Box(Modifier.shadow(10.dp)) {
                 HeaderBlock(onBack = deck?.let { { vm.back() } }) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        RiftTextField("Search cards", q.text, { t -> update { it.copy(text = t) } }, Modifier.weight(1f), onHeader = true)
+                        RiftTextField("Search cards", q.text, { t -> update { it.copy(text = t) } }, Modifier.weight(1f), onHeader = true, clearable = true)
                         Box(
                             Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.12f))
                                 .clickable { filters.value = true }.semantics { contentDescription = "Filters" },
                             contentAlignment = Alignment.Center,
                         ) { Icon(RiftIcons.Sort, null, tint = Color.White, modifier = Modifier.size(22.dp)) }
                     }
-                    FilterSuggestions(q, ::update)
+                    FilterSuggestions(suggestions) { search.value = it }
                 }
             }
         }
-        if (filtersOpen) FilterSheet(q, results.size, ::update) { filters.value = false }
+        if (filtersOpen) FilterSheet(q, pool, ::update) { filters.value = false }
     }
 }
 
@@ -342,50 +358,73 @@ private fun StatIcon(stat: Stat, size: Dp) = when (stat) {
     Stat.MIGHT -> Icon(RiftSymbols.Might, null, tint = C.Ink, modifier = Modifier.size(size))
 }
 
-/** While typing: matching tags and keywords as chips under the search box; a tap makes one a filter. */
+/** While typing: what the text could mean as a filter, as chips under the search box; a tap turns it on. */
 @Composable
-private fun FilterSuggestions(q: CardQuery, update: ((CardQuery) -> CardQuery) -> Unit) {
-    val shown = remember(q.text, q.tags, q.keywords, Cards.all) { Cards.suggest(q.text, q) }
+private fun FilterSuggestions(shown: List<FilterSuggestion>, onPick: (CardQuery) -> Unit) {
     if (shown.isEmpty()) return
     Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         shown.forEach { s ->
             Row(
                 Modifier.clip(RoundedCornerShape(10.dp)).background(C.OnHeader.copy(alpha = 0.12f))
-                    .clickable {
-                        update {
-                            when (s.kind) {
-                                FilterKind.TAG -> it.copy(tags = it.tags + s.name, text = "")
-                                FilterKind.KEYWORD -> it.copy(keywords = it.keywords + s.name, text = "")
-                            }
-                        }
-                    }
-                    .semantics(mergeDescendants = true) { contentDescription = "Filter ${s.name}" }
+                    .clickable { onPick(s.next) }
+                    .semantics(mergeDescendants = true) { contentDescription = "Filter ${s.label}" }
                     .padding(horizontal = 10.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text("+ ${s.name}", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = C.OnHeader)
+                Text("+ ${s.label}", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = C.OnHeader)
                 Text("${s.count}", fontSize = 12.sp, color = C.OnHeader.copy(alpha = 0.55f))
             }
         }
     }
 }
 
-/** A yellow, removable token for an active filter. */
+/** Nothing found: the filters that would bring cards back when dropped, best first. */
 @Composable
-private fun FilterToken(text: String, statIcon: Stat? = null, onRemove: () -> Unit) {
+private fun NoCards(q: CardQuery, pool: List<Card>, onPick: (CardQuery) -> Unit) {
+    val drops = remember(q, pool) {
+        (q.active() + listOfNotNull(
+            q.text.trim().takeIf { it.isNotEmpty() }?.let { ActiveFilter("“$it”", q.copy(text = "")) },
+            q.type.takeIf { it != CardType.ALL }?.let { ActiveFilter(it.label, q.copy(type = CardType.ALL)) },
+            q.domains.takeIf { it.isNotEmpty() }?.let { d -> ActiveFilter(d.sorted().joinToString { it.name.lowercase().replaceFirstChar(Char::uppercase) }, q.copy(domains = emptySet())) },
+        )).map { it to pool.count(Cards.matcher(it.without)) }.filter { it.second > 0 }.sortedByDescending { it.second }.take(4)
+    }
+    Column(Modifier.fillMaxWidth().padding(vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("No cards", fontWeight = FontWeight.Black, fontSize = 18.sp, color = C.Ink)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            drops.forEach { (f, n) -> CountChip("Drop ${f.label}", n) { onPick(f.without) } }
+        }
+    }
+}
+
+/** A chip with how many cards it leaves; faded when that's none. */
+@Composable
+private fun CountChip(text: String, count: Int, selected: Boolean = false, description: String = text, onClick: () -> Unit) {
+    Row(
+        Modifier.graphicsLayer { alpha = if (count > 0 || selected) 1f else 0.3f }.clip(RoundedCornerShape(10.dp)).background(if (selected) C.Solid else C.Card)
+            .border(1.5.dp, if (selected) C.Solid else C.Line, RoundedCornerShape(10.dp)).clickable(onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = description + if (selected) " on" else "" }.padding(horizontal = 11.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(text, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = if (selected) C.OnSolid else C.Ink)
+        Text("$count", fontSize = 12.sp, color = if (selected) C.OnSolid.copy(alpha = 0.65f) else C.Muted)
+    }
+}
+
+/** An accent-coloured, removable token for an active filter. */
+@Composable
+private fun FilterToken(f: ActiveFilter, onRemove: () -> Unit) {
     Row(
         Modifier.clip(RoundedCornerShape(10.dp)).background(C.Accent).clickable(onClick = onRemove)
-            .semantics(mergeDescendants = true) { contentDescription = "Remove $text" }
+            .semantics(mergeDescendants = true) { contentDescription = "Remove ${f.label}" }
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if (statIcon != null) {
-            when (statIcon) {
-                Stat.MIGHT -> Icon(RiftSymbols.Might, null, tint = C.OnAccent, modifier = Modifier.size(16.dp))
-                else -> StatIcon(statIcon, 16.dp)
-            }
+        when (f.stat) {
+            null -> {}
+            Stat.MIGHT -> Icon(RiftSymbols.Might, null, tint = C.OnAccent, modifier = Modifier.size(16.dp))
+            else -> StatIcon(f.stat, 16.dp)
         }
-        Text(text, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = C.OnAccent)
+        Text(f.label, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = C.OnAccent)
         Text("×", fontWeight = FontWeight.Black, fontSize = 14.sp, color = C.OnAccent.copy(alpha = 0.55f))
     }
 }
@@ -401,49 +440,35 @@ private fun SortMenu(sort: CardSort, onSort: (CardSort) -> Unit) {
     }
 }
 
-/** A compact dropdown field (Scryfall-style): shows [label], opens [items] below it. */
+/**
+ * The filter sheet: a row of numbers per stat, one searchable field for tags and keywords, sets, rarities
+ * and rules text. Whatever would leave no cards of [pool] is faded or not offered.
+ */
 @Composable
-private fun <T> DropField(label: @Composable () -> Unit, description: String, items: List<T>, item: @Composable (T) -> Unit, onPick: (T) -> Unit, modifier: Modifier = Modifier) {
-    var open by remember { mutableStateOf(false) }
-    Box(modifier) {
-        Row(
-            Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(10.dp)).background(C.Card)
-                .border(if (open) 2.dp else 1.5.dp, if (open) C.Ink else C.Line, RoundedCornerShape(10.dp))
-                .clickable { open = true }.semantics { contentDescription = description }.padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Box(Modifier.weight(1f)) { label() }
-            Text("▾", color = C.Muted, fontSize = 12.sp)
-        }
-        PickerMenu(open, { open = false }) {
-            items.forEach { t -> PickerItem({ open = false; onPick(t) }) { item(t) } }
-        }
-    }
-}
-
-/** The filter sheet: stats rows (stat, comparison, value) and a multi-select keyword field. */
-@Composable
-private fun FilterSheet(q: CardQuery, count: Int, update: ((CardQuery) -> CardQuery) -> Unit, onClose: () -> Unit) {
+private fun FilterSheet(q: CardQuery, pool: List<Card>, update: ((CardQuery) -> CardQuery) -> Unit, onClose: () -> Unit) {
+    val count = remember(q, pool) { pool.count(Cards.matcher(q)) }
+    val focus = LocalFocusManager.current
     BoxWithConstraints(
         // Tapping the dimmed area closes the sheet (a plain tap catcher, so the sheet's own
         // controls keep their separate accessibility nodes).
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).pointerInput(Unit) { detectTapGestures { onClose() } },
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).pointerInput(Unit) { detectTapGestures { onClose() } }.imePadding(),
     ) {
         // Drag the handle (or the title row) to make the sheet taller or shorter; far down closes it.
-        val maxH = maxHeight - 24.dp
-        var height by remember { mutableStateOf(minOf(560.dp, maxH)) }
+        val maxH = maxHeight - maxOf(24.dp, WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp)
+        val currentMax by rememberUpdatedState(maxH)
+        var height by remember { mutableStateOf(600.dp) }
         val density = LocalDensity.current
-        val drag = Modifier.pointerInput(maxH) {
+        val drag = Modifier.pointerInput(Unit) {
             detectVerticalDragGestures(onDragEnd = { if (height < 220.dp) onClose() }) { change, dy ->
                 change.consume()
-                height = (height - with(density) { dy.toDp() }).coerceIn(140.dp, maxH)
+                height = (minOf(height, currentMax) - with(density) { dy.toDp() }).coerceIn(140.dp, maxOf(140.dp, currentMax))
             }
         }
         Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(height)
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(minOf(height, maxH))
                 .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(C.Paper)
-                // Taps inside the sheet stay in it (they don't close it); doesn't merge its contents.
-                .pointerInput(Unit) { detectTapGestures { } }
+                // Taps inside the sheet stay in it (they don't close it), and put the keyboard away.
+                .pointerInput(Unit) { detectTapGestures { focus.clearFocus() } }
                 .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 16.dp),
         ) {
             Box(
@@ -452,105 +477,138 @@ private fun FilterSheet(q: CardQuery, count: Int, update: ((CardQuery) -> CardQu
             ) { Box(Modifier.size(40.dp, 5.dp).clip(RoundedCornerShape(3.dp)).background(C.Line)) }
             Row(Modifier.then(drag).padding(top = 4.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Filters", fontWeight = FontWeight.Black, fontSize = 20.sp, color = C.Ink, modifier = Modifier.weight(1f))
-                Text("Clear all", fontWeight = FontWeight.Bold, color = C.Muted, modifier = Modifier.clickable { update { it.copy(stats = emptyList(), keywords = emptySet(), tags = emptySet(), tagText = "", rulesText = "") } }.padding(4.dp))
+                Text("Clear all", fontWeight = FontWeight.Bold, color = C.Muted, modifier = Modifier.clickable {
+                    update { CardQuery(text = it.text, domains = it.domains, type = it.type, sort = it.sort) }
+                })
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Stats", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = C.Ink, modifier = Modifier.padding(top = 6.dp))
-                q.stats.forEachIndexed { i, f ->
-                    fun set(nf: StatFilter) = update { it.copy(stats = it.stats.toMutableList().also { l -> l[i] = nf }) }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        DropField(
-                            { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { StatIcon(f.stat, 18.dp); Text(f.stat.label, fontWeight = FontWeight.ExtraBold, color = C.Ink) } },
-                            "Stat ${i + 1}", Stat.entries,
-                            { s -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { StatIcon(s, 18.dp); Text(s.label) } },
-                            { set(f.copy(stat = it)) }, Modifier.weight(1f),
-                        )
-                        DropField(
-                            { Text(f.compare.symbol, fontWeight = FontWeight.Black, fontSize = 18.sp, color = C.Ink) },
-                            "Comparison ${i + 1}", Compare.entries,
-                            { c -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Text(c.symbol, fontWeight = FontWeight.Black, modifier = Modifier.width(16.dp)); Text(c.label) } },
-                            { set(f.copy(compare = it)) }, Modifier.width(64.dp),
-                        )
-                        DropField(
-                            { Text("${f.value}", fontWeight = FontWeight.Black, fontSize = 16.sp, color = C.Ink) },
-                            "Value ${i + 1}", (0..12).toList(), { v -> Text("$v") }, { set(f.copy(value = it)) }, Modifier.width(58.dp),
-                        )
-                        Text("×", fontWeight = FontWeight.Black, fontSize = 18.sp, color = C.Muted,
-                            modifier = Modifier.clickable { update { it.copy(stats = it.stats.filterIndexed { j, _ -> j != i }) } }.semantics { contentDescription = "Remove stat ${i + 1}" }.padding(4.dp))
+                listOf(Stat.ENERGY, Stat.MIGHT, Stat.POWER).forEach { s ->
+                    SheetTitle(s.label, s)
+                    NumberRow(s, q.numbers[s], remember(q, pool) { Cards.numbersLeft(q, s, pool) }, onDone = { focus.clearFocus() }) { range ->
+                        update { it.copy(numbers = if (range == null) it.numbers - s else it.numbers + (s to range)) }
                     }
                 }
-                Text("+ Add stat", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = C.Ink,
-                    modifier = Modifier.clickable { update { it.copy(stats = it.stats + StatFilter(Stat.ENERGY, Compare.LE, 3)) } }.padding(vertical = 6.dp))
-                Text("Text", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = C.Ink, modifier = Modifier.padding(top = 6.dp))
+                SheetTitle("Tags & keywords")
+                TagField(q, pool, update)
+                SheetTitle("Set")
+                val sets = remember(q, pool) { Cards.setCounts(q, pool) }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Cards.sets.forEach { k ->
+                        CountChip(k, sets[k] ?: 0, k in q.sets, "Set $k") { focus.clearFocus(); update { it.copy(sets = if (k in it.sets) it.sets - k else it.sets + k) } }
+                    }
+                }
+                SheetTitle("Rarity")
+                val rarities = remember(q, pool) { Cards.rarityCounts(q, pool) }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Cards.rarities.forEach { k ->
+                        val name = k.replaceFirstChar { it.uppercase() }
+                        CountChip(name, rarities[k] ?: 0, k in q.rarities, "Rarity $name") { focus.clearFocus(); update { it.copy(rarities = if (k in it.rarities) it.rarities - k else it.rarities + k) } }
+                    }
+                }
+                SheetTitle("Text")
                 RiftTextField("Rules text, e.g. draw 2", q.rulesText, { t -> update { it.copy(rulesText = t) } })
-                Text("Tags", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = C.Ink, modifier = Modifier.padding(top = 6.dp))
-                MultiPicker(
-                    "tag", remember(Cards.all) { Cards.tags }, q.tags,
-                    typedText = q.tagText, onTyped = { t -> update { it.copy(tagText = t) } },
-                ) { k -> update { it.copy(tags = if (k in it.tags) it.tags - k else it.tags + k) } }
-                Text("Keywords", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = C.Ink, modifier = Modifier.padding(top = 6.dp))
-                MultiPicker("keyword", remember(Cards.all) { Cards.keywords }, q.keywords) { k -> update { it.copy(keywords = if (k in it.keywords) it.keywords - k else it.keywords + k) } }
             }
-            Box(Modifier.padding(top = 12.dp)) { BigButton("SHOW $count CARDS", C.Solid, C.OnSolid, onClick = onClose) }
+            Box(Modifier.padding(top = 12.dp)) { BigButton("SHOW $count ${if (count == 1) "CARD" else "CARDS"}", C.Solid, C.OnSolid, onClick = onClose) }
+        }
+    }
+}
+
+@Composable
+private fun SheetTitle(text: String, stat: Stat? = null) {
+    Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (stat != null) StatIcon(stat, 18.dp)
+        Text(text, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = C.Ink)
+    }
+}
+
+/**
+ * 0 to [stat]'s last number: tap one, tap a second for a range, or drag across. Numbers no card has are faded.
+ * [onDone] comes after the tap or the whole drag: it may close the keyboard, which moves the row.
+ */
+@Composable
+private fun NumberRow(stat: Stat, range: IntRange?, left: Set<Int>, onDone: () -> Unit, onRange: (IntRange?) -> Unit) {
+    val pick by rememberUpdatedState(onRange)
+    val done by rememberUpdatedState(onDone)
+    Row(
+        Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp)).background(C.Card).border(1.5.dp, C.Line, RoundedCornerShape(12.dp))
+            .pointerInput(stat) {
+                fun at(x: Float) = (x / size.width * (stat.max + 1)).toInt().coerceIn(0, stat.max)
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val from = at(down.position.x)
+                    var to = -1
+                    fun reach(x: Float) { if (at(x) != to) { to = at(x); pick(minOf(from, to)..maxOf(from, to)) } }
+                    // Up and down still scrolls the sheet; a press without moving is the number's own tap.
+                    val slop = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume(); reach(change.position.x) }
+                    if (slop != null) {
+                        // Until the finger lifts, counting where it lifted: a quick flick may have no move there.
+                        do {
+                            val change = awaitPointerEvent().changes.firstOrNull { it.id == slop.id } ?: break
+                            reach(change.position.x)
+                            change.consume()
+                        } while (change.pressed)
+                        done()
+                    }
+                }
+            },
+    ) {
+        (0..stat.max).forEach { v ->
+            val on = range != null && v in range
+            Box(
+                Modifier.weight(1f).fillMaxHeight().background(if (on) C.Solid else Color.Transparent).clickable { pick(stat.tapped(range, v)); onDone() }
+                    .semantics(mergeDescendants = true) { contentDescription = "${stat.label} $v" + if (on) " on" else "" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "$v" + if (v == stat.max) "+" else "", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp,
+                    color = if (on) C.OnSolid else C.Ink.copy(alpha = if (v in left) 1f else 0.3f),
+                )
+            }
         }
     }
 }
 
 /**
- * Multi-select from a list (keywords, tags): picked ones as tokens in the field, a list with checkboxes
- * and counts that typing narrows. [what] names it ("keyword") for the field and accessibility.
+ * One field for tags (regions, champions, species) and keywords: the picked ones as tokens inside it and,
+ * only while it's in use, up to eight that match what's typed.
  */
 @Composable
-private fun MultiPicker(
-    what: String, all: List<Pair<String, Int>>, selected: Set<String>,
-    /** When given, the typed text is part of the search (tags) instead of only narrowing the list. */
-    typedText: String? = null, onTyped: (String) -> Unit = {},
-    onToggle: (String) -> Unit,
-) {
-    var localTyped by remember { mutableStateOf("") }
-    val typed = typedText ?: localTyped
-    fun setTyped(t: String) { if (typedText != null) onTyped(t) else localTyped = t }
-    var open by remember { mutableStateOf(false) }
-    val title = what.replaceFirstChar { it.uppercase() }
-    FlowRow(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.Card)
-            .border(if (open) 2.dp else 1.5.dp, if (open) C.Ink else C.Line, RoundedCornerShape(14.dp))
-            .clickable { open = !open }.padding(8.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        selected.sorted().forEach { k ->
-            Text("$k  ×", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = C.OnSolid,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(C.Solid).clickable { onToggle(k) }.padding(horizontal = 8.dp, vertical = 5.dp))
-        }
-        BasicTextField(
-            typed, { setTyped(it); open = true }, singleLine = true,
-            textStyle = TextStyle(color = C.Ink, fontSize = 15.sp),
-            cursorBrush = SolidColor(C.Ink),
-            modifier = Modifier.widthIn(min = 120.dp).padding(vertical = 5.dp, horizontal = 4.dp)
-                .onFocusChanged { if (it.isFocused) open = true }.semantics { contentDescription = "Add $what" },
-            decorationBox = { inner -> Box { if (typed.isEmpty()) Text("Add $what", color = C.Muted, fontSize = 15.sp); inner() } },
-        )
-    }
-    if (open) {
-        val shown = all.filter { typed.isBlank() || it.first.contains(typed.trim(), ignoreCase = true) }
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.Card).border(1.5.dp, C.Line, RoundedCornerShape(14.dp)).padding(vertical = 4.dp)) {
-            shown.take(40).forEach { (k, n) ->
-                val on = k in selected
-                Row(
-                    Modifier.fillMaxWidth().clickable { onToggle(k); setTyped("") }.semantics(mergeDescendants = true) { contentDescription = "$title $k" + if (on) " on" else "" }
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Box(
-                        Modifier.size(18.dp).clip(RoundedCornerShape(5.dp)).background(if (on) C.Solid else Color.Transparent).border(1.5.dp, if (on) C.Solid else C.Line, RoundedCornerShape(5.dp)),
-                        contentAlignment = Alignment.Center,
-                    ) { if (on) Text("✓", color = C.OnSolid, fontSize = 12.sp, fontWeight = FontWeight.Black) }
-                    Text(k, fontWeight = if (on) FontWeight.ExtraBold else FontWeight.Normal, fontSize = 15.sp, color = C.Ink, modifier = Modifier.weight(1f))
-                    Text("$n", color = C.Muted, fontSize = 12.sp)
-                }
+private fun TagField(q: CardQuery, pool: List<Card>, update: ((CardQuery) -> CardQuery) -> Unit) {
+    var typed by remember { mutableStateOf("") }
+    var focused by remember { mutableStateOf(false) }
+    val field = remember { FocusRequester() }
+    val view = remember { BringIntoViewRequester() }
+    val offered = if (focused) remember(typed, q, pool) { Cards.tagFilters(typed, q, pool).take(8) } else emptyList()
+    fun toggle(f: TagFilter) { typed = ""; update { it.toggled(f) } }
+    // The keyboard takes half the screen: keep the field and its matches above it.
+    val keyboard = WindowInsets.ime.getBottom(LocalDensity.current)
+    LaunchedEffect(focused, offered, keyboard) { if (focused) view.bringIntoView() }
+    Column(Modifier.bringIntoViewRequester(view), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.Card)
+                .border(if (focused) 2.dp else 1.5.dp, if (focused) C.Ink else C.Line, RoundedCornerShape(14.dp))
+                .pointerInput(Unit) { detectTapGestures { field.requestFocus() } }.padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            q.tagFilters.forEach { f ->
+                Text("${f.name}  ×", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = C.OnSolid,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(C.Solid).clickable { toggle(f) }.semantics { contentDescription = "Take out ${f.name}" }.padding(horizontal = 9.dp, vertical = 6.dp))
             }
-            if (shown.size > 40) Text("${shown.size - 40} more: keep typing", color = C.Muted, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
-            if (shown.isEmpty()) Text("No $what like “$typed”", color = C.Muted, modifier = Modifier.padding(12.dp))
+            BasicTextField(
+                typed, { typed = it }, singleLine = true,
+                textStyle = TextStyle(color = C.Ink, fontSize = 15.sp),
+                cursorBrush = SolidColor(C.Ink),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                // Done picks the first match; with nothing typed it puts the keyboard away.
+                keyboardActions = KeyboardActions(onDone = { if (typed.isBlank()) defaultKeyboardAction(ImeAction.Done) else offered.firstOrNull()?.let(::toggle) }),
+                modifier = Modifier.weight(1f).widthIn(min = 110.dp).padding(vertical = 5.dp, horizontal = 4.dp).focusRequester(field)
+                    .onFocusChanged { focused = it.isFocused; if (!it.isFocused) typed = "" }.semantics { contentDescription = "Add tag or keyword" },
+                decorationBox = { inner -> Box { if (typed.isEmpty()) Text(if (q.tagFilters.isEmpty()) "Add tag or keyword" else "Add", color = C.Muted, fontSize = 15.sp); inner() } },
+            )
+        }
+        if (focused) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            offered.forEach { f -> CountChip(f.name, f.count, description = "Add ${f.name}") { toggle(f) } }
+            if (offered.isEmpty()) Text("No match", color = C.Muted, fontSize = 14.sp)
         }
     }
 }

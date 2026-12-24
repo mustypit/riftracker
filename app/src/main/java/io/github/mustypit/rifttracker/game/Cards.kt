@@ -71,22 +71,24 @@ enum class CardType(val label: String, val types: Set<String>) {
     RUNES("Runes", setOf("rune")),
 }
 
-/** A number on a card that the filters compare. */
-enum class Stat(val label: String) { ENERGY("Energy"), POWER("Power"), MIGHT("Might") }
+/** A number on a card that can be filtered; [max] stands for itself and anything above ("8+"). */
+enum class Stat(val label: String, val max: Int) {
+    ENERGY("Energy", 8), POWER("Power", 4), MIGHT("Might", 8);
 
-/** Comparisons, as Scryfall offers them; [symbol] is what the compact field shows. */
-enum class Compare(val symbol: String, val label: String, val test: (Int, Int) -> Boolean) {
-    EQ("=", "equal to", { a, b -> a == b }),
-    LT("<", "less than", { a, b -> a < b }),
-    GT(">", "greater than", { a, b -> a > b }),
-    LE("≤", "less than or equal to", { a, b -> a <= b }),
-    GE("≥", "greater than or equal to", { a, b -> a >= b }),
-    NE("≠", "not equal to", { a, b -> a != b }),
-}
+    /** "Might 4", "Might 4–6", "Might 5+". */
+    fun text(range: IntRange): String = "$label " + when {
+        range.first == range.last -> "${range.first}" + if (range.first >= max) "+" else ""
+        range.last >= max -> "${range.first}+"
+        else -> "${range.first}–${range.last}"
+    }
 
-/** One stats row: e.g. Might ≥ 4. Rows combine with AND, so "might between 4 and 6" is ≥ 4 plus ≤ 6. */
-data class StatFilter(val stat: Stat, val compare: Compare, val value: Int) {
-    val text: String get() = "${stat.label} ${compare.symbol} $value"
+    /** Tapping [v] in the number row: one number, a second one makes a range, the only one again clears it. */
+    fun tapped(range: IntRange?, v: Int): IntRange? = when {
+        range == null -> v..v
+        range.first != range.last -> v..v
+        range.first == v -> null
+        else -> minOf(v, range.first)..maxOf(v, range.first)
+    }
 }
 
 enum class CardSort(val label: String) { ENERGY("Energy"), NAME("Name"), SET("Set") }
@@ -97,22 +99,53 @@ data class CardQuery(
     val text: String = "",
     /** Words that must all appear in the rules text, in any order (Scryfall's "Text"). */
     val rulesText: String = "",
-    /** Type-line tags (champion, region, species…); the card needs every one. */
+    /**
+     * Type-line tags (champion, region, species…). Regions are alternatives (no card is from both Ionia and
+     * Noxus); of the others the card needs every one.
+     */
     val tags: Set<String> = emptySet(),
-    /** Typed in the tag box: some tag must contain it ("shadow" finds Shadow Isles), like Scryfall's partial type match. */
-    val tagText: String = "",
     val domains: Set<Domain> = emptySet(),
     val type: CardType = CardType.ALL,
-    val stats: List<StatFilter> = emptyList(),
+    /** The numbers a stat may have. */
+    val numbers: Map<Stat, IntRange> = emptyMap(),
     /** The card must have every one of these. */
     val keywords: Set<String> = emptySet(),
+    /** Any of these sets, any of these rarities. */
+    val sets: Set<String> = emptySet(),
+    val rarities: Set<String> = emptySet(),
     val sort: CardSort = CardSort.ENERGY,
-)
+) {
+    fun toggled(f: TagFilter): CardQuery = when (f.kind) {
+        FilterKind.TAG -> copy(tags = if (f.name in tags) tags - f.name else tags + f.name)
+        FilterKind.KEYWORD -> copy(keywords = if (f.name in keywords) keywords - f.name else keywords + f.name)
+    }
+
+    /** The picked tags and keywords, in the order they're shown. */
+    val tagFilters: List<TagFilter>
+        get() = tags.sorted().map { TagFilter(FilterKind.TAG, it) } + keywords.sorted().map { TagFilter(FilterKind.KEYWORD, it) }
+
+    /** The filters behind the tokens under the search box, each with the search without it. */
+    fun active(): List<ActiveFilter> = buildList {
+        Stat.entries.forEach { s -> numbers[s]?.let { add(ActiveFilter(s.text(it), copy(numbers = numbers - s), s)) } }
+        if (rulesText.isNotBlank()) add(ActiveFilter("Text: “${rulesText.trim()}”", copy(rulesText = "")))
+        tagFilters.forEach { add(ActiveFilter(it.name, toggled(it))) }
+        sets.sorted().forEach { add(ActiveFilter(it, copy(sets = sets - it))) }
+        rarities.sortedBy(Cards.rarities::indexOf).forEach { add(ActiveFilter(it.capitalised(), copy(rarities = rarities - it))) }
+    }
+}
+
+/** One filter in use: what it's called and the search [without] it. */
+data class ActiveFilter(val label: String, val without: CardQuery, val stat: Stat? = null)
+
+private fun String.capitalised() = replaceFirstChar { it.uppercase() }
 
 enum class FilterKind { TAG, KEYWORD }
 
-/** A filter offered while typing in the search box: a tag or a keyword, with how many cards have it. */
-data class FilterSuggestion(val kind: FilterKind, val name: String, val count: Int)
+/** A tag or keyword to filter by, with how many cards adding it would leave. */
+data class TagFilter(val kind: FilterKind, val name: String, val count: Int = 0)
+
+/** A filter offered while typing in the search box: what it's called, how many cards it leaves, and the search with it. */
+data class FilterSuggestion(val label: String, val count: Int, val next: CardQuery)
 
 object Cards {
     var all: List<Card> = emptyList()
@@ -122,6 +155,8 @@ object Cards {
     private var bySlugIndex: Map<String, Card> = emptyMap()
     private var battlefieldIndex: Map<String, Card> = emptyMap()
     private var byCodeIndex: Map<String, Card> = emptyMap()
+    /** Lower-case [plainText] per slug, for searching; built the first time it's needed. */
+    private var plainIndex: Lazy<Map<String, String>> = lazy { emptyMap() }
 
     /** Main sets newest first, then the starter and supplemental ones. */
     private val setOrder = listOf("Radiance", "Vendetta", "Unleashed", "Spiritforged", "Origins", "Proving Grounds")
@@ -133,6 +168,7 @@ object Cards {
 
     private fun index(cards: List<Card>) {
         all = cards
+        plainIndex = lazy { cards.associate { it.slug to plainText(it).lowercase() } }
         bySlugIndex = cards.associateBy { it.slug }
         battlefieldIndex = cards.filter { it.type == "battlefield" }.associateBy { it.name.lowercase() }
         // The main printing's code wins over another card's reprint code.
@@ -152,8 +188,14 @@ object Cards {
     val sets: List<String> get() = all.map { it.set }.distinct().sortedWith(compareBy({ setRank(it) }, { it }))
     private fun setRank(set: String) = setOrder.indexOf(set).let { if (it < 0) 99 else it }
 
-    /** Every tag on some card (champions, regions, species), alphabetical, with how many cards have it. */
-    val tags: List<Pair<String, Int>> get() = all.flatMap { it.tags }.groupingBy { it }.eachCount().toList().sortedBy { it.first }
+    /** Rarities offered as filters (OpenRift's "showcase" is a handful of special printings). */
+    val rarities = listOf("common", "uncommon", "rare", "epic")
+
+    /** The tags that are regions: picking several finds cards from any of them. */
+    private val regions = setOf(
+        "Ionia", "Noxus", "Bilgewater", "Demacia", "Shurima", "Bandle City", "Shadow Isles", "Freljord",
+        "Piltover", "Mount Targon", "Zaun", "The Void", "Ixtal",
+    )
 
     private val symbolWords = Regex(""":rb_(?:energy_(\d+)|rune_([a-z]+)|([a-z]+)):""")
 
@@ -166,22 +208,75 @@ object Cards {
         .replace("_(", "(").replace(")_", ")").replace("[", "").replace("]", "")
 
     /**
-     * Tags and keywords with a word starting with [text] (typed in the search box), for one-tap filters:
-     * names starting with it first, then the most common ("ion" offers Ionia, not Reaction). Ones already in [q] are left out.
+     * The tags and keywords that can still be added to [q], with how many cards of [pool] each would leave:
+     * those with a word starting with [typed] (names starting with it first), most common first.
      */
-    fun suggest(text: String, q: CardQuery = CardQuery(), max: Int = 8): List<FilterSuggestion> {
-        val t = text.trim()
-        if (t.length < 2) return emptyList()
-        fun starts(name: String) = name.split(' ', '-').any { it.startsWith(t, ignoreCase = true) }
-        return (tags.filter { it.first !in q.tags }.map { FilterSuggestion(FilterKind.TAG, it.first, it.second) } +
-            keywords.filter { it.first !in q.keywords }.map { FilterSuggestion(FilterKind.KEYWORD, it.first, it.second) })
-            .filter { starts(it.name) }
+    fun tagFilters(typed: String = "", q: CardQuery = CardQuery(), pool: List<Card> = all): List<TagFilter> {
+        val t = typed.trim()
+        val left = pool.filter(matcher(q))
+        // Another region is an alternative, so its count doesn't depend on the regions already picked.
+        val anyRegion = if (q.tags.any { it in regions }) pool.filter(matcher(q.copy(tags = q.tags - regions))) else left
+        fun counted(kind: FilterKind, cards: List<Card>, names: (Card) -> List<String>) =
+            cards.flatMap { names(it).distinct() }.groupingBy { it }.eachCount().map { TagFilter(kind, it.key, it.value) }
+        return (counted(FilterKind.TAG, anyRegion) { c -> c.tags.filter { it in regions } } +
+            counted(FilterKind.TAG, left) { c -> c.tags.filter { it !in regions } } +
+            counted(FilterKind.KEYWORD, left) { it.keywords })
+            .filter { (if (it.kind == FilterKind.TAG) it.name !in q.tags else it.name !in q.keywords) && wordStarts(it.name, t) }
             .sortedWith(compareBy({ !it.name.startsWith(t, ignoreCase = true) }, { -it.count }, { it.name }))
-            .take(max)
     }
 
-    /** Every keyword on some card, alphabetical, with how many cards have it. */
-    val keywords: List<Pair<String, Int>> get() = all.flatMap { it.keywords }.groupingBy { it }.eachCount().toList().sortedBy { it.first }
+    private fun wordStarts(name: String, typed: String) = name.split(' ', '-').any { it.startsWith(typed, ignoreCase = true) } || name.startsWith(typed, ignoreCase = true)
+
+    /** How many cards of [pool] each set would leave (several sets are alternatives). */
+    fun setCounts(q: CardQuery, pool: List<Card> = all): Map<String, Int> =
+        pool.filter(matcher(q.copy(sets = emptySet()))).groupingBy { it.set }.eachCount()
+
+    fun rarityCounts(q: CardQuery, pool: List<Card> = all): Map<String, Int> =
+        pool.filter(matcher(q.copy(rarities = emptySet()))).groupingBy { it.rarity ?: "" }.eachCount()
+
+    /** The numbers of [stat]'s row that would find something with the other filters. */
+    fun numbersLeft(q: CardQuery, stat: Stat, pool: List<Card> = all): Set<Int> =
+        pool.filter(matcher(q.copy(numbers = q.numbers - stat))).mapNotNullTo(mutableSetOf()) { c -> value(c, stat)?.coerceAtMost(stat.max) }
+
+    // "4", "4+", "2-4", "might 5+", "energy <= 3"
+    private val numberSearch = Regex("""(energy|might|power|e|m|p)?\s*(<=|>=|≤|≥|<|>|=)?\s*(\d{1,2})\s*(\+|[-–]\s*(\d{1,2}))?""", RegexOption.IGNORE_CASE)
+
+    /** The number ranges the typed text could mean, one per stat; null when it isn't about a number. */
+    private fun typedNumbers(text: String): Map<Stat, IntRange>? {
+        val (stat, compare, number, plus, to) = (numberSearch.matchEntire(text) ?: return null).destructured
+        val v = number.toInt()
+        val range = when {
+            compare == "<=" || compare == "≤" -> 0..v
+            compare == "<" -> 0..v - 1
+            compare == ">" -> v + 1..99
+            compare == ">=" || compare == "≥" || plus == "+" -> v..99
+            to.isNotEmpty() -> minOf(v, to.toInt())..maxOf(v, to.toInt())
+            else -> v..v
+        }
+        if (range.isEmpty()) return emptyMap()
+        return listOf(Stat.ENERGY, Stat.MIGHT, Stat.POWER).filter { it.label.startsWith(stat, ignoreCase = true) }
+            .associateWith { range.first.coerceAtMost(it.max)..range.last.coerceAtMost(it.max) }
+    }
+
+    /**
+     * What the text typed in the search box could mean as a filter, for one tap: a number (each stat), or a
+     * tag, keyword, set or rarity with a word starting with it ("ion" offers Ionia, not Reaction), then the
+     * words in the rules text. Only filters that leave some card of [pool].
+     */
+    fun suggest(q: CardQuery, pool: List<Card> = all, max: Int = 7): List<FilterSuggestion> {
+        val t = q.text.trim()
+        val rest = q.copy(text = "")
+        fun option(label: String, next: CardQuery) = FilterSuggestion(label, pool.count(matcher(next)), next)
+        typedNumbers(t)?.let { found ->
+            return found.map { (s, r) -> option(s.text(r), rest.copy(numbers = q.numbers + (s to r))) }.filter { it.count > 0 }
+        }
+        if (t.length < 2) return emptyList()
+        val named = tagFilters(t, rest, pool).map { option(it.name, rest.toggled(it)) } +
+            sets.filter { it !in q.sets && wordStarts(it, t) }.map { option(it, rest.copy(sets = q.sets + it)) } +
+            rarities.filter { it !in q.rarities && wordStarts(it, t) }.map { option(it.capitalised(), rest.copy(rarities = q.rarities + it)) }
+        val inText = if (t.length < 3) emptyList() else listOf(option("“${t.lowercase()}” in text", rest.copy(rulesText = "${q.rulesText} $t".trim())))
+        return (named.sortedWith(compareBy({ !it.label.startsWith(t, ignoreCase = true) }, { -it.count }, { it.label })).take(max) + inText).filter { it.count > 0 }
+    }
 
     /**
      * A card's value for [stat], or null when it has none (it then never matches that stat, like
@@ -193,29 +288,32 @@ object Cards {
         Stat.MIGHT -> card.might
     }
 
-    fun matches(c: Card, q: CardQuery): Boolean {
-        val text = q.text.trim().lowercase()
-        return c.type in q.type.types &&
-            (q.domains.isEmpty() || c.domainList.any { it in q.domains }) &&
-            (text.isEmpty() || c.name.lowercase().contains(text)) &&
-            q.rulesText.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }.let { words ->
-                words.isEmpty() || plainText(c).lowercase().let { t -> words.all { it in t } }
-            } &&
-            q.tags.all { tag -> c.tags.any { it.equals(tag, ignoreCase = true) } } &&
-            (q.tagText.isBlank() || c.tags.any { it.contains(q.tagText.trim(), ignoreCase = true) }) &&
-            q.keywords.all { k -> c.keywords.any { it.equals(k, ignoreCase = true) } } &&
-            q.stats.all { f -> value(c, f.stat)?.let { f.compare.test(it, f.value) } ?: false }
+    /** The test for [q], prepared once for a whole list of cards. */
+    fun matcher(q: CardQuery): (Card) -> Boolean {
+        val text = q.text.trim()
+        val words = q.rulesText.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val (anyOf, allOf) = q.tags.partition { it in regions }
+        return { c ->
+            c.type in q.type.types &&
+                (q.domains.isEmpty() || c.domainList.any { it in q.domains }) &&
+                (text.isEmpty() || c.name.contains(text, ignoreCase = true)) &&
+                (anyOf.isEmpty() || anyOf.any { it in c.tags }) && c.tags.containsAll(allOf) &&
+                c.keywords.containsAll(q.keywords) &&
+                (q.sets.isEmpty() || c.set in q.sets) && (q.rarities.isEmpty() || c.rarity in q.rarities) &&
+                q.numbers.all { (s, range) -> value(c, s)?.let { it.coerceAtMost(s.max) in range } ?: false } &&
+                (words.isEmpty() || (plainIndex.value[c.slug] ?: plainText(c).lowercase()).let { t -> words.all { it in t } })
+        }
     }
 
-    /** The cards matching [q], in its sort order (cards without an energy cost last when sorting by energy). */
-    fun search(q: CardQuery): List<Card> {
+    /** The cards of [pool] matching [q], in its sort order (cards without an energy cost last when sorting by energy). */
+    fun search(q: CardQuery, pool: List<Card> = all): List<Card> {
         val byNumber = compareBy<Card>({ setRank(it.set) }, { it.code ?: "" }, { it.name })
         val order = when (q.sort) {
             CardSort.ENERGY -> compareBy<Card>({ it.energy ?: Int.MAX_VALUE }, { it.name })
             CardSort.NAME -> compareBy { it.name }
             CardSort.SET -> byNumber
         }
-        return all.filter { matches(it, q) }.sortedWith(order)
+        return pool.filter(matcher(q)).sortedWith(order)
     }
 }
 
