@@ -1,14 +1,19 @@
 package io.github.mustypit.rifttracker.ui
 
+import android.graphics.Color.TRANSPARENT
+import android.graphics.Color.argb
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
@@ -35,6 +40,7 @@ import io.github.mustypit.rifttracker.data.CardUpdates
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
@@ -50,6 +56,15 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK -> true
+            }
+            // The headers are black in both themes, so the clock and battery are always white; the phone's own
+            // navigation buttons follow the app's theme (which may differ from the phone's).
+            LaunchedEffect(dark) {
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.dark(TRANSPARENT),
+                    // Android's own strips behind its three buttons (as in enableEdgeToEdge's defaults).
+                    navigationBarStyle = SystemBarStyle.auto(argb(0xE6, 0xFF, 0xFF, 0xFF), argb(0x80, 0x1B, 0x1B, 0x1B)) { dark },
+                )
             }
             val accent by vm.settings.accent.collectAsState()
             // New card data or prices from OpenRift redraw everything, without losing what's on screen.
@@ -108,9 +123,10 @@ fun AppShell(vm: MainViewModel) {
             contentKey = { it.tab to it.screen },
             label = "screens",
         ) { d ->
-            // A tab's main screen stops above the bar; a screen pushed on top covers it.
+            // A tab's main screen stops above the bar; a screen pushed on top covers it. The bar's height counts as
+            // used, so a page making room for the keyboard doesn't leave room for the bar as well.
             val pad = if (d.screen == null) with(LocalDensity.current) { barHeight.toDp() } else 0.dp
-            Box(Modifier.fillMaxSize().padding(bottom = pad).background(C.Paper)) {
+            Box(Modifier.fillMaxSize().padding(bottom = pad).consumeWindowInsets(PaddingValues(bottom = pad)).background(C.Paper)) {
                 when (val s = d.screen) {
                     is Screen.MatchDetail -> MatchDetailScreen(vm, s.id)
                     is Screen.LegendDetail -> LegendDetailScreen(vm, s.legend)

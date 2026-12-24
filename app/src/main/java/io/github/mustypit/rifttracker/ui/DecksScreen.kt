@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -971,7 +972,8 @@ private fun Overlay(title: String, onClose: () -> Unit, content: @Composable () 
     BackHandler(onBack = onClose)
     Column(Modifier.fillMaxSize().background(C.Paper).pointerInput(Unit) { detectTapGestures { } }) {
         HeaderBlock(onBack = onClose) { Text(title, color = Color.White, fontWeight = FontWeight.Black, fontSize = 26.sp) }
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
+        // The button stays above the keyboard, or can be scrolled to.
+        Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
     }
 }
 
@@ -997,7 +999,7 @@ private fun PasteOverlay(button: String = "IMPORT", onClose: () -> Unit, onImpor
     }
     Overlay("Import", onClose) {
         OutlinedTextField(
-            text, { text = it }, label = { Text("Deck code or list") }, minLines = 8, maxLines = 14,
+            text, { text = it }, label = { Text("Deck code or list") }, minLines = 5, maxLines = 5,
             shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(),
         )
         parsed?.second?.takeIf { it.isNotEmpty() }?.let { Text("${it.size} not found", color = C.Muted, fontSize = 13.sp) }

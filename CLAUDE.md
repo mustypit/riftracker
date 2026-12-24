@@ -8,7 +8,10 @@ The README is the public description: keep it in step with the features.
 
 ## Environment (Claude Code cloud sessions)
 
-- **No Android emulator** (no KVM). All testing is on the JVM with Robolectric (below).
+- **Testing is on the JVM with Robolectric** (below). There's no KVM, but `scripts/emulator.sh 28` (or `35`: Pixel 9a
+  size, Android 15) boots a real Android in slow software mode for what Robolectric can't show: system bars, camera
+  hole, keyboard, backup. Use it after changes to those. It's far too slow to judge animation smoothness. Found this
+  way (Dec 2026): a black clock on the black headers, and IMPORT hidden behind the keyboard.
 - The Android SDK needs `dl.google.com` (SDK downloads and Google's Maven repo). The **gps_tracker**
   cloud environment allows it; the Default one doesn't. If `/opt/android-sdk` is missing, install it:
   ```bash
@@ -379,6 +382,9 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   Track/Soft/Solid/OnSolid/Header`), each with a light and a dark value; `C.Black`, green and red are fixed;
   the accent is the owner's pick. Use the roles in new UI, never `Color.White`/hex for surfaces or text.
   `AppDarkTest` reruns every UI flow in dark mode (screenshots `dark_*.png`).
+- **System bars** (`MainActivity`): the headers are black in both themes, so the status bar icons are always white; the
+  navigation bar follows the app's theme. The tab bar's height is consumed as an inset, so `imePadding()` on a tab's
+  screen leaves the right room for the keyboard.
 - The counter is full screen: system bars hidden while it's open (swipe to show), art edge to edge.
 - Play tab icon: solid crossed swords with points, guards, grips and pommels (`RiftIcons.CrossedSwords`,
   owner's pick "1" after stick swords, d20, cards, shield and text-only tabs were tried), one even-odd path

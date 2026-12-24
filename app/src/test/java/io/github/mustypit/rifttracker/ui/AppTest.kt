@@ -40,6 +40,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import io.github.mustypit.rifttracker.data.AppDb
 import io.github.mustypit.rifttracker.data.MatchStore
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.ViewModelProvider
 import org.junit.Assert.assertFalse
 import io.github.mustypit.rifttracker.game.Format
@@ -409,6 +410,20 @@ open class AppTest {
     }
 
     private fun vm(f: (MainViewModel) -> Unit) { scenario!!.onActivity { f(ViewModelProvider(it)[MainViewModel::class.java]) }; rule.waitForIdle() }
+
+    /** Headers are black in both themes: the clock is white on them. The navigation buttons follow the app's theme. */
+    @Test
+    fun systemBarIconsAreReadable() {
+        launch()
+        fun bars() = scenario!!.let { s -> lateinit var r: Pair<Boolean, Boolean>
+            s.onActivity { a -> WindowCompat.getInsetsController(a.window, a.window.decorView).let { r = it.isAppearanceLightStatusBars to it.isAppearanceLightNavigationBars } }; r }
+        try {
+            vm { it.settings.setTheme(ThemeMode.LIGHT) }
+            assertEquals("white clock, dark buttons", false to true, bars())
+            vm { it.settings.setTheme(ThemeMode.DARK) }
+            assertEquals("white clock, white buttons", false to false, bars())
+        } finally { vm { it.settings.setTheme(ThemeMode.SYSTEM) } }
+    }
 
     /** What's waiting for an undo, or picked for the next game, never reaches another game or match. */
     @Test
