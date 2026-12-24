@@ -1,6 +1,6 @@
 <resources>
-    <color name="paper_dark">#121110</color>
+    <color name="paper">#121314</color>
     <style name="Theme.RiftTracker" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/paper_dark</item>
+        <item name="android:windowBackground">@color/paper</item>
     </style>
 </resources>

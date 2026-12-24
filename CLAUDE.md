@@ -32,12 +32,14 @@ The README is the public description: keep it in step with the features.
 ## Build and test: do this before every push
 
 ```bash
-scripts/gradle-retry.sh recordRoborazziDebug assembleDebug
+scripts/gradle-retry.sh recordRoborazziDebug assembleRelease
 ```
 
 Runs every test and renders screenshots to `app/screenshots/*.png` (gitignored). **Open and look at
-the screenshots after every UI change.** CI runs the same and uploads the APK, screenshots and test
-report as artifacts.
+the screenshots after every UI change.** CI runs the same and uploads the APK (screenshots and test
+report only when it fails). Tests run on the debug build, phones get the **release build** (owner, Dec 2026: Compose
+is much slower in a debuggable app); its build also runs Android's lint for fatal errors, which `assembleDebug` skips.
+No minification.
 
 | Test | What it covers |
 |---|---|

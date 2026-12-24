@@ -4,7 +4,7 @@
 #   scripts/emulator.sh 35    Pixel 9a size (1080x2424, 420 dpi), camera hole, gestures, Android 15:
 #                             boots in ~9 min, slower
 # Boots it in the background and returns once it's ready. Then use adb:
-#   adb install -r app/build/outputs/apk/debug/app-debug.apk        (~1.5 min)
+#   adb install -r app/build/outputs/apk/debug/app-debug.apk        (~1.5 min; needs assembleDebug)
 #   adb shell am start -W -n io.github.mustypit.rifttracker/.ui.MainActivity
 #   adb shell input tap X Y; adb exec-out screencap -p > shot.png   (wait 5-15 s in between)
 #   adb emu kill
