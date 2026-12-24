@@ -325,8 +325,8 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   score: a **side track** on the outer edge (design "C": slim glowing bar in the legend's two domain
   colours, filling smoothly, with each point's icon floating beside it) shows how each point was
   scored (`GameRules.scoredKinds`); **tapping a filled cell removes that point** (`GameRules.removePoint`,
-  undo via the pill or the Undo button: `restorePoint`), and **tapping a score takes a point off**, after which the middle
-  capsule reads "−1 … · TAP TO UNDO" for 4 s (`GameRules.recentCorrection`). Without art: dark background washed with the two
+  undo via the middle or the Undo button: `restorePoint`), and **tapping a score takes a point off**, after which the middle
+  reads "−1 · UNDO" for 4 s (`GameRules.recentCorrection`). Without art: dark background washed with the two
   domain colours; without domains: the seat colour. Text on coloured buttons picks dark/white by
   luminance. Raw art behind the score failed the readability check (32% of pixels under 3:1); keep
   the veil. `MainViewModel` holds navigation (tab + screen stack), the running match and actions.
@@ -367,20 +367,21 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   readability check; it can only go darker. Default 0.35. "Light or dark": Phone (default) / Light /
   Dark (`ThemeMode`, applied in `MainActivity`). About shows only the version and the disclaimer
   (the owner didn't want signing-key details shown to users).
-- **Middle capsule** (owner's pick "C", replaced the black middle bar and its "GAME n" pill): the halves
-  meet in the middle and a floating capsule sits over the seam: undo, two tiers that each face their
-  player (tinted in their legend's first domain colour; game dots in a best of 3, filled per game won;
-  the game time), and the match menu. After a tap on a score, both tiers read "−1 … · TAP TO UNDO".
-  The dice roll under it. Point buttons carry their label underneath (CONQUER · HOLD · ABILITY).
-- **Match menu** (the capsule's ⋮; owner: the stock white dropdown looked off on the table): `MatchMenu`, a dark
-  panel in the capsule's style dropping into the owner's half, icon rows Draw game · Abandon match (red) · Settings.
+- **Middle seam** (`MiddleSeam`, Dec 2026, owner's pick "A" of three mockups; replaced the floating capsule, which got
+  so wide with its undo message that it covered the XP handles): no box, a thin line on the seam with each player's
+  time and game dots (best of 3, in their legend's first domain colour, filled per game won) facing them; undo and ⋮
+  as bare icons beside it (44 dp to tap). After a tap on a score, both sides read "−1 · UNDO" (same width, no name).
+  `seamShade` darkens the art behind it, over the dice too (the winner's half turns bright), but stays under the
+  score digits and XP handles. The dice roll under it. Point buttons carry their label underneath (CONQUER · HOLD · ABILITY).
+- **Match menu** (the ⋮ in the middle; owner: the stock white dropdown looked off on the table): `MatchMenu`, a dark
+  panel dropping into the owner's half, icon rows Draw game · Abandon match (red) · Settings.
   **Abandon** asks (`AbandonPrompt`, title + "n games finished"): SAVE MATCH keeps it (`MatchRules.abandon`:
   finished games stay, the game in progress and the rest of the format are "not played", `Match.abandoned`, JSON
   field) or DISCARD deletes it. An abandoned match has **no winner**: grey "–" block in history, "ABANDONED"
   header, hollow dots and "Not played" cards for the missing games; `Stats.record/form/bestRun` skip it, while its
   finished games still count in per-game stats (legends' games, battlefields).
-- **Extras panel** (Lotus-style): a handle at each half's inner edge, at that player's left (the capsule
-  holds the middle); drag it towards your edge (or tap) to open, back to close. Holds XP for now (`Game.xp`); a
+- **Extras panel** (Lotus-style): a handle at each half's inner edge, at that player's left (the time and
+  buttons hold the middle); drag it towards your edge (or tap) to open, back to close. Holds XP for now (`Game.xp`); a
   badge shows XP while closed. Buttons keep `BUTTON_EDGE_MARGIN` free at each half's outer edge for
   the home bar / camera.
 - **Match review score chart** (`ScoreChart`): lanes per player, running score on a line coloured by
@@ -425,7 +426,7 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   (claude.ai/artifact/YcBpvMzscdAD2BFuJx8e8A; saved to its `layouts/latest` doc, read with
   ArtifactData; dp centres inside a 360x378 half, y from the middle bar): score 189 sp centred 36%
   down the half (`SCORE_SIZE`, `SCORE_CENTRE`), side track `top 22 / bottom BUTTON_EDGE_MARGIN+130 /
-  end 17`, XP badge `start 16 / top 38` (moved from 36/20 to clear the capsule). **Point buttons** (Dec 2026, owner's
+  end 17`, XP badge `start 16 / top 38` (moved from 36/20 to clear the middle). **Point buttons** (Dec 2026, owner's
   pick "C" of three distances: opponents' taps kept landing on the camera): 84 dp (was 78), `BUTTON_EDGE_MARGIN` 76 dp
   from the outer edge (was 58), side track bottom = that + 130 dp. On short phones `scoreFit` moves the score up and
   shrinks it so it never covers the buttons (`AppTest.pointButtonsOnASmallPhone`, 360×720 dp: every tap scores);

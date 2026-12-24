@@ -208,10 +208,10 @@ open class AppTest {
         // Game 1: a back-and-forth, then the winning point by conquering (asks first).
         press("You", "HOLD"); press("Mordekaiser", "CONQUER"); press("Mordekaiser", "HOLD")
         press("You", "CONQUER", 2); press("Mordekaiser", "ABILITY"); press("You", "HOLD", 2)
-        // Tapping a score takes a point off; the middle pill offers to undo it.
+        // Tapping a score takes a point off; the middle offers to undo it.
         clock.addAndGet(40_000)
         rule.onNode(hasContentDescription("Mordekaiser score 3")).performClick(); rule.waitForIdle()
-        rule.onNode(hasText("TAP TO UNDO", substring = true)).assertExists()
+        rule.onNode(hasText("−1 · UNDO", substring = true)).assertExists()
         shot("05_counter_game")
         // The hidden panel: open it from the handle, add 2 XP, close it; the XP shows as a badge.
         // Drag from the handle (at your left, by the middle) towards your edge to open it.
@@ -295,7 +295,7 @@ open class AppTest {
         // A stray tap on a score takes a point off; tapping the pill puts it back.
         rule.onNode(hasContentDescription("You score 7")).performClick(); rule.waitForIdle()
         rule.onNode(hasContentDescription("You score 6")).assertExists()
-        rule.onNode(hasText("TAP TO UNDO", substring = true)).performClick(); rule.waitForIdle()
+        rule.onNode(hasText("−1 · UNDO", substring = true)).performClick(); rule.waitForIdle()
         rule.onNode(hasContentDescription("You score 7")).assertExists()
         rule.onNode(hasContentDescription("7 of 8 points")).assertExists()
         // Tapping a point on the side track removes that point; the pill (or Undo) puts it back.
@@ -303,7 +303,7 @@ open class AppTest {
         rule.onNode(hasContentDescription("You point 3")).performClick(); rule.waitForIdle()
         rule.onNode(hasContentDescription("You score 6")).assertExists()
         rule.onNode(hasContentDescription("6 of 8 points")).assertExists()
-        rule.onNode(hasText("TAP TO UNDO", substring = true)).performClick(); rule.waitForIdle()
+        rule.onNode(hasText("−1 · UNDO", substring = true)).performClick(); rule.waitForIdle()
         rule.onNode(hasContentDescription("You score 7")).assertExists()
         rule.onNode(hasContentDescription("You point 3")).performClick(); rule.waitForIdle()
         rule.onNode(hasContentDescription("Undo")).performClick(); rule.waitForIdle()
@@ -326,7 +326,7 @@ open class AppTest {
         click("START"); click("ROLL")
         rule.onNode(hasContentDescription("rolled", substring = true)).assertExists()
         screenShot("10_high_roll")
-        // Tap your half (the capsule sits in the very middle).
+        // Tap your half (the time and menu sit in the very middle).
         rule.onNode(hasContentDescription("Start game")).performTouchInput { click(Offset(centerX, height * 0.75f)) }; rule.waitForIdle()
         rule.waitUntilAtLeastOneExists(hasContentDescription("You score 0"), 5_000)
         press("You", "HOLD", 3)
@@ -1184,9 +1184,9 @@ open class AppTest {
         }
     }
 
-    /** The middle capsule with different legends (screenshots capsule_*): colours, dots, both sides. */
+    /** The middle seam with different legends (screenshots seam_*): colours, dots, both sides. */
     @Test
-    fun capsuleWithLegends() {
+    fun seamWithLegends() {
         launch()
         rule.waitFor("Log a past match")
         val pairs = listOf("Ahri" to "Jinx", "Kai'Sa" to "Garen", "Lux" to "Darius", "Ezreal" to "Leona")
@@ -1204,7 +1204,7 @@ open class AppTest {
             }
             press("You", "CONQUER", 2); press(theirs, "HOLD", 3); press("You", "ABILITY")
             if (i % 2 == 1) rule.onNode(hasContentDescription("You games 1")).assertExists()
-            shot("capsule_${i + 1}")
+            shot("seam_${i + 1}")
             rule.onNode(hasContentDescription("Match options")).performClick(); rule.waitForIdle()
             click("Abandon match"); click("DISCARD")
             rule.waitFor("Log a past match")

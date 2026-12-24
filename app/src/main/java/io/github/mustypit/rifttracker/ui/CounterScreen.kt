@@ -39,7 +39,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -69,9 +68,11 @@ import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -174,8 +175,12 @@ fun CounterScreen(vm: MainViewModel, match: Match) {
         if (roll != null) lastRoll = roll
         AnimatedVisibility(
             visible = roll != null, enter = fadeIn(tween(180)), exit = fadeOut(tween(380)),
-        ) { lastRoll?.let { DiceOverlay(match, it, onDone = vm::finishRoll) } }
-        Box(Modifier.align(Alignment.Center)) { MiddleCapsule(vm, match, game) }
+        ) {
+            Box(Modifier.drawWithContent { drawContent(); seamShade(center.y, -1); seamShade(center.y, 1) }) {
+                lastRoll?.let { DiceOverlay(match, it, onDone = vm::finishRoll) }
+            }
+        }
+        MiddleSeam(vm, match, game, Modifier.align(Alignment.Center))
         // Battlefields for the next game, picked on the card before it starts (optional).
         val pending by vm.pendingBattlefields.collectAsState()
         var picking by remember { mutableStateOf<Side?>(null) }
@@ -228,7 +233,7 @@ fun CounterScreen(vm: MainViewModel, match: Match) {
     }
 }
 
-/** The halves meet in the middle; the capsule floats over the seam. */
+/** The halves meet in the middle; undo, time and menu sit right on the seam. */
 private val MIDDLE_BAR_HEIGHT = 0.dp
 
 // Dice for who goes first: a d20 each, thrown together; after a tie, a pause and the next throw.
@@ -422,7 +427,7 @@ private fun PlayerHalf(
             Box(Modifier.matchParentSize().background(Brush.linearGradient(listOf(c1.copy(alpha = 0.6f), c2.copy(alpha = 0.6f)))))
         }
         // The veil: darkest behind the score, lighter towards the edges so the art shows (Settings).
-        Box(Modifier.matchParentSize().legendVeil(darkness))
+        Box(Modifier.matchParentSize().legendVeil(darkness).drawBehind { seamShade(0f, 1) })
         // Top (the inner edge, by the middle bar) leaves room for the panel handle; the bottom (the
         // outer edge) keeps the buttons well clear of the phone's home bar, or the camera on the
         // opponent's side (owner: taps near the camera kept missing).
@@ -549,7 +554,7 @@ private fun PullDownPanel(open: Boolean, onOpenChange: (Boolean) -> Unit, color:
             Modifier.fillMaxWidth().height(34.dp).then(drag)
                 .clickable(onClickLabel = if (open) "close" else "open") { onOpenChange(!open) }
                 .semantics { contentDescription = if (open) "Hide $name extras" else "Show $name extras" },
-            // At the half's left, clear of the capsule in the middle.
+            // At the half's left, clear of the time and buttons in the middle.
             contentAlignment = Alignment.CenterStart,
         ) {
             Box(
@@ -674,12 +679,12 @@ private fun SideTrack(kinds: List<PointKind>, colors: Pair<Color, Color>, modifi
 }
 
 /**
- * The capsule over the seam (owner's pick "C"): undo, two tiers that each face their player (game
- * dots in a best of 3, and the game time) tinted in their legend's colour, and the match menu.
- * After a tap on a score took a point off, both tiers offer to undo it for a few seconds.
+ * The middle of the table (owner's pick "A"): no box, just a thin line on the seam with each player's
+ * time and game dots (best of 3) facing them, undo and the match menu as bare icons beside it. After
+ * a tap on a score took a point off, both sides offer to undo it for a few seconds.
  */
 @Composable
-private fun MiddleCapsule(vm: MainViewModel, match: Match, game: Game?) {
+private fun MiddleSeam(vm: MainViewModel, match: Match, game: Game?, modifier: Modifier) {
     var menu by remember { mutableStateOf(false) }
     var confirmAbandon by remember { mutableStateOf(false) }
     // Ticks once a second while a game runs.
@@ -694,34 +699,34 @@ private fun MiddleCapsule(vm: MainViewModel, match: Match, game: Game?) {
     val removedSide = removed?.takeIf { tick - it.second.at < 4000 }?.first
     val correction = GameRules.recentCorrection(game, tick)?.side ?: removedSide
     val time = formatDuration(game?.durationMs(tick) ?: 0)
-    val shape = RoundedCornerShape(29.dp)
-    Row(
-        Modifier.height(58.dp).shadow(14.dp, shape).clip(shape).background(Color.Black.copy(alpha = 0.86f))
-            .border(1.dp, Color.White.copy(alpha = 0.12f), shape).padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        CapsuleButton(Icons.AutoMirrored.Filled.Undo, "Undo", enabled = game != null, onClick = vm::undo)
-        Column(
-            Modifier.clip(RoundedCornerShape(14.dp)).clickable(enabled = correction != null) { vm.undo() },
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            for (side in listOf(Side.OPP, Side.ME)) {
-                val color = playerColors(if (side == Side.ME) match.myLegend else match.oppLegend, side).first
-                CapsuleTier(
-                    match, side, color, time, correction,
-                    Modifier.let { if (side == Side.OPP) it.rotate(180f).clearAndSetSemantics { } else it },
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SeamButton(Icons.AutoMirrored.Filled.Undo, "Undo", enabled = game != null, onClick = vm::undo)
+            Box(
+                Modifier.width(116.dp).clip(RoundedCornerShape(12.dp))
+                    .clickable(enabled = correction != null, onClickLabel = correction?.let { "Undo −1 ${match.nameOf(it)}" }) { vm.undo() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Column {
+                    for (side in listOf(Side.OPP, Side.ME)) {
+                        SeamSide(
+                            match, side, time, correction != null,
+                            Modifier.let { if (side == Side.OPP) it.rotate(180f).clearAndSetSemantics { } else it },
+                        )
+                    }
+                }
+                Box(Modifier.size(width = 105.dp, height = 1.5.dp).background(Color.White.copy(alpha = 0.4f)))
+            }
+            Box {
+                SeamButton(Icons.Default.MoreVert, "Match options", enabled = true) { menu = true }
+                if (menu) MatchMenu(
+                    running = running,
+                    onDismiss = { menu = false },
+                    onDraw = { menu = false; vm.drawGame() },
+                    onAbandon = { menu = false; confirmAbandon = true },
+                    onSettings = { menu = false; vm.push(Screen.Settings) },
                 )
             }
-        }
-        Box {
-            CapsuleButton(Icons.Default.MoreVert, "Match options", enabled = true) { menu = true }
-            if (menu) MatchMenu(
-                running = running,
-                onDismiss = { menu = false },
-                onDraw = { menu = false; vm.drawGame() },
-                onAbandon = { menu = false; confirmAbandon = true },
-                onSettings = { menu = false; vm.push(Screen.Settings) },
-            )
         }
     }
     if (confirmAbandon) AbandonPrompt(
@@ -733,7 +738,7 @@ private fun MiddleCapsule(vm: MainViewModel, match: Match, game: Game?) {
 }
 
 /**
- * The match menu: a dark panel in the capsule's style that drops into the phone owner's half
+ * The match menu: a dark panel that drops into the phone owner's half
  * (the stock white dropdown looked out of place on the table).
  */
 @Composable
@@ -755,20 +760,35 @@ private fun AbandonPrompt(played: Int, onSave: () -> Unit, onDiscard: () -> Unit
     }
 }
 
-/** One player's tier of the capsule: their game dots (best of 3) and the time, or the undo offer. */
+/**
+ * Darkens the inner edge of a half, from [seam] in the direction [towards] (1 down, -1 up), so the
+ * time and buttons read on any art and on the lit half after a dice roll.
+ */
+private fun DrawScope.seamShade(seam: Float, towards: Int) {
+    fun dark(alpha: Float) = Color.Black.copy(alpha = alpha)
+    val reach = 52.dp.toPx()
+    drawRect(
+        Brush.verticalGradient(
+            0f to dark(0.7f), 0.42f to dark(0.7f), 0.6f to dark(0.45f), 0.8f to dark(0.12f), 1f to dark(0f),
+            startY = seam, endY = seam + towards * reach,
+        ),
+        topLeft = Offset(0f, if (towards > 0) seam else seam - reach), size = Size(size.width, reach),
+    )
+}
+
+/** One player's side of the seam: the time and their game dots (best of 3), or the undo offer. */
 @Composable
-private fun CapsuleTier(match: Match, side: Side, color: Color, time: String, correction: Side?, modifier: Modifier) {
-    val undo = correction != null
+private fun SeamSide(match: Match, side: Side, time: String, undo: Boolean, modifier: Modifier) {
+    val color = playerColors(if (side == Side.ME) match.myLegend else match.oppLegend, side).first
     Row(
-        modifier.height(25.dp).widthIn(min = 112.dp)
-            .background(if (undo) Color.White else Color.Transparent)
-            .background(Brush.horizontalGradient(listOf(Color.Transparent, color.copy(alpha = if (undo) 0f else 0.32f), Color.Transparent)))
-            .padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+        modifier.fillMaxWidth().height(28.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally),
     ) {
         if (undo) {
-            Text("−1 ${match.nameOf(correction!!).uppercase()} · TAP TO UNDO", style = Caps.copy(fontSize = 10.sp), color = C.Black, maxLines = 1)
+            Text("−1 · UNDO", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
         } else {
+            Text(time, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1,
+                modifier = Modifier.semantics { contentDescription = "Game time" })
             if (match.format == Format.BO3) {
                 val won = if (side == Side.ME) MatchRules.wins(match) else MatchRules.losses(match)
                 Row(
@@ -776,23 +796,21 @@ private fun CapsuleTier(match: Match, side: Side, color: Color, time: String, co
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     repeat(2) { i ->
-                        Box(Modifier.size(9.dp).clip(CircleShape).background(if (i < won) color else Color.Transparent).border(2.dp, color, CircleShape))
+                        Box(Modifier.size(10.dp).clip(CircleShape).background(if (i < won) color else Color.Transparent).border(2.dp, color, CircleShape))
                     }
                 }
             }
-            Text(time, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp,
-                modifier = Modifier.semantics { contentDescription = "Game time" })
         }
     }
 }
 
 @Composable
-private fun CapsuleButton(icon: ImageVector, description: String, enabled: Boolean, onClick: () -> Unit) {
+private fun SeamButton(icon: ImageVector, description: String, enabled: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.1f)).clickable(enabled = enabled, onClick = onClick)
+        Modifier.size(44.dp).clip(CircleShape).clickable(enabled = enabled, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, tint = Color.White.copy(alpha = if (enabled) 1f else 0.4f), modifier = Modifier.size(22.dp)) }
+    ) { Icon(icon, null, tint = Color.White.copy(alpha = if (enabled) 1f else 0.4f), modifier = Modifier.size(24.dp)) }
 }
 
 /** White card over the table, between games. */
