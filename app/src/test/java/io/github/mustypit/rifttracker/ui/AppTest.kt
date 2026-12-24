@@ -1,6 +1,7 @@
 package io.github.mustypit.rifttracker.ui
 
 import android.content.Context
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
@@ -65,6 +66,7 @@ import org.junit.Rule
 import org.junit.Test
 import kotlin.math.abs
 import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDateTime
@@ -504,7 +506,8 @@ open class AppTest {
         val store = DeckStore(AppDb.get(context).decks())
         val id = runBlocking(Dispatchers.IO) { store.save(DeckRules.newDeck(Cards.bySlug("iron-revenant")!!, Cards.bySlug("mordekaiser-twice-slain")!!).copy(updatedAt = 5)) }.id
         click("Decks")
-        rule.waitFor("deck", substring = true)
+        // The saved deck reaches the screen a moment later (the empty list says "deck" too).
+        rule.waitUntil(10_000) { var there = false; vm { there = it.deck(id) != null }; there }
         vm { m -> m.editDeck(id) { it }; assertEquals(5L, m.deck(id)!!.updatedAt) }
     }
 
@@ -1558,7 +1561,7 @@ open class AppTest {
         rule.onNode(hasContentDescription("Your battlefield $name$ex")).assertExists()
         assertEquals(3, inHand().size)
 
-        // Tap exhausts and readies; hold opens Buff · Exile · Inspect.
+        // Tap exhausts and readies; hold opens Buff · Recycle · Exile · Inspect.
         frames(14) { rule.onNode(hasContentDescription("Your battlefield $name$ex")).performClick() }
         rule.onNode(hasContentDescription("Your battlefield $name$tapped")).assertExists()
         rule.onNode(hasContentDescription("Your battlefield $name$tapped")).performSemanticsAction(SemanticsActions.OnLongClick); rule.waitForIdle()
@@ -1571,6 +1574,17 @@ open class AppTest {
         dragTo(rule.onNode(hasContentDescription("Champion $champion")), center("Base"))
         rule.onNode(hasContentDescription("Base $champion, exhausted")).assertExists()
         assertEquals(0, cardsIn("Champion ").size)
+        // Its zone is gone while it's out, and opens again under it when it's lifted.
+        rule.onNode(hasContentDescription("Champion zone")).assertDoesNotExist()
+        rule.onNode(hasContentDescription("Base $champion, exhausted")).let { n ->
+            val from = n.fetchSemanticsNode().boundsInRoot.center
+            n.performTouchInput { down(center); repeat(4) { moveBy(Offset(0f, 12f)) } }; rule.waitForIdle()
+            settleImages(); shot("67v_goldfish_champion_lifted")
+            val to = center("Champion zone")
+            n.performTouchInput { moveTo(center + to - from); up() }; rule.waitForIdle()
+        }
+        assertEquals(1, cardsIn("Champion ").size)
+        dragTo(rule.onNode(hasContentDescription("Champion $champion")), center("Base"))
         // The legend stays in its zone; a tap exhausts it.
         val legend = cardsIn("Legend ").single().config[SemanticsProperties.ContentDescription].first().removePrefix("Legend ")
         dragTo(rule.onNode(hasContentDescription("Legend $legend")), center("Base"))
@@ -1595,6 +1609,56 @@ open class AppTest {
         rule.onNode(hasContentDescription("Base $champion, exhausted")).performSemanticsAction(SemanticsActions.OnLongClick); rule.waitForIdle()
         rule.onNode(hasContentDescription("Exile")).performClick(); rule.waitForIdle()
         rule.onNode(hasContentDescription("Exile 1")).assertExists()
+
+        // Recycled from the hand's menu, a card goes under the deck; undo brings it back.
+        val before = inHand().size
+        val under = all("Deck ").single().config[SemanticsProperties.ContentDescription].first().removePrefix("Deck ").toInt()
+        rule.onAllNodes(hasContentDescription("In hand ", substring = true)).onLast().performSemanticsAction(SemanticsActions.OnLongClick); rule.waitForIdle()
+        settleImages(); shot("67r_goldfish_hand_menu")
+        frames(16) { rule.onNode(hasContentDescription("Recycle")).performClick() }
+        rule.onNode(hasContentDescription("Deck ${under + 1}")).assertExists()
+        assertEquals(before - 1, inHand().size)
+        rule.onNode(hasContentDescription("Undo")).performClick(); rule.waitForIdle()
+        assertEquals(before, inHand().size)
+
+        // Holding the deck only offers to predict (the card stays face down); Predict turns up its top card, "1 more" the next.
+        fun deckMenu() { rule.onNode(hasContentDescription("Deck $under")).performTouchInput { down(center); advanceEventTime(350); up() }; rule.waitForIdle() }
+        val predicted = { all("Predicted ").map { it.config[SemanticsProperties.ContentDescription].first().removePrefix("Predicted ") } }
+        fun choose(k: Int, what: String, n: Int = 16) {
+            rule.onAllNodes(hasContentDescription("Predicted ", substring = true))[k].performTouchInput { down(center); advanceEventTime(350); up() }; rule.waitForIdle()
+            if (n > 16) { settleImages(); shot("67u_goldfish_predict_menu") }
+            frames(16) { rule.onNode(hasContentDescription(what)).performClick() }
+        }
+        deckMenu()
+        assertEquals(0, predicted().size)
+        settleImages(); shot("67s_goldfish_deck_menu")
+        rule.onNode(hasContentDescription("Predict")).assertExists()
+        frames(16) { rule.onNode(hasContentDescription("Predict")).performClick() }
+        assertEquals(1, predicted().size)
+        repeat(2) { frames(16) { rule.onNode(hasContentDescription("1 more")).performClick() } }
+        val seen = predicted()
+        assertEquals(3, seen.size)
+        settleImages(); shot("67t_goldfish_predict")
+        choose(2, "Top of deck", 17)
+        assertEquals(listOf(seen[2], seen[0], seen[1]), predicted())
+        choose(0, "To hand")
+        assertEquals(seen[2], inHand().last())
+        choose(0, "Recycle")
+        assertEquals(listOf(seen[1]), predicted())
+        rule.onNode(hasContentDescription("Deck ${under - 1}")).assertExists()
+        // What's left stays on top; with nothing left, it closes.
+        frames(16) { rule.onNode(hasContentDescription("Close predict")).performSemanticsAction(SemanticsActions.OnClick) }
+        assertEquals(0, predicted().size)
+        rule.onNode(hasContentDescription("DRAW")).performClick(); rule.waitForIdle()
+        assertEquals(seen[1], inHand().last())
+        repeat(4) { rule.onNode(hasContentDescription("Undo")).performClick(); rule.waitForIdle() }
+        assertEquals(before, inHand().size)
+        deckMenu(); rule.onNode(hasContentDescription("Predict")).performClick(); rule.waitForIdle()
+        assertEquals(listOf(seen[0]), predicted())
+        choose(0, "Exile")
+        rule.onNode(hasContentDescription("Close predict")).assertDoesNotExist()
+        rule.onNode(hasContentDescription("Exile 2")).assertExists()
+        rule.onNode(hasContentDescription("Undo")).performClick(); rule.waitForIdle()
 
         // DRAW takes one; NEXT TURN readies everything, channels 2 and draws 1.
         rule.onNode(hasContentDescription("DRAW")).performClick(); rule.waitForIdle()
@@ -1785,6 +1849,18 @@ open class AppTest {
         dragTo(hand().onLast(), center("Your battlefield"))
         val dropped = { rule.onNode(hasContentDescription("Your battlefield $name", substring = true)) }
         assertGlides("A dropped card", track(40, dropped) { hand().onLast().performTouchInput { up() } })
+        // Predicting: cards fly out of the deck; the ones there make room.
+        val predicted = { rule.onAllNodes(hasContentDescription("Predicted ", substring = true)) }
+        rule.onNode(hasContentDescription("Deck 35")).performTouchInput { down(center); advanceEventTime(350); up() }; rule.waitForIdle()
+        assertGlides("A predicted card", track(40, { predicted()[0] }) {
+            rule.onNode(hasContentDescription("Predict")).performClick()
+            repeat(5) { if (predicted().fetchSemanticsNodes().isEmpty()) rule.mainClock.advanceTimeByFrame() }
+        })
+        assertGlides("One more", track(40, { predicted()[1] }) {
+            rule.onNode(hasContentDescription("1 more")).performClick()
+            repeat(5) { if (predicted().fetchSemanticsNodes().size < 2) rule.mainClock.advanceTimeByFrame() }
+        })
+        rule.onNode(hasContentDescription("Close predict")).performSemanticsAction(SemanticsActions.OnClick); rule.waitForIdle()
         // The legend can't leave: dropped elsewhere, it glides back to its zone.
         dragTo(legend(), center("Your battlefield"))
         assertGlides("The legend dropped back", track(40, legend) { legend().performTouchInput { up() } })
@@ -1843,6 +1919,87 @@ open class AppTest {
         assertGlides("An undone drop", track(40, { rule.onNode(hasContentDescription("In hand $name", substring = true)) }) {
             rule.onNode(hasContentDescription("Undo")).performClick()
         })
+    }
+
+    /** Goldfishing with the phone on its side: turned mid-game (nothing lost), every place on screen, drags, a raised card, predicting. */
+    @Test
+    fun goldfishSideways() {
+        val code = "CIAAAAAAAAAQCAAAA4AACAIAABMQAAILAAAAICIMDMOVOX3AM5UHIAIDAAACO6XYAEAQKAAABX3QDGACUABKIAQAAEBQAAAWDBOQCAQAABMHE"
+        launch()
+        click("Decks"); click("Import")
+        rule.onNode(hasSetTextAction() and hasText("Deck code or list", substring = true)).performTextInput(code); rule.waitForIdle()
+        click("IMPORT"); rule.waitFor("Imported deck")
+        rule.onNode(hasContentDescription("Deck options")).performClick(); rule.waitForIdle()
+        click("Sample hand"); rule.waitFor("KEEP HAND")
+        click("KEEP HAND"); rule.waitFor("PLAY ›")
+        click("PLAY ›"); rule.waitFor("NEXT TURN")
+        fun node(d: String) = rule.onNode(hasContentDescription(d))
+        fun some(d: String) = rule.onAllNodes(hasContentDescription(d, substring = true))
+        fun names(d: String) = some(d).fetchSemanticsNodes().map { it.config[SemanticsProperties.ContentDescription].first().removePrefix(d) }
+        fun hold(n: SemanticsNodeInteraction) { n.performTouchInput { down(center); advanceEventTime(350); up() }; rule.waitForIdle() }
+        val kept = names("In hand ")
+        // Turned while predicting: the same cards are still turned up.
+        hold(node("Deck 35")); node("Predict").performClick(); rule.waitForIdle()
+        node("1 more").performClick(); rule.waitForIdle()
+        val seen = names("Predicted ")
+        RuntimeEnvironment.setQualifiers("+land"); scenario!!.recreate(); rule.waitForIdle()
+        val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        assertTrue("On its side: $root", root.width > root.height)
+        assertEquals(seen, names("Predicted "))
+        repeat(2) { node("1 more").performClick(); rule.waitForIdle() }
+        settleImages(); shot("68_sideways_predict")
+        hold(some("Predicted ")[1])
+        settleImages(); shot("68b_sideways_predict_menu")
+        node("Top of deck").performClick(); rule.waitForIdle()
+        assertEquals(seen[1], names("Predicted ")[0])
+        // Many cards: it scrolls along, and the next tile stays in sight.
+        repeat(9) { node("1 more").performClick(); rule.waitForIdle() }
+        assertEquals(13, names("Predicted ").size)
+        node("1 more").assertIsDisplayed()
+        settleImages(); shot("68c_sideways_predict_many")
+        some("Predicted ")[12].performTouchInput { down(center); up() }; rule.waitForIdle()
+        settleImages(); shot("68d_sideways_card")
+        some("Put ").onFirst().performClick(); rule.waitForIdle()
+        node("Close predict").performSemanticsAction(SemanticsActions.OnClick); rule.waitForIdle()
+
+        // Everything is on screen, and nothing overlaps.
+        assertEquals(kept, names("In hand "))
+        val places = listOf("Your battlefield", "Their battlefield", "Base", "Legend zone", "Champion zone", "Rune deck 10", "Deck 35", "Trash 0", "DRAW", "NEXT TURN", "Back", "Undo", "Game options", "More points", "Fewer points")
+            .associateWith { node(it).fetchSemanticsNode().boundsInRoot }
+        for ((n, b) in places) assertTrue("$n is on screen: $b in $root", b.left >= root.left && b.top >= root.top && b.right <= root.right && b.bottom <= root.bottom)
+        val list = places.entries.toList()
+        for (i in list.indices) for (j in i + 1 until list.size) assertFalse("${list[i]} and ${list[j]} overlap", list[i].value.deflate(1f).overlaps(list[j].value.deflate(1f)))
+        settleImages(); shot("68e_sideways_start")
+        // Drags land; the champion's zone closes once it's gone and the runes take its room.
+        fun drag(n: SemanticsNodeInteraction, to: String) {
+            val from = n.fetchSemanticsNode().boundsInRoot.center; val at = node(to).fetchSemanticsNode().boundsInRoot.center
+            n.performTouchInput { val s = center; down(s); repeat(12) { k -> moveTo(s + (at - from) * ((k + 1) / 12f)) }; up() }; rule.waitForIdle()
+        }
+        drag(some("In hand ").onLast(), "Their battlefield")
+        assertEquals(kept.size - 1, names("In hand ").size)
+        drag(rule.onNode(hasContentDescription("Champion ", substring = true) and !hasContentDescription("Champion zone")), "Base")
+        node("Champion zone").assertDoesNotExist()
+        repeat(3) { node("NEXT TURN").performClick(); rule.waitForIdle(); rule.mainClock.advanceTimeBy(2000); rule.waitForIdle() }
+        drag(some("In hand ").onFirst(), "Trash 0")
+        hold(some("Base ").onFirst()); node("Exile").performClick(); rule.waitForIdle()
+        drag(some("In hand ").onFirst(), "Base")
+        drag(some("In hand ").onFirst(), "Your battlefield")
+        settleImages(); shot("68f_sideways_board")
+        some("In hand ")[0].performTouchInput { down(center); up() }; rule.waitForIdle()
+        rule.onNode(hasContentDescription(", raised", substring = true)).fetchSemanticsNode().boundsInRoot.let { assertTrue("Raised, all of it shows: $it", it.bottom <= root.bottom && it.height > root.height * 0.4f) }
+        settleImages(); shot("68g_sideways_raised")
+        node("Pick your battlefield").performClick(); rule.waitForIdle()
+        settleImages(); shot("68h_sideways_battlefields")
+        some("Battlefield ").onFirst().performClick(); rule.waitForIdle()
+        node("Game options").performClick(); rule.waitForIdle()
+        screenShot("68i_sideways_options")
+        node("New hand").performClick(); rule.waitForIdle()
+        screenShot("68j_sideways_end")
+        // And back upright, the game goes on.
+        click("KEEP PLAYING")
+        RuntimeEnvironment.setQualifiers("+port"); scenario!!.recreate(); rule.waitForIdle()
+        rule.onNode(hasText("Turn 4")).assertExists()
+        settleImages(); shot("68k_upright_again")
     }
 
     @Test

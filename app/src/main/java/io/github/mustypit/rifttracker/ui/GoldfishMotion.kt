@@ -130,7 +130,7 @@ internal class Flip {
 
     /** Where a piece is drawn now, also mid-glide or slanted in the fan. */
     fun where(key: Any): Spot? {
-        val s = flying[key]?.let { Spot(it.pos.value, it.wid.value, it.spin.value) } ?: here[key]?.invoke()?.let { Spot(it.center, it.width) } ?: last[key] ?: return null
+        val s = flying[key]?.let { Spot(it.at(), it.wid.value, it.spin.value) } ?: here[key]?.invoke()?.let { Spot(it.center, it.width) } ?: last[key] ?: return null
         val look = looks[key] ?: return s
         val a = look.tilt * PI.toFloat() / 180f
         val up = look.height / 2
@@ -177,19 +177,24 @@ internal class Flip {
 /**
  * A gliding piece: its picture ([layer], recorded where it's laid out, [here]) drawn centred on [pos], [wid] wide,
  * tilted by [spin]. [clip]: a scrolling pile's window, which cuts off a piece whose place is partly outside it.
+ * [scrolled]: how far its pile was scrolled since it set off, so it follows a pile that scrolls meanwhile.
  */
 internal class Flying(
     val layer: GraphicsLayer, val here: () -> Rect?, val clip: (() -> Rect?)?,
-    val pos: Animatable<Offset, *>, val wid: Animatable<Float, *>, val spin: Animatable<Float, *>,
+    val pos: Animatable<Offset, *>, val wid: Animatable<Float, *>, val spin: Animatable<Float, *>, val scrolled: () -> Float,
 ) {
+    /** Where it's drawn now (root pixels). */
+    fun at() = pos.value - Offset(0f, scrolled())
+
     /** [fade]: disappears over the last this many pixels (into a hand that's covered). */
     fun draw(scope: DrawScope, origin: Offset, fade: Float = 0f) = with(scope) {
-        val at = here() ?: return@with
-        val mid = Offset(at.width / 2, at.height / 2)
-        val topLeft = pos.value - mid - origin
-        layer.alpha = if (fade > 0f) ((pos.value - at.center).getDistance() / fade).coerceIn(0f, 1f) else 1f
-        fun piece() = translate(topLeft.x, topLeft.y) { rotate(spin.value, mid) { scale((wid.value / at.width).coerceIn(0.2f, 4f), mid) { drawLayer(layer) } } }
-        val window = clip?.invoke()?.takeIf { at.top < it.top || at.bottom > it.bottom }?.translate(-origin)
+        val spot = here() ?: return@with
+        val mid = Offset(spot.width / 2, spot.height / 2)
+        val now = at()
+        val topLeft = now - mid - origin
+        layer.alpha = if (fade > 0f) ((now - spot.center).getDistance() / fade).coerceIn(0f, 1f) else 1f
+        fun piece() = translate(topLeft.x, topLeft.y) { rotate(spin.value, mid) { scale((wid.value / spot.width).coerceIn(0.2f, 4f), mid) { drawLayer(layer) } } }
+        val window = clip?.invoke()?.takeIf { spot.top < it.top || spot.bottom > it.bottom }?.translate(-origin)
         if (window == null) piece() else clipRect(window.left, window.top, window.right, window.bottom) { piece() }
     }
 }
@@ -215,7 +220,9 @@ internal fun Modifier.flip(key: Any, pile: String? = null, scroll: ScrollState? 
     val here = remember(key) { { spot[0]?.translate(0f, -(scroll?.value ?: 0).toFloat()) } }
     val scope = rememberCoroutineScope()
     val layer = rememberGraphicsLayer()
-    val me = remember(key) { Flying(layer, here, clip, pos, wid, spin) }
+    // Its pile's scroll when it set off: positions in flight are as of then.
+    val base = remember(key) { intArrayOf(0) }
+    val me = remember(key) { Flying(layer, here, clip, pos, wid, spin) { (scroll?.value ?: 0) - base[0].toFloat() } }
     val runs = remember(key) { intArrayOf(0) }
     fun flying() = f.flying[key] === me
     fun glide(drop: Boolean = false, speed: Offset? = null) {
@@ -223,7 +230,7 @@ internal fun Modifier.flip(key: Any, pile: String? = null, scroll: ScrollState? 
         f.flying[key] = me
         scope.launch {
             // Its place now: a newer layout may have moved it since the glide was asked for.
-            val now = here() ?: return@launch
+            val now = spot[0]?.translate(0f, -base[0].toFloat()) ?: return@launch
             val stiff = if (drop) Crisp.DROP else Crisp.MOVE
             // Keep only the speed towards the new spot, at most what the spring can stop without overshooting
             // (ω·distance): it carries on smoothly, never wobbling past its slot and back.
@@ -251,6 +258,7 @@ internal fun Modifier.flip(key: Any, pile: String? = null, scroll: ScrollState? 
         shown = wait == 0L
         if (wait == 0L) f.flying[key] = me
         scope.launch {
+            base[0] = scroll?.value ?: 0
             pos.snapTo(start.center); wid.snapTo(start.width); spin.snapTo(start.tilt)
             if (wait > 0) {
                 delay(wait)
@@ -307,7 +315,8 @@ internal fun Modifier.flip(key: Any, pile: String? = null, scroll: ScrollState? 
         alpha = if (shown && key !in f.from) 1f else 0f
         val r = here()
         if ((flying() || pending) && r != null) {
-            translationX = pos.value.x - r.center.x; translationY = pos.value.y - r.center.y
+            val at = me.at()
+            translationX = at.x - r.center.x; translationY = at.y - r.center.y
             val k = (wid.value / r.width).coerceIn(0.2f, 4f)
             scaleX = k; scaleY = k; rotationZ = spin.value
         }

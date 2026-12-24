@@ -11,10 +11,10 @@ enum class Zone { HAND, LEGEND, CHAMPION, BASE, MINE, THEIRS, DECK, TRASH, EXILE
 /**
  * Goldfishing a deck (owner's flow, from the mockups): a kept sample hand starts a game on PLAY. The
  * board is free-form: any card goes anywhere by dragging, a tap exhausts or readies it, a hold offers
- * Buff · Exile · Inspect. Units come onto the board exhausted, and moving one exhausts it (owner). The
+ * Buff · Recycle · Exile · Inspect. Units come onto the board exhausted, and moving one exhausts it (owner). The
  * legend stays in its zone (tap exhausts it); the champion starts in its zone and only it goes back
  * there. NEXT TURN readies everything, channels 2 runes and draws 1; DRAW draws one any time. Points
- * are set by hand (0 to 8). Runes: tap exhausts or readies; dropped on the rune deck they're recycled
+ * are set by hand (0 to 8). Predicting looks at the deck's top cards: back on top, to the hand, recycled or exiled. Runes: tap exhausts or readies; dropped on the rune deck they're recycled
  * (to its bottom); the rune deck's top one dragged out is channeled. No rules engine: nothing checks
  * costs, timing or targets.
  *
@@ -106,9 +106,14 @@ data class Goldfish(
     private fun List<Int>.placed(id: Int, index: Int) = (this - id).toMutableList().also { it.add(index.coerceIn(0, it.size), id) }
 
     /** Recycles a card: to the bottom of the deck. */
-    fun recycle(copy: Int): Goldfish = move(copy, Zone.DECK).let { g ->
-        if (g === this) this else g.copy(zones = g.zones + (Zone.DECK to g.of(Zone.DECK) - copy + copy))
+    fun recycle(copy: Int): Goldfish {
+        val g = if (zoneOf(copy) == Zone.DECK) this else move(copy, Zone.DECK).also { if (it === this) return this }
+        return g.copy(zones = g.zones + (Zone.DECK to g.of(Zone.DECK) - copy + copy))
     }
+
+    /** Predicting: puts a card of the deck on its top. */
+    fun toTop(copy: Int): Goldfish = if (zoneOf(copy) != Zone.DECK) this else
+        copy(zones = zones + (Zone.DECK to listOf(copy) + (of(Zone.DECK) - copy)))
 
     /** Exhausts or readies a card on the board or the legend. */
     fun tap(copy: Int): Goldfish = if (zoneOf(copy) !in TAPPABLE) this else

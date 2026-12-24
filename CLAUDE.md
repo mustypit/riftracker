@@ -48,7 +48,7 @@ No minification.
 | `game/CardsTest` | Shipped card library: complete with pictures, filters, search, sorting, number ranges (might 4–6, the last number and up, tapping the row), tags (regions are alternatives, others all must match), keywords, sets, rarities, what typing suggests (tags, numbers like "might 5+", rules text) with counts that match what a tap finds, name-only search, rules text (any word order, symbols as words), tags, every rules-text symbol drawable |
 | `game/DecksTest` | Deck rules: re-import keeps the deck, champions, what may go in, copies, every problem label (banned cards and battlefields), sideboard/maybeboard rules and moves, runes stay 12, stats, match runes, text round trip |
 | `game/SampleHandTest` | Sample hands: the library (main deck minus the chosen champion), deal 4, pick at most 2, mulligan in place with the picked to the bottom, keep, deal again, small decks |
-| `game/GoldfishTest` | Goldfish: start from the kept hand (legend and champion in their own zones, 2 runes), cards move anywhere and only once, land between others and zones rearrange, recycling to the bottom of the deck, the legend stays and only the champion goes back to its zone, units come in exhausted and moving exhausts them, exhaust/ready and buffs only on the board, exile, draw, next turn (ready, channel 2, draw 1), runes exhaust, recycle to the bottom and channel by hand, points 0–8, battlefields per side |
+| `game/GoldfishTest` | Goldfish: start from the kept hand (legend and champion in their own zones, 2 runes), cards move anywhere and only once, land between others and zones rearrange, recycling to the bottom of the deck, the legend stays and only the champion goes back to its zone, units come in exhausted and moving exhausts them, exhaust/ready and buffs only on the board, exile, predicting (top of deck, recycle within the deck), draw, next turn (ready, channel 2, draw 1), runes exhaust, recycle to the bottom and channel by hand, points 0–8, battlefields per side |
 | `game/DeckCodesTest` | Deck codes: Piltover Archive's golden fixtures (encode and decode, v3–v6), the README deck, our decks round trip, alt-art codes |
 | `game/DiceTest` | The d20 for who goes first: geometry, fair results (chi² over 100,000 rolls, either player first half the time), every throw lands flat with the drawn number up and stays on screen |
 | `data/MigrationTest` | A version-1 database keeps its matches when the decks table is added |
@@ -56,7 +56,7 @@ No minification.
 | `game/PricesTest` | Price history: OpenRift's format, low else market, ranges back from the newest day, change, bad answers |
 | `data/CardUpdatesTest` | In-app updates with a fake network: downloaded again after a format change, finishing when the screen closes, a broken saved file, saved and installed, at most hourly, ETag and 304, "Check now", failures and too-little data keep the current data, pictures fetched once (404s not retried), new legend art cropped, price history once a day |
 | `stats/StatsTest` | Win rate (draw = a third), legends and opponents, decks, best run, going first vs second, evenings and months, periods |
-| `ui/AppTest` | Real app on Robolectric with a fixed clock: a full best-of-3 played through the counter, the dice, undo, restart mid-match (saved state), the match menu, abandon (discard, or save with the rest "not played"), draw, history and stats screens, logging a past match, card library and filters, nothing carried over between games and matches, new card data keeping what's on screen, deck builder (views, runes, battlefields, sideboard/maybe, deck codes, banned cards), decks in matches, the deck tray (views, grouping, fan-out, drags), sample hand and mulligan, goldfishing (drags, motion measured frame by frame in `goldfishMotion`: drops glide from the finger, glides steady and never frozen, no stop-and-go or overshoot while the hand reflows, readied cards stay put, units entering exhausted, legend and champion zones, tap, hold menu, rune recycling and channeling, next turn, undo, a raised card in a big hand, making room, looking through the trash and exile (Recycle, Exile, To hand, a full one scrolled), battlefields, leaving), settings and accent, empty states; screenshots of each, and animation frames for GIFs. `AppDarkTest` reruns it all in dark mode |
+| `ui/AppTest` | Real app on Robolectric with a fixed clock: a full best-of-3 played through the counter, the dice, undo, restart mid-match (saved state), the match menu, abandon (discard, or save with the rest "not played"), draw, history and stats screens, logging a past match, card library and filters, nothing carried over between games and matches, new card data keeping what's on screen, deck builder (views, runes, battlefields, sideboard/maybe, deck codes, banned cards), decks in matches, the deck tray (views, grouping, fan-out, drags), sample hand and mulligan, goldfishing (drags, motion measured frame by frame in `goldfishMotion`: drops glide from the finger, glides steady and never frozen, no stop-and-go or overshoot while the hand reflows, readied cards stay put, units entering exhausted, legend and champion zones, tap, hold menu, rune recycling and channeling, next turn, undo, a raised card in a big hand, making room, looking through the trash and exile (Recycle, Exile, To hand, a full one scrolled), predicting, battlefields, leaving, turning the phone on its side mid-game), settings and accent, empty states; screenshots of each, and animation frames for GIFs. `AppDarkTest` reruns it all in dark mode |
 
 Robolectric quirk: at phone sizes, **dialogs containing a text field never go idle**. The app has
 none: setup forms and the legend picker are screens/overlays, not dialogs. Dialogs without text fields
@@ -260,13 +260,14 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
 - **Goldfish** (sample hand → PLAY ›; owner-approved mockups, Dec 2026): `game/Goldfish.kt` (pure, numbered copies like
   the sample hand; `Zone` HAND/BASE/MINE/THEIRS/DECK/TRASH/EXILE), `ui/GoldfishScreen.kt` (full screen, dark, screen
   kept on), `ui/GoldfishMotion.kt` (all motion) and `ui/GoldfishPile.kt` (looking through the trash or exile). Starts at
-  turn 1 with the kept hand, the legend and the champion in **zones of their own** left of the base
-  (owner; `Zone.LEGEND/CHAMPION`: the legend never leaves, tap exhausts it; only the champion goes back in its zone), the
+  turn 1 with the kept hand, the legend and the champion in **zones of their own** left of the
+  runes, in the same row (owner; `Zone.LEGEND/CHAMPION`: the legend never leaves, tap exhausts it; only the champion goes
+  back in its zone, which closes while it's out, giving the runes its room, and opens when it's lifted), the
   deck's runes shuffled with 2 channeled. **Drag any card anywhere** (hand, either battlefield, base, deck top, trash,
   exile); the lifted card and the place that opens for it are the only cues (owner: no outlines). A card lands between
   the two it's held over, which also rearranges a zone (`move(index)`, no undo step, exhausts nothing). **Units come onto
   the board exhausted and moving one to another zone exhausts it** (owner; `Goldfish.units`). **Tap** exhausts/readies on
-  the board; **hold** (300 ms) opens Buff (green +1) · Exile · Inspect (no Recycle: owner). Runes in one row, 48×67 dp,
+  the board; **hold** (300 ms) opens Buff (green +1) · Recycle (bottom of the deck; the owner first left it out, then asked for it) · Exile · Inspect. Runes in one row, 48×67 dp,
   overlapping as the pool grows; tap exhausts; **dropped on the rune deck** a rune is recycled to its bottom (owner: no
   rune menu); the rune deck's top one **dragged onto the runes** is channeled. **Tap a hand card** to raise it above the
   fan, straight and 1.2×, neighbours parting (owner: 7+ cards were hard to read); big hands tilt and curve less, so they
@@ -275,6 +276,10 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   everything else dimmed but that pile, its cards three across, newest first, flying out of the pile and back, scrolling
   when full. Tap a card: large, tap again: back. Hold: **Recycle** (bottom of the deck, `recycle`) · **Exile** · **To hand**
   (exile: Recycle · To hand). It stays open until a tap outside or it's empty. The top card still drags off the pile.
+  **Predict** (owner, after RiftAtlas): holding the deck opens a menu with Predict (a prompt: nothing is turned up before
+  it's tapped); then the same panel with the deck's top card, face up, and a "+ 1 MORE" tile for the next. Hold a card: **Top
+  of deck** (`toTop`) · **To hand** · **Recycle** · **Exile**. Left = top; what's left when it closes stays on top in that order.
+  `predicted` (the copies seen) lives in the screen, not in `Goldfish`: turning up a card is no change to undo.
   **Motion** ("Crisp", owner's pick from a playable mockup comparing today / crisp / springy: snappy, minimal, **no FX**, never
   past its place): stiffnesses in `Crisp`. A piece shrinks at once under the finger (0.95), comes up from where it lay and
   leans the way it's dragged (`Lift`); zones close without it and open a place where it would land (`PieceRow`, `Hand`).
@@ -293,11 +298,16 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   the opponent's all A–Z; "None" clears (first when the deck has none); playing without them is fine. Back or ⋮ → New
   hand asks "End this game?" (END GAME / KEEP PLAYING). Piles: deck, trash, exile (only once used) with count badges;
   `CardBack` is the icon's vortex on the icon cards' colours. No rules engine (costs, timing, targets are the player's).
-  **Layout** = the approved mockup's 360×780 dp phone scaled as a whole to fit (owner: proportionally; `LocalDensity` override);
-  height still left over goes to the hand and the base, never the battlefields (owner) (`Fit`). Cards are 76 dp wide on
-  battlefields and 68 in the base, legend and champion zones (exhausted ones take their sideways width, except in the two
-  narrow zones, where they shrink); a zone's name shows only while it's empty.
-  `AppTest.goldfish` (shots `67*`, frames `anim/fish_*`), `goldfishMotion`.
+  **Layout** = the approved mockups' phone scaled as a whole to fit (owner: proportionally; `LocalDensity` override), sizes in
+  `Fit`. Upright (360×780): battlefields, a full-width base, legend · champion · runes, hand, bar; height left over goes to
+  the hand and the base, never the battlefields (owner). **On its side** (740×360, `Fit.sideways`, `Rail`): back, turn,
+  points, undo and ⋮ down the left; battlefields and base in one row; legend · champion · runes; the hand nearly straight,
+  reaching below the edge (a tapped card comes all the way up); piles and buttons on the right. Turning the phone recreates
+  the activity: the game is in `MainViewModel`, the open pile and predicted cards in `rememberSaveable`. Both layouts are
+  built from the same zone lambdas in `GoldfishBoard`. Only goldfishing has a layout for this; other screens just stretch.
+  Exhausted cards take their sideways width, except in the legend and champion zones, where they shrink; a zone's name shows
+  only while it's empty.
+  `AppTest.goldfishSideways` (shots `68*`), `AppTest.goldfish` (shots `67*`, frames `anim/fish_*`), `goldfishMotion`.
 - **Decks in matches**: `Match.deck` is a snapshot of the deck when the match started (JSON field,
   old rows null; later edits don't rewrite history). Play / Log a match: with saved decks, the
   "Your deck" slot opens a deck picker (recent first, "Just a legend" for the old flow) and sets the

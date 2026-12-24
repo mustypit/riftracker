@@ -234,4 +234,18 @@ class GoldfishTest {
         assertEquals(g, g.recycle(g.legend!!))
         assertEquals(g.cards.indices.toList(), g.zones.values.flatten().sorted())
     }
+
+    @Test
+    fun predictingMovesCardsWithinTheDeckAndOutOfIt() {
+        val g = game()
+        val (a, b, c) = g.of(Zone.DECK)
+        assertEquals(listOf(c, a, b), g.toTop(c).of(Zone.DECK).take(3))
+        assertEquals(g, g.toTop(a))
+        assertEquals(g, g.toTop(g.of(Zone.HAND).first()))
+        val r = g.recycle(a)
+        assertEquals(b, r.of(Zone.DECK).first()); assertEquals(a, r.of(Zone.DECK).last())
+        assertEquals(b, g.move(b, Zone.HAND).of(Zone.HAND).last())
+        assertEquals(Zone.EXILE, g.exile(b).zoneOf(b))
+        for (x in listOf(g.toTop(c), r)) assertEquals(g.cards.indices.toList(), x.zones.values.flatten().sorted())
+    }
 }
