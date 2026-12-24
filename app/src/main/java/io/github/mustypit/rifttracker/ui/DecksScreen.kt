@@ -123,7 +123,7 @@ import io.github.mustypit.rifttracker.stats.Stats
 @Composable
 private fun legendArt(deck: Deck) = DeckRules.legendOf(deck)?.let { DeckRules.championTag(it) }?.let { tag ->
     val context = LocalContext.current
-    remember(tag) { LegendArt.get(context, Legends.idOf(tag)) }
+    remember(tag, LocalCardData.current) { LegendArt.get(context, Legends.idOf(tag)) }
 }
 
 @Composable
@@ -131,7 +131,6 @@ private fun DomainIcons(domains: List<Domain>, size: Dp = 16.dp) = Row(horizonta
     domains.forEach { RuneSymbol(it, size) }
 }
 
-/** Main n/40 · Runes n/12 · Fields n/3, each red until right. */
 // The list of decks
 
 @Composable
@@ -167,7 +166,7 @@ fun DecksScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
 @Composable
 private fun DeckRow(d: Deck, matches: List<Match>, onClick: () -> Unit) {
     val art = legendArt(d)
-    val problem = remember(d) { DeckRules.problems(d).firstOrNull() }
+    val problem = remember(d, LocalCardData.current) { DeckRules.problems(d).firstOrNull() }
     Box(
         Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth().height(80.dp).clip(RoundedCornerShape(16.dp)).background(C.Card)
             .clickable(onClick = onClick).semantics(mergeDescendants = true) { contentDescription = "Deck ${d.name}" },
@@ -795,7 +794,7 @@ private fun DeckHeader(deck: Deck, onBack: () -> Unit, onRename: () -> Unit, onD
         Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
             Text(deck.name, color = Color.White, fontWeight = FontWeight.Black, fontSize = 26.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // Domain chips, then "✓ Legal" or what's wrong, like Piltover Archive.
-            val problem = remember(deck) { DeckRules.problems(deck).firstOrNull() }
+            val problem = remember(deck, LocalCardData.current) { DeckRules.problems(deck).firstOrNull() }
             Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 legend?.domainList.orEmpty().forEach { d ->
                     HeaderChip(d.name.lowercase().replaceFirstChar { it.uppercase() }, Color.White, Color.White.copy(alpha = 0.3f)) { RuneSymbol(d, 14.dp) }
@@ -956,7 +955,7 @@ private fun DeckStats(deck: Deck, edit: ((Deck) -> Deck) -> Unit) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     var copied by remember { mutableStateOf<String?>(null) }
-    val code = remember(deck) { runCatching { DeckCodes.fromDeck(deck) }.getOrNull() }
+    val code = remember(deck, LocalCardData.current) { runCatching { DeckCodes.fromDeck(deck) }.getOrNull() }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOfNotNull(("Copy deck code" to code).takeIf { code != null }, "Copy as text" to DeckRules.toText(deck)).forEach { (label, value) ->
             Text(if (copied == label) "Copied" else label, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = C.Ink, textAlign = TextAlign.Center,
@@ -1016,7 +1015,7 @@ fun DeckArtsScreen(vm: MainViewModel, id: Long) {
     val drafts by vm.deckDrafts.collectAsState()
     val decks by vm.decks.collectAsState()
     val deck = drafts[id] ?: decks.firstOrNull { it.id == id } ?: return
-    val cards = remember(deck.legend, deck.main.keys, deck.side.keys, deck.maybe.keys) {
+    val cards = remember(deck.legend, deck.main.keys, deck.side.keys, deck.maybe.keys, LocalCardData.current) {
         (listOf(deck.legend) + deck.main.keys + deck.side.keys + deck.maybe.keys).distinct()
             .mapNotNull(Cards::bySlug).filter { it.printings.size > 1 }
     }

@@ -413,7 +413,7 @@ private fun PlayerHalf(
     val score = game?.score(side) ?: 0
     val legendName = if (side == Side.ME) match.myLegend else match.oppLegend
     val context = LocalContext.current
-    val art = remember(legendName) { Legends.byName(legendName)?.let { LegendArt.get(context, it.id) } }
+    val art = remember(legendName, LocalCardData.current) { Legends.byName(legendName)?.let { LegendArt.get(context, it.id) } }
     val (c1, c2) = playerColors(legendName, side)
     Box(modifier.fillMaxWidth().background(C.Stage).clipToBounds()) {
         if (art != null) {

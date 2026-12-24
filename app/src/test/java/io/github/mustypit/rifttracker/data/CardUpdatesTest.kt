@@ -7,6 +7,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.mustypit.rifttracker.game.Battlefields
 import io.github.mustypit.rifttracker.game.Cards
 import io.github.mustypit.rifttracker.game.Legends
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -186,5 +189,43 @@ class CardUpdatesTest {
         assertEquals(1, requests.size)
         // A card the app doesn't know: nothing to fetch.
         assertNull(CardUpdates.cardImage(context, "no-such-card.webp"))
+    }
+
+    /** An app update that reads more from the catalog downloads it again, even when OpenRift has nothing new. */
+    @Test
+    fun aNewImportFormatDownloadsAgain() {
+        CardUpdates.installStartup(context)
+        check(now = 1_000)
+        check(now = 2_000)
+        assertEquals("nothing within the hour", 1, catalogRequests().size)
+        context.getSharedPreferences("card_updates", Context.MODE_PRIVATE).edit().putInt("format", CardUpdates.FORMAT - 1).commit()
+        check(now = 3_000)
+        assertEquals(2, catalogRequests().size)
+        assertFalse("in full, without the ETag", "If-None-Match" in catalogRequests().last().second)
+        check(now = 4_000)
+        assertEquals("then hourly again", 2, catalogRequests().size)
+    }
+
+    @Test
+    fun aBrokenSavedFileFallsBackToTheBundledCards() {
+        File(context.filesDir, "openrift").mkdirs()
+        File(context.filesDir, "openrift/cards.json").writeText("[{\"slug\": ")
+        CardUpdates.installStartup(context)
+        assertTrue(Cards.all.size > 500)
+    }
+
+    /** The screen that started a check can go away (rotation): the check still finishes and installs. */
+    @Test
+    fun aCheckFinishesWhenItsScreenCloses() = runBlocking {
+        CardUpdates.installStartup(context)
+        lateinit var job: Job
+        val reply = catalogReply
+        catalogReply = { job.cancel(); reply(it) }
+        job = launch(start = CoroutineStart.LAZY) { CardUpdates.check(context, 1_000) }
+        job.start(); job.join()
+        assertFalse(CardUpdates.status.value.failed)
+        assertEquals(1_000L, CardUpdates.status.value.updatedAt)
+        assertNotNull(Cards.bySlug("chemtech-enforcer"))
+        assertEquals(1, CardUpdates.version.value)
     }
 }

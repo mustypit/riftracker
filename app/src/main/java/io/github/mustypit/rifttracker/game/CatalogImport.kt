@@ -17,12 +17,13 @@ import kotlinx.serialization.json.putJsonArray
 
 /**
  * OpenRift's catalog (GET /api/v1/catalog) turned into the app's three libraries, the same way
- * scripts/build_legend_assets.py does it for the bundled files: each card's, legend's and
- * battlefield's **original normal printing** (no overnumbered, alternate art, signed, promo-stamped
- * or special-distribution versions; earliest English release; a main set over a supplemental one).
+ * scripts/build_legend_assets.py does it for the bundled files: each legend's and battlefield's
+ * **original normal printing** (no overnumbered, alternate art, signed, promo-stamped or
+ * special-distribution versions; earliest English release; a main set over a supplemental one), and
+ * each card's **newest** normal printing, with its other printings listed after it.
  * The output has the same shape as assets/cards/cards.json, legends/legends.json and
  * battlefields/battlefields.json, plus each entry's `imageId` so the app can fetch pictures it lacks.
- * Keep the two in step.
+ * Keep the two in step, and raise CardUpdates.FORMAT when the output gains something.
  */
 object CatalogImport {
     /** The three libraries as JSON, ready for [Cards.install], [Legends.install], [Battlefields.install]. */

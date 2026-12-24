@@ -131,9 +131,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun startMatch(s: MatchSetup) {
         setup.value = s
+        clearPending()
         _active.value = Match(format = s.format, myLegend = s.myLegend.trim(), oppLegend = s.oppLegend.trim(), startedAt = now, deck = s.deckId?.let(::deck))
         persist()
     }
+
+    /** Forgets what belongs to the game on the table (a point to put back, battlefields picked for the next game). */
+    private fun clearPending() { _lastRemoved.value = null; _pendingBattlefields.value = emptyMap() }
 
     /** Battlefields picked on the "who goes first" card, for the game about to start. */
     private val _pendingBattlefields = MutableStateFlow<Map<Side, String>>(emptyMap())
@@ -158,10 +162,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Starts the next game with [first] going first (picked on the card, or the dice's winner). */
     fun chooseFirst(first: Side) {
         val m = _active.value ?: return
+        // A second tap (both players at once) finds the game already started.
+        if (MatchRules.current(m) != null || MatchRules.isDecided(m)) return
         val started = MatchRules.startGame(m, first, now)
         val bfs = _pendingBattlefields.value
         _active.value = MatchRules.replaceCurrent(started, started.games.last().copy(battlefields = bfs))
-        _pendingBattlefields.value = emptyMap()
+        clearPending()
         persist()
     }
 
@@ -222,6 +228,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun drawGame() {
         val m = _active.value ?: return
         val g = MatchRules.current(m) ?: return
+        _lastRemoved.value = null // undo now means "take back the draw"
         _active.value = MatchRules.replaceCurrent(m, GameRules.endAsDraw(g, now))
         persist()
     }
@@ -237,6 +244,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             else m?.takeIf { it.id != 0L }?.let { store.delete(it.id) }
             _active.value = null
             _roll.value = null
+            clearPending()
         }
         if (save) selectTab(Tab.Play)
     }
@@ -250,6 +258,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val m = _active.value ?: return@withLock
             store.save(m.copy(endedAt = now))
             _active.value = null
+            clearPending()
         }
         selectTab(Tab.Play)
     }
@@ -335,8 +344,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun editDeck(id: Long, f: (Deck) -> Deck) {
         val cur = deck(id) ?: return
-        val next = f(cur).copy(id = id, updatedAt = now)
-        if (next == cur) return
+        val edited = f(cur)
+        if (edited == cur) return
+        val next = edited.copy(id = id, updatedAt = now)
         _deckDrafts.update { it + (id to next) }
         viewModelScope.launch { deckSaving.withLock { deckStore.save(_deckDrafts.value[id] ?: next) } }
     }

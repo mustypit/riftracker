@@ -6,13 +6,11 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag, e.g. v1.1"
+        description: "Release tag, e.g. v1.4"
         required: true
-        default: "v1.1"
       title:
-        description: "Release title"
+        description: "Release title, e.g. RiftTracker 1.4"
         required: true
-        default: "RiftTracker 1.1"
       run_id:
         description: "Build APK run id (empty = latest successful build on main)"
         required: false
@@ -28,8 +26,9 @@ jobs:
     steps:
       - name: Find the build
         id: build
+        env:
+          RUN: ${{ inputs.run_id }}
         run: |
-          RUN="${{ inputs.run_id }}"
           if [ -z "$RUN" ]; then
             RUN=$(gh run list --workflow build.yml --branch main --status success --limit 1 --json databaseId -q '.[0].databaseId')
           fi
@@ -46,19 +45,22 @@ jobs:
           echo "APK certificate SHA-256: $CERT"
           test "$CERT" = "f3a6406a295f2e5fd75a7706f49dbac721719c57164a3c0e5cf00684e4d84307"
       - name: Publish the release
+        env:
+          TAG: ${{ inputs.tag }}
+          TITLE: ${{ inputs.title }}
+          SHA: ${{ steps.build.outputs.sha }}
         run: |
           APK=$(ls apk/*.apk | head -1)
-          cp "$APK" RiftTracker-${{ inputs.tag }}.apk
+          cp "$APK" "RiftTracker-$TAG.apk"
           cat > notes.md <<'EOF'
           Unofficial Riftbound companion for Android: score counter, match history and stats, card library
-          and deck builder. Not affiliated with Riot Games.
+          with prices, and a deck builder with sample hands and goldfishing. Not affiliated with Riot Games.
 
           **Install:** download `RiftTracker-*.apk` below on your phone, open it, and allow installing from
           your browser or file manager when Android asks. Play Protect may warn about an unknown developer;
           that's normal for apps outside the Play Store.
 
-          Everything stays on your phone: the app has no internet access and no accounts. Later versions
-          install over this one and keep your matches.
+          No ads, no accounts, no tracking: your matches and decks stay on your phone. The app goes online only
+          for card data, pictures and prices (OpenRift). Later versions install over this one and keep your matches.
           EOF
-          gh release create "${{ inputs.tag }}" RiftTracker-${{ inputs.tag }}.apk \
-            --target "${{ steps.build.outputs.sha }}" --title "${{ inputs.title }}" --notes-file notes.md
+          gh release create "$TAG" "RiftTracker-$TAG.apk" --target "$SHA" --title "$TITLE" --notes-file notes.md

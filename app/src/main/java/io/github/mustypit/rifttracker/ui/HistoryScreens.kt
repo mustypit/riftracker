@@ -381,8 +381,9 @@ private fun BattlefieldStatRow(name: String, r: Record) {
     }
 }
 
-/** Name, record and win rate (or how many more matches until there is one). */
-/** A legend's row in the stats; matches without a legend ("") read "No legend", faded, and open nothing. */
+/**
+ * A legend's row in the stats: name, record and win rate (or how many more matches until there is one). Matches without a legend ("") read "No legend", faded, and open nothing.
+ */
 @Composable
 private fun LegendStatRow(s: LegendSummary, vs: Boolean = false, onClick: (() -> Unit)? = null) {
     val none = s.legend.isBlank()

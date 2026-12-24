@@ -57,7 +57,7 @@ import io.github.mustypit.rifttracker.game.DeckRules
 fun BattlefieldThumb(name: String, modifier: Modifier, corner: Int = 10) {
     val context = LocalContext.current
     val bf = Battlefields.byName(name)
-    val art = remember(bf?.id) { bf?.let { BattlefieldArt.get(context, it.id) } }
+    val art = remember(bf?.id, LocalCardData.current) { bf?.let { BattlefieldArt.get(context, it.id) } }
     val shape = RoundedCornerShape(corner.dp)
     if (art != null) {
         Image(art, name, contentScale = ContentScale.Crop, modifier = modifier.clip(shape))

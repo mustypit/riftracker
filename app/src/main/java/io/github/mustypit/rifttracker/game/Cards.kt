@@ -229,6 +229,7 @@ object RulesText {
     data object Exhaust : Part
 
     private val token = Regex(""":rb_([a-z0-9_]+):""")
+    private val arrow = Regex("""\[>](\s*\[>>])?""")
 
     /**
      * OpenRift's markup: `[Keyword]`, `_(reminder text)_` and `:rb_…:` symbols (energy_N, might, exhaust,
@@ -245,6 +246,14 @@ object RulesText {
             when {
                 text.startsWith("_(", i) -> { flush(); reminder = true; buf.append('('); i += 2 }
                 text.startsWith(")_", i) && reminder -> { buf.append(')'); flush(); reminder = false; i += 2 }
+                // "[Reaction][>]": the arrow that ends the printed keyword's tag.
+                arrow.matchAt(text, i) != null -> {
+                    val m = arrow.matchAt(text, i)!!
+                    flush()
+                    // "[Empowered][>][>>][Deathknell]": a keyword inside a keyword.
+                    out += Words(if (m.groupValues[1].isEmpty()) " ›" else " › ", keyword = true, reminder)
+                    i += m.value.length
+                }
                 text[i] == '[' && !keyword -> { flush(); keyword = true; i++ }
                 text[i] == ']' && keyword -> { flush(); keyword = false; i++ }
                 text[i] == ':' && token.matchAt(text, i) != null -> {

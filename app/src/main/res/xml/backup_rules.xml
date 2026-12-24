@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older. Card data and pictures from OpenRift can be downloaded again; left in, they could
+     fill the 25 MB a phone backs up per app, and then matches and decks wouldn't be backed up either. -->
+<full-backup-content>
+    <exclude domain="file" path="openrift" />
+    <exclude domain="file" path="openrift.tmp" />
+    <exclude domain="file" path="openrift-prices.json" />
+    <exclude domain="sharedpref" path="card_updates.xml" />
+</full-backup-content>

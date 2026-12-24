@@ -161,8 +161,10 @@ private enum class Target(val zone: Zone?) {
     EXILE(Zone.EXILE), RUNE_DECK(null), RUNES(null)
 }
 
-/** Where a piece was drawn: its centre and width (root pixels). */
-/** [tilt]: the lifted card's slant, which a drop straightens out; a drop settles a little faster. */
+/**
+ * Where a piece was drawn: its centre and width (root pixels).
+ * [tilt]: the lifted card's slant, which a drop straightens out; a drop settles a little faster.
+ */
 private data class Spot(val center: Offset, val width: Float, val tilt: Float = 0f, val drop: Boolean = false)
 
 /**

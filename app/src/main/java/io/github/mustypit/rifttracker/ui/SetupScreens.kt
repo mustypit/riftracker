@@ -26,7 +26,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,7 +81,7 @@ fun legendNameOf(d: Deck): String =
 @Composable
 private fun DeckSlot(deck: Deck?, legend: String, onClick: () -> Unit, onClear: () -> Unit) {
     val context = LocalContext.current
-    val art = legend.takeIf { it.isNotBlank() }?.let { l -> remember(l) { LegendArt.get(context, Legends.idOf(l)) } }
+    val art = legend.takeIf { it.isNotBlank() }?.let { l -> remember(l, LocalCardData.current) { LegendArt.get(context, Legends.idOf(l)) } }
     Box(
         Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(72.dp).clip(RoundedCornerShape(16.dp)).background(C.Card)
             .border(1.5.dp, if (deck == null && legend.isBlank()) C.Line else C.Ink, RoundedCornerShape(16.dp))
@@ -108,7 +111,7 @@ private fun DeckPicker(vm: MainViewModel, onDeck: (Deck) -> Unit, onJustLegend: 
         HeaderBlock(onBack = onClose) { Text("Your deck", color = Color.White, fontWeight = FontWeight.Black, fontSize = 26.sp) }
         @Composable fun row(d: Deck) {
             val ms = remember(history, d.id) { Stats.deckMatches(history, d.id) }
-            val problem = remember(d) { DeckRules.problems(d).firstOrNull() }
+            val problem = remember(d, LocalCardData.current) { DeckRules.problems(d).firstOrNull() }
             Row(
                 Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.Card)
                     .clickable { onDeck(d) }.semantics(mergeDescendants = true) { contentDescription = "Pick deck ${d.name}" }.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -187,6 +190,9 @@ fun NewMatchScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
 }
 
 /** Enter a past match: the same fields plus each game's result and who went first. */
+/** Keeps a list of picks through a rotation. */
+private fun <T : Any> listStateSaver() = listSaver<SnapshotStateList<T?>, T?>(save = { it.toList() }, restore = { it.toMutableStateList() })
+
 @Composable
 fun LogMatchScreen(vm: MainViewModel) {
     var format by rememberSaveable { mutableStateOf(Format.BO3) }
@@ -196,8 +202,8 @@ fun LogMatchScreen(vm: MainViewModel) {
     val decks by vm.decks.collectAsState()
     val deck = deckId?.let { id -> decks.firstOrNull { it.id == id } }
     var opp by rememberSaveable { mutableStateOf("") }
-    val results = remember { mutableStateListOf<Outcome?>(null, null, null) }
-    val firsts = remember { mutableStateListOf<Side?>(null, null, null) }
+    val results = rememberSaveable(saver = listStateSaver()) { mutableStateListOf<Outcome?>(null, null, null) }
+    val firsts = rememberSaveable(saver = listStateSaver()) { mutableStateListOf<Side?>(null, null, null) }
     val chosen = results.take(format.maxGames).takeWhile { it != null }.filterNotNull()
     val valid = MatchRules.validLog(format, chosen)
     var pick by rememberSaveable { mutableStateOf<Pick?>(null) }

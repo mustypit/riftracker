@@ -41,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -75,6 +76,12 @@ import io.github.mustypit.rifttracker.game.Domain
 import io.github.mustypit.rifttracker.game.Printing
 import io.github.mustypit.rifttracker.game.RulesText
 import java.util.concurrent.Executors
+
+/**
+ * Goes up when new card data or prices are installed. Static, so a change redraws every screen (the libraries
+ * are plain objects Compose can't watch) while remembered state stays. Use it as a key for remembered lookups.
+ */
+val LocalCardData = staticCompositionLocalOf { 0 }
 
 // Card pictures and printed symbols, shared by the card library, the card page and the deck screens.
 

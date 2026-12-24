@@ -213,4 +213,20 @@ class DecksTest {
         assertEquals(listOf("Not A Card"), missing)
         assertNull("no legend, no deck", DeckRules.fromText("3 Kai'Sa, Survivor", "x").first)
     }
+
+    /** Lists as people paste them: curly apostrophes, headers on their own line, runes among the cards, silly numbers. */
+    @Test
+    fun pastedListsAreForgiving() {
+        val (d, unknown) = DeckRules.fromText(
+            "Legend:\n1 Daughter of the Void\n\nChampion:\n1 Kai\u2019Sa, Survivor\n\nMainDeck:\n2 Kai\u2019Sa, Survivor\n7 Fury Rune\n5 Mind Rune\n\nBattlefields:\n1 Nowhere At All", "x",
+        )
+        assertEquals(legend.slug, d!!.legend); assertEquals(champion.slug, d.champion)
+        assertEquals("the champion is one of the main deck's copies", 3, d.count(champion.slug))
+        assertEquals("runes aren't main deck cards", setOf(champion.slug), d.main.keys)
+        assertEquals(7, d.runesOf(Domain.FURY)); assertEquals(5, d.runesOf(Domain.MIND))
+        assertEquals(listOf("Nowhere At All"), unknown)
+        // Too big a number to read is not a card line, and never a crash.
+        val (_, odd) = DeckRules.fromText("Legend: Daughter of the Void\n99999999999 Kai'Sa, Survivor", "x")
+        assertEquals(listOf("99999999999 Kai'Sa, Survivor"), odd)
+    }
 }

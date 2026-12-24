@@ -40,6 +40,8 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import io.github.mustypit.rifttracker.data.AppDb
 import io.github.mustypit.rifttracker.data.MatchStore
+import androidx.lifecycle.ViewModelProvider
+import org.junit.Assert.assertFalse
 import io.github.mustypit.rifttracker.game.Format
 import io.github.mustypit.rifttracker.game.Game
 import io.github.mustypit.rifttracker.game.Match
@@ -404,6 +406,92 @@ open class AppTest {
         click("SAVE MATCH")
         rule.waitUntil(10_000) { saved().isNotEmpty() }
         assertEquals(Outcome.DRAW, MatchRules.result(saved().single()))
+    }
+
+    private fun vm(f: (MainViewModel) -> Unit) { scenario!!.onActivity { f(ViewModelProvider(it)[MainViewModel::class.java]) }; rule.waitForIdle() }
+
+    /** What's waiting for an undo, or picked for the next game, never reaches another game or match. */
+    @Test
+    fun nothingCarriesOverToAnotherGame() {
+        launch()
+        rule.waitFor("Log a past match")
+        val setup = MatchSetup(Format.BO3, "Ahri", "Jinx", null)
+        fun MainViewModel.points() = active.value!!.games.last().events.size
+        // A point taken off, then a draw: undo takes back the draw, not the point.
+        vm { it.startMatch(setup); it.chooseFirst(Side.ME); it.addPoint(Side.ME, PointKind.HOLD); it.removePointAt(Side.ME, 0) }
+        vm {
+            val before = it.points()
+            it.drawGame(); it.undo()
+            assertFalse("the draw is undone", it.active.value!!.games.last().isOver)
+            assertEquals("the point stays off", before, it.points())
+        }
+        // Taken off in game 1, undo in game 2: back to who goes first, no point from game 1.
+        vm {
+            it.addPoint(Side.ME, PointKind.HOLD); it.removePointAt(Side.ME, 0)
+            it.drawGame(); it.chooseFirst(Side.OPP); it.undo()
+            assertEquals(1, it.active.value!!.games.size)
+        }
+        // Both players tapping at once starts one game.
+        vm { it.chooseFirst(Side.ME); it.chooseFirst(Side.OPP); assertEquals(2, it.active.value!!.games.size) }
+        // A battlefield picked for a game that was never started isn't brought to the next match.
+        vm { it.pickPendingBattlefield(Side.ME, "Altar of Blood"); it.abandonMatch() }
+        rule.waitFor("Log a past match")
+        vm {
+            it.startMatch(setup); it.chooseFirst(Side.ME)
+            assertTrue(it.active.value!!.games.last().battlefields.isEmpty())
+        }
+    }
+
+    /** New cards or prices arriving while the app is open show up without losing what was being filled in. */
+    @Test
+    fun newCardDataKeepsWhatWasOnScreen() {
+        launch()
+        rule.waitFor("Log a past match")
+        pickLegend("Your legend", "Garen")
+        rule.runOnUiThread { CardUpdates.version.value++ }; rule.waitForIdle()
+        rule.onNode(hasText("Garen")).assertExists()
+        // The library shows the new data.
+        click("Cards")
+        rule.waitFor("CARDS", substring = true)
+        val name = Cards.search(CardQuery()).first().name
+        val json = context.assets.open("cards/cards.json").bufferedReader().use { it.readText() }
+        try {
+            rule.runOnUiThread { Cards.install(json.replace("\"$name\"", "\"Aaa New Name\"")); CardUpdates.version.value++ }
+            rule.waitForIdle()
+            rule.waitUntilAtLeastOneExists(hasContentDescription("Card Aaa New Name"), 5_000)
+        } finally { Cards.install(json) }
+    }
+
+    /** Filters set in the library don't hide everything on a deck's add-cards page. */
+    @Test
+    fun libraryFiltersStayOutOfTheDeck() {
+        launch()
+        rule.waitFor("Log a past match")
+        val deck = DeckRules.newDeck(Cards.bySlug("iron-revenant")!!, Cards.bySlug("mordekaiser-twice-slain")!!, "My deck")
+        val id = runBlocking(Dispatchers.IO) { DeckStore(AppDb.get(context).decks()).save(deck) }.id
+        click("Cards")
+        click("Legends")
+        rule.waitFor("CARDS", substring = true)
+        vm { it.selectTab(Tab.Decks); it.push(Screen.DeckDetail(id)); it.push(Screen.DeckAddCards(id)) }
+        rule.onNode(hasText("No cards")).assertDoesNotExist()
+        // Its own search stays while a card page is open on top, and the library keeps its filter.
+        type("Search cards", "a")
+        vm { it.push(Screen.CardDetail("iron-revenant")) }
+        vm { it.back() }
+        rule.onNode(hasSetTextAction() and hasText("a")).assertExists()
+        vm { it.selectTab(Tab.Cards); assertEquals(CardType.LEGENDS, it.cardSearch.value.type); assertEquals("", it.cardSearch.value.text) }
+    }
+
+    /** An edit that changes nothing doesn't count as one (decks are listed by their last edit). */
+    @Test
+    fun anEditThatChangesNothingIsNotAnEdit() {
+        launch()
+        rule.waitFor("Log a past match")
+        val store = DeckStore(AppDb.get(context).decks())
+        val id = runBlocking(Dispatchers.IO) { store.save(DeckRules.newDeck(Cards.bySlug("iron-revenant")!!, Cards.bySlug("mordekaiser-twice-slain")!!).copy(updatedAt = 5)) }.id
+        click("Decks")
+        rule.waitFor("deck", substring = true)
+        vm { m -> m.editDeck(id) { it }; assertEquals(5L, m.deck(id)!!.updatedAt) }
     }
 
     /**

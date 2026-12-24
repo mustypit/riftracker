@@ -34,7 +34,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import io.github.mustypit.rifttracker.data.CardUpdates
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
-import androidx.compose.runtime.key
+import androidx.compose.runtime.CompositionLocalProvider
 
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
@@ -52,9 +52,9 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.DARK -> true
             }
             val accent by vm.settings.accent.collectAsState()
-            // New card data from OpenRift redraws the app with it.
+            // New card data or prices from OpenRift redraw everything, without losing what's on screen.
             val cards by CardUpdates.version.collectAsState()
-            RiftTheme(dark, accent) { key(cards) { AppShell(vm) } }
+            RiftTheme(dark, accent) { CompositionLocalProvider(LocalCardData provides cards) { AppShell(vm) } }
         }
     }
 

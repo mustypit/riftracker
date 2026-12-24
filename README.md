@@ -31,7 +31,8 @@ match, browse the cards and build decks. Not affiliated with Riot Games.
   practice board.
 - Light and dark themes, your choice of accent colour, smooth sliding screens.
 - No ads, no account, no tracking: your matches and decks stay on your phone. The app goes online
-  only to fetch card data, pictures and prices from OpenRift.
+  only to fetch card data, pictures and prices from OpenRift. (If your phone's own Google backup is on,
+  Android includes them in it, like any app's data.)
 
 ## Install
 

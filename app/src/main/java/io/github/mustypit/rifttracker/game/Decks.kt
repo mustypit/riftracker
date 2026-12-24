@@ -282,50 +282,61 @@ object DeckRules {
         val side = linkedMapOf<String, Int>()
         val maybe = linkedMapOf<String, Int>()
         var section = "main"
+        // The chosen champion under a heading of its own, as some sites list it: its copy isn't among the main deck's.
+        var championApart = false
         val line = Regex("""^(\d+)\s*x?\s+(.+)$""", RegexOption.IGNORE_CASE)
         fun card(n: String) = Cards.all.firstOrNull { it.name.equals(n.trim(), ignoreCase = true) }
+        fun rune(n: String) = Domain.entries.firstOrNull { n.startsWith(it.name, ignoreCase = true) }
         for (raw in text.lines()) {
-            val l = raw.trim()
+            val l = raw.trim().replace(Regex("[\u2018\u2019\u02BC]"), "'")
             if (l.isEmpty()) continue
             val lower = l.lowercase()
-            when {
-                lower.startsWith("legend:") -> { legend = card(l.substringAfter(":")); if (legend == null) unknown += l.substringAfter(":").trim(); continue }
-                lower.startsWith("champion:") -> { champion = card(l.substringAfter(":")); if (champion == null) unknown += l.substringAfter(":").trim(); continue }
-                lower.trimEnd(':').let { it == "main deck" || it == "main" || it == "deck" } -> { section = "main"; continue }
-                lower.trimEnd(':').let { it == "runes" || it == "rune deck" } -> { section = "runes"; continue }
-                lower.trimEnd(':').let { it == "battlefields" || it == "battlefield" } -> { section = "fields"; continue }
-                lower.trimEnd(':').let { it == "sideboard" || it == "side" || it == "side deck" } -> { section = "side"; continue }
-                lower.trimEnd(':').let { it == "maybeboard" || it == "maybe" || it == "considering" } -> { section = "maybe"; continue }
+            val heading = when (lower.trimEnd(':').trim()) {
+                "legend" -> "legend"
+                "champion", "chosen champion" -> "champion"
+                "main deck", "maindeck", "main", "deck" -> "main"
+                "runes", "rune deck", "rune pool" -> "runes"
+                "battlefields", "battlefield" -> "fields"
+                "sideboard", "side", "side deck" -> "side"
+                "maybeboard", "maybe", "considering" -> "maybe"
+                else -> null
             }
+            if (heading != null) { section = heading; continue }
+            if (lower.startsWith("legend:")) { legend = card(l.substringAfter(":")); if (legend == null) unknown += l.substringAfter(":").trim(); continue }
+            if (lower.startsWith("champion:")) { champion = card(l.substringAfter(":")); if (champion == null) unknown += l.substringAfter(":").trim(); continue }
             val m = line.find(l)
-            val (n, cardName) = if (m != null) m.groupValues[1].toInt() to m.groupValues[2] else 1 to l
+            // A number too long to read isn't a count.
+            val count = if (m == null) 1 else m.groupValues[1].toIntOrNull()?.coerceAtMost(MAX_LISTED)
+            if (count == null) { unknown += l; continue }
+            val n: Int = count
+            val cardName = (m?.groupValues?.get(2) ?: l).trim()
+            val c = card(cardName)
             when (section) {
-                "runes" -> {
-                    val d = Domain.entries.firstOrNull { cardName.lowercase().startsWith(it.name.lowercase()) }
-                    if (d != null) runes[d.name] = (runes[d.name] ?: 0) + n else unknown += cardName
-                }
-                "fields" -> fields += cardName.trim()
+                "runes" -> rune(cardName).let { d -> if (d != null) runes[d.name] = (runes[d.name] ?: 0) + n else unknown += cardName }
+                "fields" -> battlefieldCard(cardName).let { f -> if (f != null) fields += f.name else unknown += cardName }
                 "side", "maybe" -> {
-                    val c = card(cardName)
                     val into = if (section == "side") side else maybe
-                    if (c == null) unknown += cardName.trim() else into[c.slug] = (into[c.slug] ?: 0) + n
+                    if (c == null) unknown += cardName else into[c.slug] = (into[c.slug] ?: 0) + n
                 }
-                else -> {
-                    val c = card(cardName)
-                    when {
-                        c == null -> unknown += cardName.trim()
-                        c.type == "legend" -> legend = c
-                        c.type == "battlefield" -> fields += c.name
-                        else -> main[c.slug] = (main[c.slug] ?: 0) + n
-                    }
+                else -> when {
+                    c == null -> unknown += cardName
+                    c.type == "legend" -> legend = c
+                    c.type == "battlefield" -> fields += c.name
+                    c.type == "rune" -> rune(c.name)?.let { d -> runes[d.name] = (runes[d.name] ?: 0) + n }
+                    section == "champion" && champion == null -> { champion = c; championApart = true }
+                    else -> main[c.slug] = (main[c.slug] ?: 0) + n
                 }
             }
         }
         val leg = legend ?: return null to unknown
         val champ = champion ?: champions(leg).firstOrNull { main.containsKey(it.slug) }
-        if (champ != null && !main.containsKey(champ.slug)) main[champ.slug] = 1
+        // Unless the main deck is already full without it, the champion listed apart is one more copy.
+        if (champ != null && (!main.containsKey(champ.slug) || championApart && main.values.sum() < MAIN_SIZE)) main[champ.slug] = (main[champ.slug] ?: 0) + 1
         return Deck(name = name, legend = leg.slug, champion = champ?.slug, main = main, runes = runes, battlefields = fields, side = side, maybe = maybe) to unknown
     }
+
+    /** More copies than this on one line is a typo, not a deck. */
+    private const val MAX_LISTED = 99
 
     /** A new deck: legend and champion (one copy in the main deck), runes split 6 · 6. */
     fun newDeck(legend: Card, champion: Card, name: String = "${championTag(legend) ?: legend.name} deck"): Deck =

@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -66,24 +67,35 @@ private val tilePalette = listOf(
     Color(0xFFE85CC8) to Color(0xFFFF6B4A), Color(0xFF8BD450) to Color(0xFF21C4A7),
 )
 
-/** Art from an assets folder, loaded once per id; null when there's none. */
+/** Art from an assets folder, loaded once per id and size; null when there's none. */
 internal open class AssetArt(private val folder: String) {
-    private val cache = HashMap<String, ImageBitmap?>()
+    private val cache = HashMap<Pair<String, Int>, ImageBitmap?>()
     private var files: Set<String>? = null
     private var dataVersion = 0
 
-    fun get(context: Context, id: String): ImageBitmap? {
+    /**
+     * [px]: how large it's drawn (its shorter side), for small tiles. The picture is then decoded at a half, a
+     * quarter… of its size, never below [px]: a list of legends takes a fraction of the time and memory.
+     */
+    fun get(context: Context, id: String, px: Int = Int.MAX_VALUE): ImageBitmap? {
         // New card data may have brought art for legends or battlefields that had none.
         CardUpdates.version.value.let { v -> if (v != dataVersion) { dataVersion = v; cache.values.removeAll { it == null } } }
-        return load(context, id)
+        val sample = when { px <= SHORT_SIDE / 4 -> 4; px <= SHORT_SIDE / 2 -> 2; else -> 1 }
+        return load(context, id, sample)
     }
 
-    private fun load(context: Context, id: String): ImageBitmap? = cache.getOrPut(id) {
+    private fun load(context: Context, id: String, sample: Int): ImageBitmap? = cache.getOrPut(id to sample) {
+        val options = BitmapFactory.Options().apply { inSampleSize = sample }
         val names = files ?: (context.assets.list(folder)?.toSet() ?: emptySet()).also { files = it }
         val file = listOf("webp", "png", "jpg").map { "$id.$it" }.firstOrNull { it in names }
             // Not bundled: art for a newer legend or battlefield, downloaded from OpenRift.
-            ?: return@getOrPut CardUpdates.art(context, folder, id)?.let { f -> BitmapFactory.decodeFile(f.path)?.asImageBitmap() }
-        context.assets.open("$folder/$file").use { BitmapFactory.decodeStream(it) }?.asImageBitmap()
+            ?: return@getOrPut CardUpdates.art(context, folder, id)?.let { f -> BitmapFactory.decodeFile(f.path, options)?.asImageBitmap() }
+        context.assets.open("$folder/$file").use { BitmapFactory.decodeStream(it, null, options) }?.asImageBitmap()
+    }
+
+    private companion object {
+        /** Legend art is 595 × 633 (the importer's crop). */
+        const val SHORT_SIDE = 595
     }
 }
 
@@ -95,7 +107,8 @@ internal object BattlefieldArt : AssetArt("battlefields")
 fun LegendAvatar(name: String, size: Dp, modifier: Modifier = Modifier, corner: Dp = size / 4) {
     val context = LocalContext.current
     val legend = Legends.byName(name)
-    val art = remember(legend?.id) { legend?.let { LegendArt.get(context, it.id) } }
+    val px = with(LocalDensity.current) { size.roundToPx() }
+    val art = remember(legend?.id, px, LocalCardData.current) { legend?.let { LegendArt.get(context, it.id, px) } }
     val shape = RoundedCornerShape(corner)
     if (name.isBlank()) {
         // Played without a legend.

@@ -49,9 +49,9 @@ report as artifacts.
 | `data/MigrationTest` | A version-1 database keeps its matches when the decks table is added |
 | `game/CatalogImportTest` | OpenRift's catalog (sample fixture) to the app's libraries: original normal printing, other printings' codes, bans, straight apostrophes, legends named for their champion, battlefields, image ids |
 | `game/PricesTest` | Price history: OpenRift's format, low else market, ranges back from the newest day, change, bad answers |
-| `data/CardUpdatesTest` | In-app updates with a fake network: saved and installed, at most hourly, ETag and 304, "Check now", failures and too-little data keep the current data, pictures fetched once (404s not retried), new legend art cropped, price history once a day |
+| `data/CardUpdatesTest` | In-app updates with a fake network: downloaded again after a format change, finishing when the screen closes, a broken saved file, saved and installed, at most hourly, ETag and 304, "Check now", failures and too-little data keep the current data, pictures fetched once (404s not retried), new legend art cropped, price history once a day |
 | `stats/StatsTest` | Win rate (draw = a third), legends and opponents, decks, best run, going first vs second, evenings and months, periods |
-| `ui/AppTest` | Real app on Robolectric with a fixed clock: a full best-of-3 played through the counter, the dice, undo, restart mid-match (saved state), the match menu, abandon (discard, or save with the rest "not played"), draw, history and stats screens, logging a past match, card library and filters, deck builder (views, runes, battlefields, sideboard/maybe, deck codes, banned cards), decks in matches, the deck tray (views, grouping, fan-out, drags), sample hand and mulligan, goldfishing (drags, motion measured frame by frame in `goldfishMotion`: drops glide from the finger, glides steady and never frozen, no stop-and-go or overshoot while the hand reflows, readied cards stay put, units entering exhausted, legend and champion zones, tap, hold menu, rune recycling and channeling, next turn, undo, a raised card in a big hand, battlefields, leaving), settings and accent, empty states; screenshots of each, and animation frames for GIFs. `AppDarkTest` reruns it all in dark mode |
+| `ui/AppTest` | Real app on Robolectric with a fixed clock: a full best-of-3 played through the counter, the dice, undo, restart mid-match (saved state), the match menu, abandon (discard, or save with the rest "not played"), draw, history and stats screens, logging a past match, card library and filters, nothing carried over between games and matches, new card data keeping what's on screen, deck builder (views, runes, battlefields, sideboard/maybe, deck codes, banned cards), decks in matches, the deck tray (views, grouping, fan-out, drags), sample hand and mulligan, goldfishing (drags, motion measured frame by frame in `goldfishMotion`: drops glide from the finger, glides steady and never frozen, no stop-and-go or overshoot while the hand reflows, readied cards stay put, units entering exhausted, legend and champion zones, tap, hold menu, rune recycling and channeling, next turn, undo, a raised card in a big hand, battlefields, leaving), settings and accent, empty states; screenshots of each, and animation frames for GIFs. `AppDarkTest` reruns it all in dark mode |
 
 Robolectric quirk: at phone sizes, **dialogs containing a text field never go idle**. The app has
 none: setup forms and the legend picker are screens/overlays, not dialogs. Dialogs without text fields
@@ -96,7 +96,12 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   User-Agent with the app and a contact (`RiftTracker/<version> (+https://github.com/mustypit/riftracker)`,
   owner's choice: no email), keep traffic light, **don't mirror images in bulk** (the weekly importer now
   only fetches new or changed pictures, by imageId). Settings: one row "Updated today · Check now".
-  Failures keep the current data. Tests use `CardUpdates.fetch` fakes (AppTest answers 304);
+  Failures keep the current data (an unreadable saved file falls back to the bundled one), and a check that has
+  started always finishes, also when the screen closes. **Raise `CardUpdates.FORMAT` whenever `CatalogImport` writes
+  something new**: phones then download the catalog again instead of getting a 304 without the new fields. New data
+  redraws the app through `LocalCardData` (a static CompositionLocal): remembered state stays, so **use it as a key
+  for any remembered lookup** in the libraries (art, problems, codes). (`key(version)` threw away half-filled
+  screens.) `res/xml/` keeps the downloads out of Android's backup (25 MB per app). Tests use `CardUpdates.fetch` fakes (AppTest answers 304);
   `CardUpdatesTest`, `CatalogImportTest` (fixture `test/resources/openrift/catalog_sample.json`).
 - **Printings** (owner's flow): `Card.printings` = every English printing with a picture (one per picture;
   `kind` normal/altart/overnumbered/signed/promo), the shown one first. The library shows each card's **newest
@@ -151,7 +156,7 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   Might tile, rules text with inline symbols, keywords, then set · number · rarity · artist. No
   horizontal strips of cards (owner: too many cards). Images decode on a background pool and are handed
   back on the main thread (`CardArt`; resuming a coroutine after `withContext(IO)` broke Compose tests).
-  Search state and scroll live in `MainViewModel`. Lookups go through indexes built in
+  Search state and scroll live in `MainViewModel`; a deck's add-cards page has a search of its own (`vm.kept`). Lookups go through indexes built in
   `Cards.install` (`bySlug`, `battlefield(name)`, `byCode(code)`): never scan `Cards.all` per item in
   UI code. `CardArt` caches decoded pictures by memory (an eighth of the heap); `CardThumb` is the
   zoomed artwork square for list rows. Symbols: `ui/RiftSymbols.kt`, generated from

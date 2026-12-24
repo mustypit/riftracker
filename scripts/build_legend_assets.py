@@ -191,7 +191,7 @@ TOKEN = re.compile(r":rb_[a-z0-9_]+:")
 
 def write_cards(catalog):
     """
-    The card library: every card's original normal printing as assets/cards/cards.json, and its
+    The card library: every card's newest normal printing as assets/cards/cards.json, and its
     whole-card image as assets/cards/<slug>.webp. CARD_IMAGES_LIMIT=n (env) saves images for an
     even sample of n cards only (for trying things out).
     """

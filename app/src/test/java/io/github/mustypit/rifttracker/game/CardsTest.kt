@@ -115,6 +115,8 @@ class CardsTest {
         assertTrue(RulesText.Rune(Domain.FURY) in parts)
         assertTrue(RulesText.Rune(null) in parts)
         assertTrue(RulesText.Exhaust in parts && RulesText.Might in parts)
+        assertEquals("Reaction › Kill this", RulesText.parse("[Reaction][>] Kill this").joinToString("") { (it as RulesText.Words).text })
+        assertEquals("Empowered › Deathknell › Draw", RulesText.parse("[Empowered][>][>>][Deathknell][>] Draw").joinToString("") { (it as RulesText.Words).text })
         assertFalse("no raw codes left", parts.filterIsInstance<RulesText.Words>().any { ":rb_" in it.text })
         // Every symbol on every shipped card is one we can draw.
         val leftovers = Cards.all.filter { c -> RulesText.parse(c.text).filterIsInstance<RulesText.Words>().any { ":rb_" in it.text } }

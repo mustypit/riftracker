@@ -11,6 +11,7 @@ import io.github.mustypit.rifttracker.game.Legends
 import io.github.mustypit.rifttracker.game.PriceHistory
 import io.github.mustypit.rifttracker.game.Prices
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -43,6 +44,11 @@ object CardUpdates {
     private const val MEDIA = "https://openrift.app/media/cards/"
     const val USER_AGENT_CONTACT = "+https://github.com/mustypit/riftracker"
     private const val CHECK_EVERY_MS = 60 * 60 * 1000L
+    /**
+     * Raise this whenever [CatalogImport] writes something new. Data saved by an app with another number is
+     * downloaded again in full: with its ETag, OpenRift would answer "not modified" and the new fields never come.
+     */
+    const val FORMAT = 1
     /** Fewer than these means something's off upstream: keep what we have. */
     var minLegends = 20
     var minCards = 500
@@ -81,11 +87,14 @@ object CardUpdates {
     fun installStartup(context: Context) {
         userAgent = "RiftTracker/${versionName(context)} ($USER_AGENT_CONTACT)"
         val saved = dir(context)
-        fun read(asset: String, file: String) =
-            File(saved, file).takeIf { it.exists() }?.readText() ?: runCatching { context.assets.open(asset).bufferedReader().use { it.readText() } }.getOrNull()
-        read("legends/legends.json", "legends.json")?.let { runCatching { Legends.install(it) } }
-        read("cards/cards.json", "cards.json")?.let { runCatching { Cards.install(it) } }
-        read("battlefields/battlefields.json", "battlefields.json")?.let { runCatching { Battlefields.install(it) } }
+        fun load(asset: String, file: String, install: (String) -> Unit) {
+            val done = File(saved, file).exists() && runCatching { install(File(saved, file).readText()) }.isSuccess
+            // Nothing saved, or it can't be read: what the app shipped with.
+            if (!done) runCatching { install(context.assets.open(asset).bufferedReader().use { it.readText() }) }
+        }
+        load("legends/legends.json", "legends.json", Legends::install)
+        load("cards/cards.json", "cards.json", Cards::install)
+        load("battlefields/battlefields.json", "battlefields.json", Battlefields::install)
         File(context.filesDir, "openrift-prices.json").takeIf { it.exists() }?.let { f -> runCatching { Prices.byPrinting = Prices.parse(f.readText()) } }
         val p = prefs(context)
         _status.value = Status(p.getLong("updatedAt", 0L).takeIf { it > 0 })
@@ -93,19 +102,23 @@ object CardUpdates {
 
     /**
      * Checks OpenRift for new card data, unless the last check was under an hour ago ([force] skips
-     * that, for "Check now"). Never throws; on failure the current data stays.
+     * that, for "Check now"). Never throws; on failure the current data stays. Once started it runs to
+     * the end, also when the screen that asked goes away (rotating the phone, leaving Settings).
      */
-    suspend fun check(context: Context, now: Long, force: Boolean = false) = lock.withLock {
+    suspend fun check(context: Context, now: Long, force: Boolean = false) = withContext(NonCancellable) { lock.withLock { checkLocked(context, now, force) } }
+
+    private suspend fun checkLocked(context: Context, now: Long, force: Boolean) {
         val p = prefs(context)
         val last = p.getLong("checkedAt", -1L)
-        if (!force && last >= 0 && now - last < CHECK_EVERY_MS) return@withLock
+        val sameFormat = p.getInt("format", 0) == FORMAT
+        if (!force && sameFormat && last >= 0 && now - last < CHECK_EVERY_MS) return
         _status.value = _status.value.copy(checking = true, failed = false)
         val ok = runCatching {
             withContext(Dispatchers.IO) {
                 val headers = buildMap {
                     put("User-Agent", userAgent)
                     // Only send the ETag if the data it describes is still on the phone.
-                    if (File(dir(context), "cards.json").exists()) p.getString("etag", null)?.let { put("If-None-Match", it) }
+                    if (sameFormat && File(dir(context), "cards.json").exists()) p.getString("etag", null)?.let { put("If-None-Match", it) }
                 }
                 val r = fetch(CATALOG_URL, headers)
                 when (r.code) {
@@ -116,7 +129,7 @@ object CardUpdates {
                     val result = CatalogImport.parse(r.body!!.decodeToString())
                     check(result.legendCount >= minLegends && result.cardCount >= minCards) { "too little data" }
                     save(context, result)
-                    p.edit().putString("etag", r.etag).putLong("updatedAt", now).apply()
+                    p.edit().putString("etag", r.etag).putLong("updatedAt", now).putInt("format", FORMAT).apply()
                     result
                 }
             }?.let { result ->

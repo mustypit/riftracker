@@ -90,6 +90,7 @@ import io.github.mustypit.rifttracker.data.CardUpdates
 import io.github.mustypit.rifttracker.game.Board
 import io.github.mustypit.rifttracker.game.Card
 import io.github.mustypit.rifttracker.game.CardQuery
+import kotlinx.coroutines.flow.MutableStateFlow
 import io.github.mustypit.rifttracker.game.CardSort
 import io.github.mustypit.rifttracker.game.CardType
 import io.github.mustypit.rifttracker.game.Cards
@@ -136,8 +137,12 @@ private val typeLabel = mapOf("unit" to "Unit", "spell" to "Spell", "gear" to "G
 
 @Composable
 fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? = null) {
-    val q by vm.cardSearch.collectAsState()
-    val filtersOpen by vm.cardFiltersOpen.collectAsState()
+    // A deck's add-cards page has filters of its own: one set in the library (a type or domain the deck can't
+    // hold) would leave it empty.
+    val search = if (deckId == null) vm.cardSearch else remember(deckId) { vm.kept(Screen.DeckAddCards(deckId), "search") { MutableStateFlow(CardQuery()) } }
+    val filters = if (deckId == null) vm.cardFiltersOpen else remember(deckId) { vm.kept(Screen.DeckAddCards(deckId), "filters") { MutableStateFlow(false) } }
+    val q by search.collectAsState()
+    val filtersOpen by filters.collectAsState()
     // Adding cards to a deck: the same library, limited to cards the deck may hold; tap adds a copy.
     val drafts by vm.deckDrafts.collectAsState()
     val allDecks by vm.decks.collectAsState()
@@ -171,8 +176,8 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
         }
         drag = null
     }
-    fun update(f: (CardQuery) -> CardQuery) { vm.cardSearch.value = f(vm.cardSearch.value) }
-    BackHandler(enabled = filtersOpen) { vm.cardFiltersOpen.value = false }
+    fun update(f: (CardQuery) -> CardQuery) { search.value = f(search.value) }
+    BackHandler(enabled = filtersOpen) { filters.value = false }
     // Scrolling back up brings the search bar down over the grid; scrolling on down tucks it away.
     var barShown by remember { mutableStateOf(false) }
     val headerGone by remember { derivedStateOf { grid.firstVisibleItemIndex > 0 } }
@@ -231,7 +236,7 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
                             Text(
                                 "+ Filters", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = C.Ink,
                                 modifier = Modifier.clip(RoundedCornerShape(10.dp)).border(1.5.dp, C.Line, RoundedCornerShape(10.dp))
-                                    .clickable { vm.cardFiltersOpen.value = true }.padding(horizontal = 12.dp, vertical = 7.dp),
+                                    .clickable { filters.value = true }.padding(horizontal = 12.dp, vertical = 7.dp),
                             )
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -318,7 +323,7 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
                         RiftTextField("Search cards", q.text, { t -> update { it.copy(text = t) } }, Modifier.weight(1f), onHeader = true)
                         Box(
                             Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.12f))
-                                .clickable { vm.cardFiltersOpen.value = true }.semantics { contentDescription = "Filters" },
+                                .clickable { filters.value = true }.semantics { contentDescription = "Filters" },
                             contentAlignment = Alignment.Center,
                         ) { Icon(RiftIcons.Sort, null, tint = Color.White, modifier = Modifier.size(22.dp)) }
                     }
@@ -326,7 +331,7 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
                 }
             }
         }
-        if (filtersOpen) FilterSheet(q, results.size, ::update) { vm.cardFiltersOpen.value = false }
+        if (filtersOpen) FilterSheet(q, results.size, ::update) { filters.value = false }
     }
 }
 
