@@ -26,6 +26,7 @@ jobs:
         run: |
           pip install --quiet pillow
           python3 scripts/build_legend_assets.py --fetch
+          python3 scripts/build_card_prints.py
       - name: Commit if anything changed
         id: commit
         run: |

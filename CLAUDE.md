@@ -13,13 +13,15 @@ The README is the public description: keep it in step with the features.
   hole, keyboard, backup. Use it after changes to those. It's far too slow to judge animation smoothness. Found this
   way (Dec 2026): a black clock on the black headers, and IMPORT hidden behind the keyboard.
 - The Android SDK needs `dl.google.com` (SDK downloads and Google's Maven repo). The **gps_tracker**
-  cloud environment allows it; the Default one doesn't. If `/opt/android-sdk` is missing, install it:
+  and Default cloud environments allow it. If `/opt/android-sdk` is missing, install it:
   ```bash
   mkdir -p /opt/android-sdk/cmdline-tools && cd /tmp && curl -sSfLO https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip && unzip -q commandlinetools-linux-13114758_latest.zip -d /opt/android-sdk/cmdline-tools && mv /opt/android-sdk/cmdline-tools/cmdline-tools /opt/android-sdk/cmdline-tools/latest
   yes | /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null; /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
   echo "sdk.dir=/opt/android-sdk" > local.properties
   ```
-- Maven Central answers **429 Too Many Requests** to these machines. Always:
+- Maven Central answers **429 Too Many Requests** to these machines, sometimes for most of a day, and then also 404 for files it
+  has. Google's mirror (`https://maven-central.storage-download.googleapis.com/maven2`) works: put it in place of Central with
+  an init script in `~/.gradle/init.d/` (the script below already uses it). Always:
   1. `scripts/fetch-robolectric-runtime.sh` once per machine: curl-downloads (resumable, retried)
      the Robolectric Android runtimes into `app/build/robolectric-runtime/` and the ~160 MB
      graphics runtime into `~/.m2/repository`. `settings.gradle.kts` takes that one module from
@@ -51,12 +53,15 @@ No minification.
 | `game/GoldfishTest` | Goldfish: start from the kept hand (legend and champion in their own zones, 2 runes), cards move anywhere and only once, land between others and zones rearrange, recycling to the bottom of the deck, the legend stays and only the champion goes back to its zone, units come in exhausted and moving exhausts them, exhaust/ready and buffs only on the board, exile, predicting (top of deck, recycle within the deck), draw, next turn (ready, channel 2, draw 1), runes exhaust, recycle to the bottom and channel by hand, points 0–8, battlefields per side |
 | `game/DeckCodesTest` | Deck codes: Piltover Archive's golden fixtures (encode and decode, v3–v6), the README deck, our decks round trip, alt-art codes |
 | `game/DiceTest` | The d20 for who goes first: geometry, fair results (chi² over 100,000 rolls, either player first half the time), every throw lands flat with the drawn number up and stays on screen |
-| `data/MigrationTest` | A version-1 database keeps its matches when the decks table is added |
+| `data/BackupTest` | Backup file: round trip onto a new phone, restoring adds only what's missing (nothing on the phone changes, deleted decks get their matches back, clashing ids, the collection never counted twice), damaged, foreign, huge, older and newer files, a restore failing halfway adds nothing |
+| `game/CollectionTest` | Collection: copies per printing and card, value, progress per set; the scanner's frames to cards (once until it leaves, second copies), the scanned list (counts, switching printings) |
+| `data/CardPrintsTest` | Scanner against all shipped card pictures: the shipped prints cover every printing and equal what the phone makes, the phone's own for new cards, made-up photos (tilted, tinted, noisy, upside down, battlefields) never give a wrong card, an empty table and noise give none |
+| `data/MigrationTest` | A version-1 database keeps its matches when the decks table is added; a version-2 one keeps matches and decks when the collection is |
 | `game/CatalogImportTest` | OpenRift's catalog (sample fixture) to the app's libraries: original normal printing, other printings' codes, bans, straight apostrophes, legends named for their champion, battlefields, image ids |
 | `game/PricesTest` | Price history: OpenRift's format, low else market, ranges back from the newest day, change, bad answers |
 | `data/CardUpdatesTest` | In-app updates with a fake network: downloaded again after a format change, finishing when the screen closes, a broken saved file, saved and installed, at most hourly, ETag and 304, "Check now", failures and too-little data keep the current data, pictures fetched once (404s not retried), new legend art cropped, price history once a day |
 | `stats/StatsTest` | Win rate (draw = a third), legends and opponents, decks, best run, going first vs second, evenings and months, periods |
-| `ui/AppTest` | Real app on Robolectric with a fixed clock: a full best-of-3 played through the counter, the dice, undo, restart mid-match (saved state), the match menu, abandon (discard, or save with the rest "not played"), draw, history and stats screens, logging a past match, card library and filters, nothing carried over between games and matches, new card data keeping what's on screen, deck builder (views, runes, battlefields, sideboard/maybe, deck codes, banned cards), decks in matches, the deck tray (views, grouping, fan-out, drags), sample hand and mulligan, goldfishing (drags, motion measured frame by frame in `goldfishMotion`: drops glide from the finger, glides steady and never frozen, no stop-and-go or overshoot while the hand reflows, readied cards stay put, units entering exhausted, legend and champion zones, tap, hold menu, rune recycling and channeling, next turn, undo, a raised card in a big hand, making room, looking through the trash and exile (Recycle, Exile, To hand, a full one scrolled), predicting, battlefields, leaving, turning the phone on its side mid-game), settings and accent, Android's back (one step at a time, pages found as they were left), empty states; screenshots of each, and animation frames for GIFs. `AppDarkTest` reruns it all in dark mode |
+| `ui/AppTest` | Real app on Robolectric with a fixed clock: a full best-of-3 played through the counter, the dice, undo, restart mid-match (saved state), the match menu, abandon (discard, or save with the rest "not played"), draw, history and stats screens, logging a past match, card library and filters, nothing carried over between games and matches, new card data keeping what's on screen, deck builder (views, runes, battlefields, sideboard/maybe, deck codes, banned cards), decks in matches, the deck tray (views, grouping, fan-out, drags), sample hand and mulligan, goldfishing (drags, motion measured frame by frame in `goldfishMotion`: drops glide from the finger, glides steady and never frozen, no stop-and-go or overshoot while the hand reflows, readied cards stay put, units entering exhausted, legend and champion zones, tap, hold menu, rune recycling and channeling, next turn, undo, a raised card in a big hand, making room, looking through the trash and exile (Recycle, Exile, To hand, a full one scrolled), predicting, battlefields, leaving, turning the phone on its side mid-game), every other screen with the phone on its side (what's open stays open, nothing off screen), the counter staying upright, settings and accent, Android's back (one step at a time, pages found as they were left), empty states; screenshots of each, and animation frames for GIFs. `AppDarkTest` reruns it all in dark mode |
 
 Robolectric quirk: at phone sizes, **dialogs containing a text field never go idle**. The app has
 none: setup forms and the legend picker are screens/overlays, not dialogs. Dialogs without text fields
@@ -74,7 +79,7 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   `kaisa`, `lee_sin`, `jarvan_iv`): the card's artwork only (no frame, name bar or text), ~720 px.
   A legend without art shows a monogram tile.
 - **OpenRift** (`openrift.app`, free card catalog, no key) supplies all legend and battlefield art,
-  domains and titles. The cloud dev machines can't reach it (blocked by the proxy), so
+  domains and titles. Cloud dev machines could only reach it since the owner opened their network (Dec 2026), so
   `.github/workflows/update-legends.yml` (approved by the owner) runs
   `scripts/build_legend_assets.py --fetch` on GitHub every Monday and on demand: it downloads
   `GET /api/v1/catalog`, picks each champion's / battlefield's **original normal printing** (never
@@ -172,6 +177,25 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   `design/symbols/*.svg` (domain emblems traced from OpenRift's images, might and the any-domain
   rune from OpenRift's SVGs, exhaust redrawn on a trace of the printed card; energy drawn in code as a
   white disc with a dark rim). Owner wants these as close to the printed symbols as possible.
+- **Collection** (owner asked for it with the scanner, Dec 2026): copies owned **per printing**, Room table `collection` (key
+  `Printing.key` = OpenRift's printing id, like prices; slug and code as a way back if ids change; DB version 3,
+  `MIGRATION_2_3` only creates the table). `game/Collection.kt` is pure (counts, value, progress per set). Cards tab: **Library ·
+  Collection**; the collection is the same `CardsScreen` with another card pool, so search and filters work in it: a
+  summary (cards, copies, value, a bar per set that filters by it), "Owned ⇄ Missing", `n×` badges and the owned printing's
+  picture. Card page: an "Owned − n +" row for the printing on show.
+- **Card scanner** (marked BETA, owner, Dec 2026: "doesn't work too well" on real cards yet; scan button beside the Cards search box, `ui/ScanScreen.kt`): cards held in the guide one after another are
+  recognised without a tap, flash and tick, and land in a list below (− n +, tap the name for another printing); nothing joins
+  the collection before ADD, and leaving asks. All on the phone, **no ML library** (ML Kit reports usage to Google: against "no
+  tracking"). `game/CardMatcher.kt`: each picture as a 16×22 grid of brightness and colour (`CardPrint`), a coarse search over
+  position, size and turn against every card (all cores), then the best 24 nudged into place; needs `MIN_SCORE` and a
+  `MIN_LEAD` over the next *different* card. The prints of **every printing** ship in
+  `assets/cards/prints.bin` (~1 KB each), made by `scripts/build_card_prints.py`: other printings' pictures were downloaded once,
+  slowly (owner's go-ahead, Dec 2026) and not kept, and the weekly workflow adds only new ones. `data/CardPrints.kt` makes prints on the
+  phone only for cards from a later in-app update, once their picture is there. Raise `FORMAT` in both when `CardPrint` changes.
+  Printings that look the same (promo stamps, signatures, reprints) count as the most ordinary one until switched in the list.
+  `ScanWatch`: two frames in a row to count, three without it before it counts again. Camera: CameraX (`ui/PhoneCamera.kt`,
+  preview and frames both 4:3 so the guide covers the same part); tests swap `AppGraph.camera`. Thresholds were set on
+  made-up photos (over all 1,808 printings: 443 of 450 accepted, none as the wrong card), **not yet on real cards**. `AppTest.scanningCardsIntoTheCollection` (shots `80`–`86`).
 - **Deck builder** (Decks tab, owner-approved mockup v3): `game/Decks.kt`: `Deck` (legend slug, chosen
   champion slug, main slug→copies incl. the champion, runes Domain→count, battlefield names) and
   `DeckRules` (pure): Riftbound rules: legend (its only tag = its champion), chosen champion = a champion
@@ -304,10 +328,24 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   points, undo and ⋮ down the left; battlefields and base in one row; legend · champion · runes; the hand nearly straight,
   reaching below the edge (a tapped card comes all the way up); piles and buttons on the right. Turning the phone recreates
   the activity: the game is in `MainViewModel`, the open pile and predicted cards in `rememberSaveable`. Both layouts are
-  built from the same zone lambdas in `GoldfishBoard`. Only goldfishing has a layout for this; other screens just stretch.
+  built from the same zone lambdas in `GoldfishBoard`. The other screens' sideways layouts: "Sideways" below.
   Exhausted cards take their sideways width, except in the legend and champion zones, where they shrink; a zone's name shows
   only while it's empty.
   `AppTest.goldfishSideways` (shots `68*`), `AppTest.goldfish` (shots `67*`, frames `anim/fish_*`), `goldfishMotion`.
+- **Sideways** (every screen but the counter has a layout for the phone on its side, Dec 2026; the choices marked *guess* are Claude's, not the
+  owner's): `ui/Sideways.kt`: `isSideways()` (the configuration's orientation) picks the layout inside each screen, built from
+  the same pieces as upright. `Modifier.sidewaysRoom()` in `AppShell` keeps the screens clear of the camera and side navigation
+  buttons (black beside the camera, `C.Paper` under the buttons) and puts a black strip behind the white clock, so panes don't deal with insets.
+  Tabs: a rail down the left (`TabRail`). `HeaderBlock` is low, back beside the title; `pane = true` keeps its upright form as
+  a `SIDE_PANE` (300 dp) down the left. *Guess*: what stays put is on the left, what scrolls on the right: Matches (record, tabs,
+  period), match and legend pages, Cards (search and filters), deck page (art, tabs, views), card page (whole card). Adding
+  cards: the tray is a panel down the right (`DeckTray(side = true)`: always full height, no handle, header in two rows).
+  Sample hand: one row of four. Play, Log a match, Settings: two columns.
+  **The counter is always upright** (owner, Dec 2026: "scoring is forced upright"; a sideways counter was built and removed):
+  `KeepUpright()` in `Sideways.kt` locks the activity while the counter is on screen. It must not let go while the activity
+  is being recreated (`isChangingConfigurations`), or a match started sideways would turn back and forth.
+  Turning recreates the activity: anything open or typed is in `rememberSaveable` (or the view model).
+  Tests: `AppTest.screensSideways` (shots `70*`), also on a 360×740 dp phone (`70s*`), and `counterStaysUpright`.
 - **Decks in matches**: `Match.deck` is a snapshot of the deck when the match started (JSON field,
   old rows null; later edits don't rewrite history). Play / Log a match: with saved decks, the
   "Your deck" slot opens a deck picker (recent first, "Just a legend" for the old flow) and sets the
@@ -327,6 +365,14 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   forgotten when the screen leaves the stack. A deleted deck or match is taken off the whole stack
   (`MainViewModel.close`). At the table, back closes the dice, then the extras; with nothing open it leaves the app.
   `AppTest.back*`.
+- **Backup** (Settings → Backup, `data/Backup.kt`): "Back up" writes every finished match, every deck and the collection (not the
+  running match, nor settings) to one JSON file through Android's file picker and reads it back to check it; "Restore" reads
+  one, says what it adds, and adds it in one transaction. `BackupFile`: `format`, a checksum over everything, unknown sections ignored, all or
+  nothing (damaged, foreign and newer files are refused). **Raise `BackupFile.FORMAT` whenever `Match`, `Deck` or `Owned` store
+  something new** (older apps would silently drop it) and keep reading the old ones: `test/resources/backup/` holds a
+  format-1 file that must always open. `RestorePlan.of` (pure): restoring **only adds** what the phone lacks; a deck edited
+  since comes back beside it as "Name (backup)"; ids are kept where free, so matches keep their deck.
+  Owned cards: each printing gets the copies it's short of (the higher count wins), so restoring twice adds nothing.
 - **Shared UI pieces** (use these, don't restyle per screen): `ui/Components.kt` (header block, chips,
   segmented control, text field, `BigButton`, match row, empty state); `ui/Menus.kt`: `DarkMenu` + `MenuRow` for
   ⋮ action menus, `PickerMenu` + `PickerItem` for picking a value (sorts), `Prompt` for every
@@ -432,7 +478,7 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
 - Play tab icon: solid crossed swords with points, guards, grips and pommels (`RiftIcons.CrossedSwords`,
   owner's pick "1" after stick swords, d20, cards, shield and text-only tabs were tried), one even-odd path
   generated by `design/icon/play_swords.py` (the back sword is cut where the front one crosses).
-- Next: deck versions. Deferred: XP/levels. Not wanted: 4-player boards, card scanner, a rules
+- Next: deck versions. Deferred: XP/levels. Not wanted: 4-player boards, a rules
   engine. A separate desktop project ("Riftbound Table", play against Claude through the owner's
   Claude Code login) was handed off to its own session; it reuses `game/` from here.
 - **Minimal UI copy** (owner's request): short one-line headers ("Play", "Settings"), no
@@ -466,7 +512,7 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   monochrome = the vortex. README logo = the 72 dp viewport. Not the Riftbound logo: Riot's policy forbids using
   its logos/trademarks, so marks must be original (the vortex is an original design).
 - No ads or tracking. Matches and decks stay on the phone; the app's only network use is OpenRift's
-  card data and pictures (INTERNET permission, added for that).
+  card data and pictures (INTERNET permission, added for that). The camera is only for the scanner; frames are never kept or sent.
 
 ## Conventions
 
@@ -484,7 +530,7 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
 - Develop on the branch the session names (or `main` for this repo); commit and push when done;
   don't open PRs unless asked. Prototypes the owner wants to see first go on a branch (GIFs before
   pushing to main). Branch deletion is blocked for Claude: tell the owner which branches to delete.
-- `versionName` is bumped by hand for a release (1.3 now). CI builds only `main` (plus branches run by
+- `versionName` is bumped by hand for a release (1.4 now). CI builds only `main` (plus branches run by
   hand from the Actions tab), skips docs-only pushes and cancels a superseded run; artifacts: APK 7 days; screenshots
   and test report only when a build fails (3 / 7 days). This repo is public, so its Actions minutes and storage
   are free (billing shows a gross amount, billed $0); the owner's 0.5 GB included storage is used by their

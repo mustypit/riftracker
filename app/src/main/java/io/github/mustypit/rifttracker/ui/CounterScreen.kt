@@ -132,6 +132,7 @@ fun CounterScreen(vm: MainViewModel, match: Match) {
     // Full screen while counting: hide the status and navigation bars (a swipe from the edge shows
     // them for a moment). Everything comes back when the counter closes.
     FullScreen()
+    KeepUpright()
 
     val darkness by vm.settings.darkness.collectAsState()
     var panels by remember { mutableStateOf(setOf<Side>()) }

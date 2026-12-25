@@ -1,6 +1,27 @@
 package io.github.mustypit.rifttracker.ui
 
+import android.app.Activity
+import android.content.pm.ActivityInfo
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import io.github.mustypit.rifttracker.data.toPicture
+import io.github.mustypit.rifttracker.game.Picture
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -21,6 +42,9 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.click
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsSelected
@@ -68,8 +92,10 @@ import org.junit.Test
 import kotlin.math.abs
 import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 import java.util.concurrent.atomic.AtomicLong
@@ -78,11 +104,14 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import io.github.mustypit.rifttracker.data.CardUpdates
 import io.github.mustypit.rifttracker.data.DeckStore
+import io.github.mustypit.rifttracker.game.Owned
+import io.github.mustypit.rifttracker.data.CollectionStore
 import io.github.mustypit.rifttracker.game.Battlefields
 import io.github.mustypit.rifttracker.game.CardPrice
 import io.github.mustypit.rifttracker.game.CardQuery
 import io.github.mustypit.rifttracker.game.CardType
 import io.github.mustypit.rifttracker.game.Cards
+import io.github.mustypit.rifttracker.game.Deck
 import io.github.mustypit.rifttracker.game.DeckCodes
 import io.github.mustypit.rifttracker.game.DeckRules
 import io.github.mustypit.rifttracker.game.Domain
@@ -112,6 +141,7 @@ open class AppTest {
     fun setUp() {
         AppGraph.clock = { clock.get() }
         AppGraph.random = Random(7)
+        AppGraph.camera = PhoneCamera
         Zone.id = ZoneOffset.UTC
         // No real network in tests: OpenRift answers "nothing new".
         CardUpdates.fetch = { _, _ -> CardUpdates.Response(304, null, null) }
@@ -728,6 +758,63 @@ open class AppTest {
         // Lightest allowed is the veil that passed the readability check.
         assertEquals(0.66f to 0.24f, Veil.alphas(0f))
         assertEquals(Veil.alphas(0f), Veil.alphas(-1f))
+    }
+
+    /** Back up from Settings, lose everything, restore; then a damaged file. The phone's file picker is faked. */
+    @Test
+    fun backUpAndRestore() {
+        val file = File(context.cacheDir, "RiftTracker.json")
+        fun state(label: String) = rule.waitUntil(10_000) {
+            rule.onAllNodes(hasContentDescription("Backup $label"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        /** Taps [button] and answers the file picker it opens with [file]. */
+        fun pick(button: String, action: String) {
+            click(button)
+            scenario!!.onActivity { a ->
+                val asked = shadowOf(a).nextStartedActivityForResult
+                assertEquals(action, asked.intent.action)
+                shadowOf(a).receiveResult(asked.intent, Activity.RESULT_OK, Intent().setData(Uri.fromFile(file)))
+            }
+            rule.waitForIdle()
+        }
+        val decks = DeckStore(AppDb.get(context).decks())
+        runBlocking(Dispatchers.IO) {
+            val d = decks.save(Deck(name = "Void", legend = "daughter-of-the-void", updatedAt = NOW))
+            CollectionStore(AppDb.get(context).collection()).change(listOf(Owned("p1", "iron-revenant", "RAD-170", 3)), NOW)
+            repeat(2) { store.save(MatchRules.logged(Format.BO1, "Kai'Sa", "Jinx", listOf(Outcome.WIN), listOf(null), NOW - it).copy(deck = d)) }
+        }
+        launch()
+        click("Settings")
+        rule.waitFor("BACKUP")
+        state("2 matches · 1 deck · 3 cards")
+        pick("Back up", Intent.ACTION_CREATE_DOCUMENT)
+        state("Backed up")
+        shot("19i_settings_backed_up")
+        pick("Restore", Intent.ACTION_OPEN_DOCUMENT)
+        state("Nothing to add")
+
+        val before = saved()
+        runBlocking(Dispatchers.IO) { AppDb.get(context).clearAllTables() }
+        rule.waitForIdle()
+        pick("Restore", Intent.ACTION_OPEN_DOCUMENT)
+        rule.waitFor("Restore this backup?")
+        rule.onNode(hasText("Adds 2 matches · 1 deck · 3 cards")).assertExists()
+        screenShot("19j_restore_prompt")
+        click("Cancel")
+        assertEquals(0, saved().size)
+        pick("Restore", Intent.ACTION_OPEN_DOCUMENT)
+        rule.waitFor("Restore this backup?")
+        click("RESTORE")
+        state("Restored")
+        assertEquals(before.map { it.copy(id = 0) }, saved().map { it.copy(id = 0) })
+        assertEquals("Void", runBlocking(Dispatchers.IO) { decks.all.first() }.single().name)
+        assertEquals(3, runBlocking(Dispatchers.IO) { CollectionStore(AppDb.get(context).collection()).all.first() }.copies)
+
+        file.writeText(file.readText().dropLast(20))
+        pick("Restore", Intent.ACTION_OPEN_DOCUMENT)
+        state("This file is damaged")
+        shot("19k_settings_backup_damaged")
+        assertEquals(2, saved().size)
     }
 
     @Test
@@ -2118,6 +2205,141 @@ open class AppTest {
         settleImages(); shot("68k_upright_again")
     }
 
+    /** Turns the phone (the activity is recreated, as on a real one). */
+    private fun turn(sideways: Boolean) { RuntimeEnvironment.setQualifiers(if (sideways) "+land" else "+port"); scenario!!.recreate(); rule.waitForIdle() }
+
+    /** Scoring is always upright, also when the match starts with the phone on its side; other screens turn. */
+    @Test
+    fun counterStaysUpright() {
+        fun orientation(): Int { var o = 0; scenario!!.onActivity { o = it.requestedOrientation }; return o }
+        launch()
+        turn(true)
+        click("START"); rule.waitFor("WHO GOES FIRST?")
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, orientation())
+        turn(false) // what Android does then
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, orientation())
+        click("YOU")
+        press("You", "HOLD", 2)
+        rule.onNode(hasContentDescription("Match options")).performClick(); rule.waitForIdle()
+        click("Settings")
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, orientation())
+        rule.onNode(hasContentDescription("Back")).performClick(); rule.waitForIdle()
+        rule.onNode(hasContentDescription("You score 2")).assertExists()
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, orientation())
+        rule.onNode(hasContentDescription("Match options")).performClick(); rule.waitForIdle()
+        click("Abandon match"); click("DISCARD"); rule.waitFor("Log a past match")
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, orientation())
+    }
+
+    /** Every screen but the counter with the phone on its side: what's needed is on screen, and what was open stays open. */
+    @Test
+    fun screensSideways() = allScreensSideways("70")
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp")
+    fun screensSidewaysOnASmallPhone() = allScreensSideways("70s")
+
+    private fun allScreensSideways(name: String) {
+        val code = "CIAAAAAAAAAQCAAAA4AACAIAABMQAAILAAAAICIMDMOVOX3AM5UHIAIDAAACO6XYAEAQKAAABX3QDGACUABKIAQAAEBQAAAWDBOQCAQAABMHE"
+        fun back() { rule.onAllNodes(hasContentDescription("Back")).onFirst().performClick(); rule.waitForIdle() }
+        var n = 0
+        fun page(what: String) { settleImages(); shot("${name}_%02d_sideways_$what".format(n++)) }
+        launch(); rule.waitFor("Log a past match")
+        turn(true)
+        // Tabs down the left, all of them in reach.
+        val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        val tabs = listOf("Play", "Matches", "Cards", "Decks", "Settings").map { t ->
+            rule.onAllNodes(hasText(t)).fetchSemanticsNodes().map { it.boundsInRoot }.minBy { it.left }
+        }
+        tabs.forEach { assertTrue("$it in $root", it.left < root.width * 0.12f && it.top >= 0 && it.bottom <= root.bottom) }
+        for (i in 1 until tabs.size) assertTrue(tabs[i].top >= tabs[i - 1].bottom - 1f)
+        pickLegend("Your legend", "Ahri")
+        rule.onNode(hasText("START")).assertIsDisplayed(); rule.onNode(hasText("Log a past match")).assertIsDisplayed()
+        page("play")
+        rule.onNode(hasContentDescription("Their legend")).performClick(); rule.waitForIdle()
+        page("legends")
+        turn(false); rule.onNode(hasText("Their legend")).assertExists(); turn(true)
+        back()
+        click("Log a past match"); click("Won"); page("log"); back()
+
+        seedHistory(); rule.waitForIdle()
+        click("Matches"); rule.onAllNodes(hasText("vs Jinx")).onFirst().assertIsDisplayed(); page("matches")
+        click("Legends"); page("stats")
+        rule.onNode(hasText("Ahri") and hasClickAction()).performClick(); rule.waitForIdle(); page("legend"); back()
+        click("Fields"); page("fields")
+        click("History")
+        rule.onAllNodes(hasText("vs Jinx")).onFirst().performClick(); rule.waitForIdle()
+        rule.onNode(hasText("REMATCH")).assertIsDisplayed()
+        page("match"); back()
+
+        click("Cards"); page("cards")
+        rule.onNode(hasSetTextAction()).performTextInput("ahri"); rule.waitForIdle(); page("search")
+        rule.onAllNodes(hasContentDescription("Card ", substring = true)).onFirst().performClick(); rule.waitForIdle()
+        page("card"); back()
+        rule.onNode(hasSetTextAction()).performTextClearance(); rule.waitForIdle()
+        click("+ Filters"); page("filters"); vm { it.cardFiltersOpen.value = false }
+        rule.onNode(hasText("Fields")).performScrollTo().performClick(); rule.waitForIdle(); page("battlefield_cards")
+        rule.onAllNodes(hasContentDescription("Card ", substring = true)).onFirst().performClick(); rule.waitForIdle()
+        page("battlefield"); back()
+        rule.onNode(hasText("Collection")).performScrollTo().performClick(); rule.waitForIdle(); page("collection")
+        rule.onNode(hasText("Library")).performScrollTo().performClick(); rule.waitForIdle()
+
+        click("Decks"); click("Import")
+        type("Deck code or list", code)
+        turn(false); turn(true) // what was pasted is still there
+        page("import")
+        click("IMPORT"); rule.waitFor("Imported deck")
+        page("deck")
+        rule.onNode(hasContentDescription("Add cards")).assertIsDisplayed()
+        rule.onNode(hasContentDescription("List view")).performClick(); rule.waitForIdle(); page("deck_list")
+        rule.onNode(hasContentDescription("Grid view")).performClick(); rule.waitForIdle()
+        rule.onNode(hasContentDescription("Stats tab")).performClick(); rule.waitForIdle(); page("deck_stats")
+        rule.onNode(hasContentDescription("Deck tab")).performClick(); rule.waitForIdle()
+
+        // Adding cards: the tray down the right; a tap adds, a drag onto it too, and out of it takes one out.
+        addCards()
+        rule.onNode(hasContentDescription("Main 40 of 40")).assertIsDisplayed()
+        val tray = rule.onNode(hasContentDescription("Deck tray")).fetchSemanticsNode().boundsInRoot
+        assertEquals(root.right, tray.right, 3f); assertEquals(root.height, tray.height, 6f)
+        page("add_cards")
+        fun drag(node: SemanticsNodeInteraction, to: Offset) {
+            val from = node.fetchSemanticsNode().boundsInRoot
+            node.performTouchInput { val s = Offset(width / 2f, 12f); down(s); advanceEventTime(250); repeat(8) { k -> moveTo(s + (to - from.topLeft - s) * ((k + 1) / 8f)) } }; rule.waitForIdle()
+            node.performTouchInput { up() }; rule.waitForIdle()
+        }
+        drag(rule.onAllNodes(hasContentDescription("Tray card", substring = true)).onFirst(), Offset(root.width * 0.25f, root.height * 0.8f))
+        rule.onNode(hasContentDescription("Main 39 of 40")).assertExists()
+        rule.onNode(hasContentDescription("Stacks")).performClick(); rule.waitForIdle(); page("add_cards_stacks")
+        rule.onNode(hasContentDescription("Add to maybe")).performClick(); rule.waitForIdle()
+        val library = rule.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasContentDescription("Card ", substring = true)))
+        library.performScrollToIndex(1); rule.waitForIdle()
+        val card = rule.onAllNodes(hasContentDescription("Card ", substring = true)).onFirst()
+        drag(card, tray.center)
+        rule.onNode(hasContentDescription("Maybe 1")).assertExists()
+        rule.onNode(hasContentDescription("Grid")).performClick(); rule.waitForIdle()
+        // Pulled up before the phone was turned: sideways there's no such tray, so back leaves the page at once.
+        turn(false); rule.onNode(hasContentDescription("Expand tray")).performClick(); rule.waitForIdle(); turn(true)
+        systemBack(); rule.onNode(hasContentDescription("Deck tray")).assertDoesNotExist()
+
+        rule.onNode(hasContentDescription("Deck options")).performClick(); rule.waitForIdle()
+        screenShot("${name}_%02d_sideways_deck_menu".format(n++))
+        click("Card arts"); page("arts"); back()
+        rule.onNode(hasContentDescription("Deck options")).performClick(); rule.waitForIdle()
+        click("Sample hand"); rule.waitFor("KEEP HAND")
+        rule.onAllNodes(hasContentDescription("Hand ", substring = true)).onFirst().performClick(); rule.waitForIdle()
+        page("hand")
+        val hand = rule.onAllNodes(hasContentDescription("Hand ", substring = true)).fetchSemanticsNodes().map { it.boundsInRoot }
+        assertEquals(4, hand.size)
+        val button = rule.onNode(hasContentDescription("MULLIGAN 1")).fetchSemanticsNode().boundsInRoot
+        hand.forEach { assertTrue("$it above $button", it.top >= 0 && it.bottom <= button.top) }
+        back(); back()
+        page("decks")
+        click("+ New deck"); page("new_deck"); back()
+        click("Settings"); page("settings")
+        turn(false)
+        rule.onNode(hasText("Theme".uppercase())).assertExists()
+    }
+
     @Test
     fun trayWithAFullDeck() {
         val code = "CIAAAAAAAAAQCAAAA4AACAIAABMQAAILAAAAICIMDMOVOX3AM5UHIAIDAAACO6XYAEAQKAAABX3QDGACUABKIAQAAEBQAAAWDBOQCAQAABMHE"
@@ -2275,5 +2497,86 @@ open class AppTest {
             }
             store.save(Match(format = Format.BO3, myLegend = s.mine, oppName = s.name, oppLegend = s.opp, startedAt = start, endedAt = t, games = games))
         }
+    }
+
+    /** The scanner's camera in tests: shows the last picture put in front of it. */
+    private class FakeCamera : CameraView {
+        val shown = mutableStateOf<Bitmap?>(null)
+        @Volatile var onFrame: ((Picture) -> Unit)? = null
+        override fun allowed(context: Context) = true
+
+        @Composable
+        override fun Show(torch: Boolean, onFrame: (Picture) -> Unit, modifier: Modifier) {
+            this.onFrame = onFrame
+            Box(modifier.background(Color(0xFF6B4F3A))) { shown.value?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) } }
+        }
+    }
+
+    /** A card lying on the table, a little off the guide. */
+    private fun cardOnTable(slug: String): Bitmap {
+        val card = context.assets.open("cards/$slug.webp").use { BitmapFactory.decodeStream(it) }
+        val out = Bitmap.createBitmap(480, 640, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out).apply { drawColor(0xFF6B4F3A.toInt()); rotate(3f, 240f, 320f) }
+        canvas.drawBitmap(card, null, RectF(96f, 118f, 388f, 526f), Paint(Paint.FILTER_BITMAP_FLAG))
+        return out
+    }
+
+    @Test
+    fun scanningCardsIntoTheCollection() {
+        val camera = FakeCamera()
+        AppGraph.camera = camera
+        launch()
+        click("Cards")
+        click("Collection")
+        rule.waitFor("No cards yet")
+        shot("80_collection_empty")
+        rule.onNode(hasContentDescription("Scan cards")).performClick()
+        rule.waitUntilAtLeastOneExists(hasContentDescription("Hold a card here"), timeoutMillis = 120_000)
+        fun hold(slug: String?) {
+            val bmp = slug?.let(::cardOnTable)
+            camera.shown.value = bmp
+            val frame = bmp?.let { Bitmap.createScaledBitmap(it, 240, 320, true).toPicture() } ?: Picture(240, 320, IntArray(240 * 320) { 0x6B4F3A })
+            repeat(4) { camera.onFrame!!(frame) }
+            rule.waitForIdle()
+        }
+        val cards = listOf("flame-chompers", "ahri-alluring", "abandon")
+        hold(cards[0]); hold(null); hold(cards[0]); hold(cards[1]); hold(cards[2])
+        rule.onNode(hasContentDescription("2 of Flame Chompers")).assertExists()
+        rule.onNode(hasContentDescription("1 of ${Cards.bySlug(cards[1])!!.name}")).assertExists()
+        rule.waitFor("ADD 4 CARDS")
+        rule.onNode(hasText("BETA")).assertIsDisplayed()
+        shot("81_scanner")
+        // Another printing of the same card, picked from its row.
+        val ahri = Cards.bySlug(cards[1])!!
+        if (ahri.printings.size > 1) {
+            rule.onNode(hasContentDescription("Printings of ${ahri.name}")).performClick(); rule.waitForIdle()
+            shot("82_scanner_printings")
+            rule.onNode(hasContentDescription("Printing ${ahri.printings[1].code}")).performClick(); rule.waitForIdle()
+        }
+        rule.onNode(hasContentDescription("One more Flame Chompers")).performClick(); rule.waitForIdle()
+        // Leaving asks first.
+        rule.onNode(hasContentDescription("Back")).performClick(); rule.waitForIdle()
+        rule.waitFor("Add 5 cards?")
+        screenShot("83_scanner_leave")
+        click("Cancel")
+        click("ADD 5 CARDS")
+        rule.waitUntilAtLeastOneExists(hasContentDescription("3 owned"), timeoutMillis = 10_000)
+        rule.waitFor("5 copies", substring = true)
+        shot("84_collection")
+        // The card's page: take one out.
+        rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasContentDescription("Card Flame Chompers"))
+        rule.onNode(hasContentDescription("Card Flame Chompers")).performClick(); rule.waitForIdle()
+        rule.onNode(hasContentDescription("One less Flame Chompers")).scrollIfNeeded().performClick()
+        rule.waitUntilAtLeastOneExists(hasContentDescription("2 of Flame Chompers"), timeoutMillis = 10_000)
+        shot("85_card_owned")
+        rule.onAllNodes(hasContentDescription("Back")).onFirst().performClick(); rule.waitForIdle()
+        // What's missing: everything else.
+        rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasContentDescription("Show missing"))
+        rule.onNode(hasContentDescription("Show missing")).performClick(); rule.waitForIdle()
+        rule.waitFor("${Cards.all.size - 3} CARDS")
+        shot("86_collection_missing")
+        // Kept over a restart.
+        scenario!!.close(); launch(); click("Cards"); click("Collection")
+        rule.waitFor("4 copies", substring = true)
     }
 }

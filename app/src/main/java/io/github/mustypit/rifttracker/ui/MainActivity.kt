@@ -1,5 +1,12 @@
 package io.github.mustypit.rifttracker.ui
 
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
 import android.graphics.Color.TRANSPARENT
 import android.graphics.Color.argb
 import android.os.Bundle
@@ -109,20 +116,18 @@ fun AppShell(vm: MainViewModel) {
         (stacked - now).forEach(states::removeState)
         stacked.clear(); stacked += now
     }
-    // The tab bar sits underneath the screens, so opening a screen never resizes the one behind it.
-    var barHeight by remember { mutableStateOf(0) }
-    Box(Modifier.fillMaxSize().background(C.Paper)) {
-        NavigationBar(containerColor = C.Card, modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { barHeight = it.height }) {
+    // The tab bar (down the left with the phone on its side, like goldfishing's rail) sits underneath the screens,
+    // so opening a screen never resizes the one behind it.
+    val sideways = isSideways()
+    var barSize by remember { mutableStateOf(0) }
+    Box(Modifier.fillMaxSize().then(if (sideways) Modifier.sidewaysRoom() else Modifier.background(C.Paper))) {
+        if (sideways) TabRail(tab, vm::selectTab, Modifier.align(Alignment.CenterStart).onSizeChanged { barSize = it.width })
+        else NavigationBar(containerColor = C.Card, modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { barSize = it.height }) {
             Tab.entries.forEach { t ->
                 NavigationBarItem(
                     selected = t == tab,
                     onClick = { vm.selectTab(t) },
-                    icon = {
-                        Icon(
-                            when (t) { Tab.Play -> RiftIcons.CrossedSwords; Tab.Matches -> Icons.AutoMirrored.Filled.FormatListBulleted; Tab.Cards -> RiftIcons.Cards; Tab.Decks -> RiftIcons.Deck; Tab.Settings -> Icons.Default.Settings },
-                            null,
-                        )
-                    },
+                    icon = { TabIcon(t) },
                     label = { Text(t.label, maxLines = 1, softWrap = false) },
                     colors = NavigationBarItemDefaults.colors(indicatorColor = C.Accent, selectedIconColor = C.OnAccent, selectedTextColor = C.Ink, unselectedIconColor = C.Muted, unselectedTextColor = C.Muted),
                 )
@@ -135,13 +140,14 @@ fun AppShell(vm: MainViewModel) {
             contentKey = { it.tab to it.screen },
             label = "screens",
         ) { d ->
-            // A tab's main screen stops above the bar; a screen pushed on top covers it. The bar's height counts as
+            // A tab's main screen stops at the bar; a screen pushed on top covers it. The bar's size counts as
             // used, so a page making room for the keyboard doesn't leave room for the bar as well.
-            val pad = if (d.screen == null) with(LocalDensity.current) { barHeight.toDp() } else 0.dp
+            val pad = if (d.screen == null) with(LocalDensity.current) { barSize.toDp() } else 0.dp
+            val room = if (sideways) PaddingValues(start = pad) else PaddingValues(bottom = pad)
             // A screen sliding away takes no more taps or backs: a second quick tap on its arrow went back twice.
             val onTop = d.tab == tab && d.screen == top
             CompositionLocalProvider(LocalOnTop provides onTop) { states.SaveableStateProvider(stateKey(d.tab, d.screen)) {
-            Box(Modifier.fillMaxSize().padding(bottom = pad).consumeWindowInsets(PaddingValues(bottom = pad)).background(C.Paper)) {
+            Box(Modifier.fillMaxSize().padding(room).consumeWindowInsets(room).background(C.Paper)) {
                 when (val s = d.screen) {
                     is Screen.MatchDetail -> MatchDetailScreen(vm, s.id)
                     is Screen.LegendDetail -> LegendDetailScreen(vm, s.legend)
@@ -153,6 +159,7 @@ fun AppShell(vm: MainViewModel) {
                     is Screen.DeckArts -> DeckArtsScreen(vm, s.id)
                     is Screen.SampleHand -> SampleHandScreen(vm, s.id)
                     is Screen.Goldfish -> GoldfishScreen(vm, s.id)
+                    Screen.Scan -> ScanScreen(vm)
                     is Screen.DeckAddCards -> CardsScreen(vm, deckId = s.id)
                     null -> when (d.tab) {
                         Tab.Play -> if (loaded) NewMatchScreen(vm)
@@ -169,6 +176,28 @@ fun AppShell(vm: MainViewModel) {
     }
 }
 
+@Composable
+private fun TabIcon(t: Tab) = Icon(
+    when (t) { Tab.Play -> RiftIcons.CrossedSwords; Tab.Matches -> Icons.AutoMirrored.Filled.FormatListBulleted; Tab.Cards -> RiftIcons.Cards; Tab.Decks -> RiftIcons.Deck; Tab.Settings -> Icons.Default.Settings },
+    null,
+)
+
+/** The tab bar with the phone on its side: down the left, where it takes no height. */
+@Composable
+private fun TabRail(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier) {
+    NavigationRail(modifier.fillMaxHeight(), containerColor = C.Card, windowInsets = WindowInsets(0, 0, 0, 0)) {
+        Column(Modifier.fillMaxHeight(), verticalArrangement = Arrangement.SpaceEvenly) {
+            Tab.entries.forEach { t ->
+                NavigationRailItem(
+                    selected = t == tab, onClick = { onTab(t) }, icon = { TabIcon(t) },
+                    label = { Text(t.label, maxLines = 1, softWrap = false) },
+                    colors = NavigationRailItemDefaults.colors(indicatorColor = C.Accent, selectedIconColor = C.OnAccent, selectedTextColor = C.Ink, unselectedIconColor = C.Muted, unselectedTextColor = C.Muted),
+                )
+            }
+        }
+    }
+}
+
 private fun stateKey(tab: Tab, screen: Screen?) = "$tab/$screen"
 
 /** False in a screen that's sliding away. */
@@ -178,5 +207,5 @@ private val LocalOnTop = compositionLocalOf { true }
 @Composable
 fun OnBack(enabled: Boolean = true, onBack: () -> Unit) = BackHandler(enabled && LocalOnTop.current, onBack)
 
-/** What fills the area above the tab bar: a tab's main screen, or a screen pushed on top. */
+/** What fills the area beside the tab bar: a tab's main screen, or a screen pushed on top. */
 private data class Destination(val tab: Tab, val screen: Screen?, val depth: Int)

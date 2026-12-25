@@ -92,20 +92,23 @@ fun BattlefieldSlot(label: String, value: String?, onClick: () -> Unit, modifier
 @Composable
 fun BattlefieldPicker(title: String, recentNames: List<String?>, selected: String?, onPick: (String?) -> Unit, onClose: () -> Unit) {
     OnBack(onBack = onClose)
+    val sideways = isSideways()
     var query by rememberSaveable { mutableStateOf("") }
     val groups = Battlefields.grouped(query)
     val recent = if (query.isBlank()) Battlefields.recent(recentNames) else emptyList()
     Column(Modifier.fillMaxSize().background(C.Paper)) {
-        Column(Modifier.fillMaxWidth().background(C.Header).statusBarsPadding().padding(start = 8.dp, end = 16.dp, top = 4.dp, bottom = 14.dp)) {
+        Column(Modifier.fillMaxWidth().background(C.Header).statusBarsPadding().padding(start = 8.dp, end = 16.dp, top = 4.dp, bottom = if (sideways) 8.dp else 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
-                Text(title, color = Color.White, fontWeight = FontWeight.Black, fontSize = 24.sp, modifier = Modifier.weight(1f))
+                Text(title, color = Color.White, fontWeight = FontWeight.Black, fontSize = 24.sp, modifier = if (sideways) Modifier else Modifier.weight(1f))
+                // On its side, the search box goes beside the title.
+                if (sideways) RiftTextField("Search battlefields", query, { query = it }, Modifier.weight(1f).padding(start = 20.dp), onHeader = true)
                 if (selected != null) Text("Clear", color = C.Accent, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { onPick(null) }.padding(8.dp))
             }
-            RiftTextField("Search battlefields", query, { query = it }, Modifier.padding(start = 8.dp, top = 6.dp), onHeader = true)
+            if (!sideways) RiftTextField("Search battlefields", query, { query = it }, Modifier.padding(start = 8.dp, top = 6.dp), onHeader = true)
         }
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(340.dp),
+            columns = if (sideways) GridCells.Fixed(2) else GridCells.Adaptive(340.dp),
             contentPadding = PaddingValues(16.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),

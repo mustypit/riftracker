@@ -1,7 +1,11 @@
 package io.github.mustypit.rifttracker.ui
 
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.TextButton
 import android.content.Context
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import java.time.Instant
 import android.os.Build
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
@@ -87,39 +91,47 @@ fun SettingsScreen(vm: MainViewModel, onBack: (() -> Unit)? = null) {
         HeaderBlock(onBack = onBack) {
             Text("Settings", color = Color.White, fontWeight = FontWeight.Black, fontSize = 30.sp)
         }
-        SectionLabel("Theme")
-        val theme by vm.settings.theme.collectAsState()
-        Segmented(ThemeMode.entries, theme, { it.label }, vm.settings::setTheme, Modifier.padding(horizontal = 16.dp))
-        SectionLabel("Accent")
-        val accent by vm.settings.accent.collectAsState()
-        AccentPicker(accent, vm.settings::setAccent, Modifier.padding(horizontal = 16.dp))
-        SectionLabel("Score background")
-        Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Card).padding(16.dp)) {
-            // Live preview, drawn exactly like a half of the scoring screen.
-            Box(Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(14.dp)).background(C.Stage), contentAlignment = Alignment.Center) {
-                if (previewArt != null) {
-                    Image(previewArt, null, contentScale = ContentScale.Crop, alignment = BiasAlignment(0f, -0.4f), modifier = Modifier.matchParentSize())
-                }
-                Box(Modifier.matchParentSize().legendVeil(darkness))
-                Text("5", style = TextStyle(fontSize = 110.sp, fontWeight = FontWeight.Black, color = Color.White, shadow = Shadow(Color.Black.copy(alpha = 0.5f), blurRadius = 28f)))
-            }
-            Slider(
-                value = darkness,
-                onValueChange = vm.settings::setDarkness,
-                colors = SliderDefaults.colors(thumbColor = C.Ink, activeTrackColor = C.Ink, inactiveTrackColor = C.Line),
-                modifier = Modifier.padding(top = 8.dp).semantics { contentDescription = "Background darkness" },
-            )
-            Text("${Math.round(darkness * 100)}%", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = C.Muted, modifier = Modifier.align(Alignment.CenterHorizontally))
+        val look: @Composable ColumnScope.() -> Unit = {
+            SectionLabel("Theme")
+            val theme by vm.settings.theme.collectAsState()
+            Segmented(ThemeMode.entries, theme, { it.label }, vm.settings::setTheme, Modifier.padding(horizontal = 16.dp))
+            SectionLabel("Accent")
+            val accent by vm.settings.accent.collectAsState()
+            AccentPicker(accent, vm.settings::setAccent, Modifier.padding(horizontal = 16.dp))
         }
-        SectionLabel("Cards")
-        CardsRow()
-        val version = remember { AppInfo.version(context) }
-        Text(
-            "RiftTracker $version\nFan app, not affiliated with Riot Games · cards: OpenRift",
-            color = C.Muted, fontSize = 12.sp, textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 28.dp),
-        )
-        Spacer(Modifier.height(24.dp))
+        val rest: @Composable ColumnScope.() -> Unit = {
+            SectionLabel("Score background")
+            Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Card).padding(16.dp)) {
+                // Live preview, drawn exactly like a half of the scoring screen.
+                Box(Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(14.dp)).background(C.Stage), contentAlignment = Alignment.Center) {
+                    if (previewArt != null) {
+                        Image(previewArt, null, contentScale = ContentScale.Crop, alignment = BiasAlignment(0f, -0.4f), modifier = Modifier.matchParentSize())
+                    }
+                    Box(Modifier.matchParentSize().legendVeil(darkness))
+                    Text("5", style = TextStyle(fontSize = 110.sp, fontWeight = FontWeight.Black, color = Color.White, shadow = Shadow(Color.Black.copy(alpha = 0.5f), blurRadius = 28f)))
+                }
+                Slider(
+                    value = darkness,
+                    onValueChange = vm.settings::setDarkness,
+                    colors = SliderDefaults.colors(thumbColor = C.Ink, activeTrackColor = C.Ink, inactiveTrackColor = C.Line),
+                    modifier = Modifier.padding(top = 8.dp).semantics { contentDescription = "Background darkness" },
+                )
+                Text("${Math.round(darkness * 100)}%", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = C.Muted, modifier = Modifier.align(Alignment.CenterHorizontally))
+            }
+            SectionLabel("Cards")
+            CardsRow()
+            SectionLabel("Backup")
+            BackupRow(vm)
+            val version = remember { AppInfo.version(context) }
+            Text(
+                "RiftTracker $version\nFan app, not affiliated with Riot Games · cards: OpenRift",
+                color = C.Muted, fontSize = 12.sp, textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 28.dp),
+            )
+            Spacer(Modifier.height(24.dp))
+        }
+        if (isSideways()) Row { Column(Modifier.weight(1f), content = look); Column(Modifier.weight(1f), content = rest) }
+        else { look(); rest() }
     }
 }
 
@@ -147,6 +159,48 @@ private fun CardsRow() {
         Text(label, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = C.Ink, modifier = Modifier.weight(1f).semantics { contentDescription = "Cards $label" })
         TextButton(onClick = { scope.launch { CardUpdates.check(context.applicationContext, AppGraph.clock(), force = true) } }, enabled = !status.checking) {
             Text("Check now", fontWeight = FontWeight.Bold, color = if (status.checking) C.Muted else C.Ink)
+        }
+    }
+}
+
+/** "3 matches · 1 deck · 40 cards", leaving out what there's none of. */
+fun counted(matches: Int, decks: Int, cards: Int): String = listOfNotNull(
+    "$matches ${if (matches == 1) "match" else "matches"}".takeIf { matches > 0 || decks + cards == 0 },
+    "$decks ${if (decks == 1) "deck" else "decks"}".takeIf { decks > 0 },
+    "$cards ${if (cards == 1) "card" else "cards"}".takeIf { cards > 0 },
+).joinToString(" · ")
+
+/** All matches, decks and owned cards to a file, and back: restoring only adds what the phone lacks. */
+@Composable
+private fun BackupRow(vm: MainViewModel) {
+    val state by vm.backup.collectAsState()
+    val history by vm.history.collectAsState()
+    val decks by vm.decks.collectAsState()
+    val collection by vm.collection.collectAsState()
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { it?.let(vm::saveBackup) }
+    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(vm::openBackup) }
+    val busy = state == BackupState.Working
+    val label = when (val s = state) {
+        BackupState.Working -> "Working…"
+        is BackupState.Done -> s.message
+        else -> counted(history.size, decks.size, collection.copies)
+    }
+    Row(
+        Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Card).padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = C.Ink, modifier = Modifier.weight(1f).semantics { contentDescription = "Backup $label" })
+        // Files from other apps and drives come with all sorts of types, so any file can be picked; it's checked when read.
+        TextButton(onClick = { runCatching { open.launch(arrayOf("*/*")) } }, enabled = !busy) {
+            Text("Restore", fontWeight = FontWeight.Bold, color = if (busy) C.Muted else C.Ink)
+        }
+        TextButton(onClick = { runCatching { save.launch("RiftTracker ${Instant.ofEpochMilli(AppGraph.clock()).atZone(Zone.id).toLocalDate()}.json") } }, enabled = !busy) {
+            Text("Back up", fontWeight = FontWeight.Bold, color = if (busy) C.Muted else C.Ink)
+        }
+    }
+    (state as? BackupState.Ready)?.let { ready ->
+        Prompt("Restore this backup?", onCancel = vm::cancelRestore, detail = "Adds " + ready.plan.let { counted(it.matches.size, it.decks.size, it.copies) }) {
+            BigButton("RESTORE", C.Solid, C.OnSolid, onClick = vm::restoreBackup)
         }
     }
 }
