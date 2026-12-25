@@ -131,6 +131,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return false
     }
 
+    /** Takes [s] off the stack wherever it is: it's gone (deleted, saved), so back must not end up on it. */
+    private fun close(s: Screen) { _stack.update { st -> st.filter { it != s } } }
+
     // Counting
 
     private fun persist() = viewModelScope.launch {
@@ -164,6 +167,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val roll: StateFlow<Dice.Roll?> = _roll.asStateFlow()
 
     fun startRoll() { if (_active.value != null) _roll.value = Dice.roll(AppGraph.random) }
+
+    /** Back while the dice are out: who goes first is asked again. */
+    fun cancelRoll() { _roll.value = null }
 
     fun finishRoll() {
         val r = _roll.value ?: return
@@ -373,7 +379,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteDeck(id: Long) = viewModelScope.launch {
         deckSaving.withLock { deckStore.delete(id) }
         _deckDrafts.update { it - id }
-        back()
+        close(Screen.DeckDetail(id))
     }
 
     // Collection
@@ -408,11 +414,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun logMatch(s: MatchSetup, results: List<Outcome>, firsts: List<Side?>) = viewModelScope.launch {
         store.save(MatchRules.logged(s.format, s.myLegend.trim(), s.oppLegend.trim(), results, firsts, now).copy(deck = s.deckId?.let(::deck)))
-        back()
+        close(Screen.LogMatch)
     }
 
     fun deleteMatch(id: Long) = viewModelScope.launch {
         store.delete(id)
-        back()
+        close(Screen.MatchDetail(id))
     }
 }
