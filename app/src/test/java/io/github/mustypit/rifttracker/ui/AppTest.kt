@@ -4,6 +4,23 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import io.github.mustypit.rifttracker.data.toPicture
+import io.github.mustypit.rifttracker.game.Picture
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -118,6 +135,7 @@ open class AppTest {
     fun setUp() {
         AppGraph.clock = { clock.get() }
         AppGraph.random = Random(7)
+        AppGraph.camera = PhoneCamera
         Zone.id = ZoneOffset.UTC
         // No real network in tests: OpenRift answers "nothing new".
         CardUpdates.fetch = { _, _ -> CardUpdates.Response(304, null, null) }
@@ -2336,5 +2354,85 @@ open class AppTest {
             }
             store.save(Match(format = Format.BO3, myLegend = s.mine, oppName = s.name, oppLegend = s.opp, startedAt = start, endedAt = t, games = games))
         }
+    }
+
+    /** The scanner's camera in tests: shows the last picture put in front of it. */
+    private class FakeCamera : CameraView {
+        val shown = mutableStateOf<Bitmap?>(null)
+        @Volatile var onFrame: ((Picture) -> Unit)? = null
+        override fun allowed(context: Context) = true
+
+        @Composable
+        override fun Show(torch: Boolean, onFrame: (Picture) -> Unit, modifier: Modifier) {
+            this.onFrame = onFrame
+            Box(modifier.background(Color(0xFF6B4F3A))) { shown.value?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) } }
+        }
+    }
+
+    /** A card lying on the table, a little off the guide. */
+    private fun cardOnTable(slug: String): Bitmap {
+        val card = context.assets.open("cards/$slug.webp").use { BitmapFactory.decodeStream(it) }
+        val out = Bitmap.createBitmap(480, 640, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out).apply { drawColor(0xFF6B4F3A.toInt()); rotate(3f, 240f, 320f) }
+        canvas.drawBitmap(card, null, RectF(96f, 118f, 388f, 526f), Paint(Paint.FILTER_BITMAP_FLAG))
+        return out
+    }
+
+    @Test
+    fun scanningCardsIntoTheCollection() {
+        val camera = FakeCamera()
+        AppGraph.camera = camera
+        launch()
+        click("Cards")
+        click("Collection")
+        rule.waitFor("No cards yet")
+        shot("70_collection_empty")
+        rule.onNode(hasContentDescription("Scan cards")).performClick()
+        rule.waitUntilAtLeastOneExists(hasContentDescription("Hold a card here"), timeoutMillis = 120_000)
+        fun hold(slug: String?) {
+            val bmp = slug?.let(::cardOnTable)
+            camera.shown.value = bmp
+            val frame = bmp?.let { Bitmap.createScaledBitmap(it, 240, 320, true).toPicture() } ?: Picture(240, 320, IntArray(240 * 320) { 0x6B4F3A })
+            repeat(4) { camera.onFrame!!(frame) }
+            rule.waitForIdle()
+        }
+        val cards = listOf("flame-chompers", "ahri-alluring", "abandon")
+        hold(cards[0]); hold(null); hold(cards[0]); hold(cards[1]); hold(cards[2])
+        rule.onNode(hasContentDescription("2 of Flame Chompers")).assertExists()
+        rule.onNode(hasContentDescription("1 of ${Cards.bySlug(cards[1])!!.name}")).assertExists()
+        rule.waitFor("ADD 4 CARDS")
+        shot("71_scanner")
+        // Another printing of the same card, picked from its row.
+        val ahri = Cards.bySlug(cards[1])!!
+        if (ahri.printings.size > 1) {
+            rule.onNode(hasContentDescription("Printings of ${ahri.name}")).performClick(); rule.waitForIdle()
+            shot("72_scanner_printings")
+            rule.onNode(hasContentDescription("Printing ${ahri.printings[1].code}")).performClick(); rule.waitForIdle()
+        }
+        rule.onNode(hasContentDescription("One more Flame Chompers")).performClick(); rule.waitForIdle()
+        // Leaving asks first.
+        rule.onNode(hasContentDescription("Back")).performClick(); rule.waitForIdle()
+        rule.waitFor("Add 5 cards?")
+        screenShot("73_scanner_leave")
+        click("Cancel")
+        click("ADD 5 CARDS")
+        rule.waitUntilAtLeastOneExists(hasContentDescription("3 owned"), timeoutMillis = 10_000)
+        rule.waitFor("5 copies", substring = true)
+        shot("74_collection")
+        // The card's page: take one out.
+        rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasContentDescription("Card Flame Chompers"))
+        rule.onNode(hasContentDescription("Card Flame Chompers")).performClick(); rule.waitForIdle()
+        rule.onNode(hasContentDescription("One less Flame Chompers")).scrollIfNeeded().performClick()
+        rule.waitUntilAtLeastOneExists(hasContentDescription("2 of Flame Chompers"), timeoutMillis = 10_000)
+        shot("75_card_owned")
+        rule.onAllNodes(hasContentDescription("Back")).onFirst().performClick(); rule.waitForIdle()
+        // What's missing: everything else.
+        rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasContentDescription("Show missing"))
+        rule.onNode(hasContentDescription("Show missing")).performClick(); rule.waitForIdle()
+        rule.waitFor("${Cards.all.size - 3} CARDS")
+        shot("76_collection_missing")
+        // Kept over a restart.
+        scenario!!.close(); launch(); click("Cards"); click("Collection")
+        rule.waitFor("4 copies", substring = true)
     }
 }

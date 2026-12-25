@@ -10,7 +10,9 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.Transaction
 import androidx.room.Update
+import androidx.room.Upsert
 import io.github.mustypit.rifttracker.game.Match
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -18,7 +20,9 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import io.github.mustypit.rifttracker.game.Collection
 import io.github.mustypit.rifttracker.game.Deck
+import io.github.mustypit.rifttracker.game.Owned
 
 /**
  * One row per match. The match itself (games, point log) is JSON: new fields get defaults when old
@@ -74,6 +78,38 @@ interface DeckDao {
     suspend fun delete(id: Long)
 }
 
+/** One row per card printing owned: how many copies. [slug] and [code] find the card if OpenRift ever changes its ids. */
+@Entity(tableName = "collection")
+data class OwnedEntity(
+    @PrimaryKey val printing: String,
+    val slug: String,
+    val code: String,
+    val count: Int,
+    val updatedAt: Long,
+)
+
+@Dao
+interface CollectionDao {
+    @Query("SELECT * FROM collection")
+    fun observeAll(): Flow<List<OwnedEntity>>
+
+    @Query("SELECT * FROM collection WHERE printing = :printing")
+    suspend fun get(printing: String): OwnedEntity?
+
+    @Upsert
+    suspend fun put(o: OwnedEntity)
+
+    @Query("DELETE FROM collection WHERE printing = :printing")
+    suspend fun delete(printing: String)
+
+    /** Adds copies (or takes them out, below zero); all of [changes] or none. A printing at 0 has no row. */
+    @Transaction
+    suspend fun change(changes: List<OwnedEntity>) = changes.forEach { c ->
+        val count = (get(c.printing)?.count ?: 0) + c.count
+        if (count > 0) put(c.copy(count = count)) else delete(c.printing)
+    }
+}
+
 /** Version 2 adds the decks table; matches are untouched. */
 val MIGRATION_1_2 = object : Migration(1, 2) {
     override fun migrate(db: SupportSQLiteDatabase) {
@@ -81,17 +117,25 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
-@Database(entities = [MatchEntity::class, DeckEntity::class], version = 2, exportSchema = true)
+/** Version 3 adds the collection table; matches and decks are untouched. */
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS `collection` (`printing` TEXT NOT NULL, `slug` TEXT NOT NULL, `code` TEXT NOT NULL, `count` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`printing`))")
+    }
+}
+
+@Database(entities = [MatchEntity::class, DeckEntity::class, OwnedEntity::class], version = 3, exportSchema = true)
 abstract class AppDb : RoomDatabase() {
     abstract fun matches(): MatchDao
     abstract fun decks(): DeckDao
+    abstract fun collection(): CollectionDao
 
     companion object {
         @Volatile private var instance: AppDb? = null
 
         fun get(context: Context): AppDb = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDb::class.java, "rifttracker.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build().also { instance = it }
         }
 
@@ -136,4 +180,13 @@ class DeckStore(private val dao: DeckDao) {
     suspend fun insert(d: Deck) { dao.insert(encode(d)) }
 
     suspend fun delete(id: Long) = dao.delete(id)
+}
+
+/** The cards the owner has, in and out of the database. */
+class CollectionStore(private val dao: CollectionDao) {
+    val all: Flow<Collection> = dao.observeAll().map { rows -> Collection(rows.map { Owned(it.printing, it.slug, it.code, it.count) }) }
+
+    /** Adds [changes]' copies to what's owned (negative counts take copies out), all or none. */
+    suspend fun change(changes: List<Owned>, now: Long) =
+        dao.change(changes.map { OwnedEntity(it.printing, it.slug, it.code, it.count, now) })
 }

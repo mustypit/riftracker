@@ -85,6 +85,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -101,6 +102,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -114,6 +116,7 @@ import io.github.mustypit.rifttracker.game.CardQuery
 import io.github.mustypit.rifttracker.game.CardSort
 import io.github.mustypit.rifttracker.game.CardType
 import io.github.mustypit.rifttracker.game.Cards
+import io.github.mustypit.rifttracker.game.Collection
 import io.github.mustypit.rifttracker.game.DeckRules
 import io.github.mustypit.rifttracker.game.Domain
 import io.github.mustypit.rifttracker.game.FilterSuggestion
@@ -127,7 +130,7 @@ import kotlinx.coroutines.launch
 
 /** "3×" on a card; pops when the number changes. */
 @Composable
-private fun CountBadge(n: Int, modifier: Modifier = Modifier) {
+private fun CountBadge(n: Int, where: String = "in deck", modifier: Modifier = Modifier) {
     val scale = remember { Animatable(1f) }
     var last by remember { mutableStateOf(n) }
     LaunchedEffect(n) {
@@ -136,7 +139,7 @@ private fun CountBadge(n: Int, modifier: Modifier = Modifier) {
     if (n > 0) Text(
         "$n×", color = C.OnAccent, fontWeight = FontWeight.Black, fontSize = 13.sp,
         modifier = modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value }.clip(RoundedCornerShape(9.dp))
-            .background(C.Accent).padding(horizontal = 7.dp, vertical = 2.dp).semantics { contentDescription = "$n in deck" },
+            .background(C.Accent).padding(horizontal = 7.dp, vertical = 2.dp).semantics { contentDescription = "$n $where" },
     )
 }
 
@@ -165,7 +168,18 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
     val allDecks by vm.decks.collectAsState()
     val deck = deckId?.let { id -> drafts[id] ?: allDecks.firstOrNull { it.id == id } }
     val deckDomains = deck?.let { DeckRules.domains(it) }.orEmpty()
-    val pool = remember(deck, Cards.all) { if (deck == null) Cards.all else Cards.all.filter { DeckRules.allowed(deck, it) } }
+    // The Cards tab's other view: the owner's cards (or the missing ones), searched and filtered like the library.
+    val view by vm.cardsView.collectAsState()
+    val collection by vm.collection.collectAsState()
+    val missing by vm.showMissing.collectAsState()
+    val owning = deck == null && view == CardsView.Collection
+    val pool = remember(deck, Cards.all, owning, if (owning) collection else null, missing) {
+        when {
+            deck != null -> Cards.all.filter { DeckRules.allowed(deck, it) }
+            owning -> Cards.all.filter { (collection.count(it) > 0) != missing }
+            else -> Cards.all
+        }
+    }
     val suggestions = remember(q, pool) { Cards.suggest(q, pool) }
     val results = remember(q, pool) {
         // Text that's no card's name but could be a filter ("4", "draw"): the cards stay while it's picked.
@@ -222,9 +236,14 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
             item(span = { GridItemSpan(maxLineSpan) }, key = "header") {
                 Column(Modifier.fullBleed(16.dp)) {
                     HeaderBlock(onBack = deck?.let { { vm.back() } }) {
-                        RiftTextField("Search cards", q.text, { t -> update { it.copy(text = t) } }, onHeader = true, clearable = true)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            RiftTextField("Search cards", q.text, { t -> update { it.copy(text = t) } }, Modifier.weight(1f), onHeader = true, clearable = true)
+                            if (deck == null) HeaderButton(RiftIcons.Scan, "Scan cards") { vm.push(Screen.Scan) }
+                        }
                         FilterSuggestions(suggestions) { search.value = it }
                     }
+                    if (deck == null) Segmented(CardsView.entries, view, { it.name }, { vm.cardsView.value = it }, Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp))
+                    if (owning) CollectionSummary(collection, q.sets, onSet = { s -> update { it.copy(sets = if (s in it.sets) it.sets - s else it.sets + s) } })
                     Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Domain.entries.forEach { d ->
@@ -255,20 +274,25 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("${results.size} ${if (results.size == 1) "card" else "cards"}".uppercase(), style = Caps, color = C.Muted, modifier = Modifier.weight(1f))
+                            if (owning) Text(
+                                (if (missing) "Missing" else "Owned").uppercase() + " ⇄", style = Caps, color = C.Ink,
+                                modifier = Modifier.clickable { vm.showMissing.value = !missing }.semantics { contentDescription = if (missing) "Show owned" else "Show missing" }.padding(horizontal = 12.dp, vertical = 4.dp),
+                            )
                             SortMenu(q.sort) { s -> update { it.copy(sort = s) } }
                         }
                     }
                 }
             }
             if (results.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "empty") {
-                NoCards(q, pool) { search.value = it }
+                if (owning && pool.isEmpty() && !missing) EmptyState("No cards yet", "Scan them, or add one from its page.", Modifier.fillMaxWidth())
+                else NoCards(q, pool) { search.value = it }
             }
             items(results, key = { it.slug }, span = { GridItemSpan(if (it.landscape) maxLineSpan else 1) }) { c ->
                 var at by remember { mutableStateOf<LayoutCoordinates?>(null) }
                 Box(Modifier.onGloballyPositioned { at = it }.graphicsLayer { alpha = if (drag?.fromTray == false && drag?.card?.slug == c.slug) 0.4f else 1f }) {
                     CardImage(
-                        c,
-                        Modifier.shadow(2.dp, RoundedCornerShape(7.dp))
+                        c, printing = if (owning) collection.shown(c) else null,
+                        modifier = Modifier.shadow(2.dp, RoundedCornerShape(7.dp))
                             .let { m ->
                                 if (deck == null) m.combinedClickable(onClick = { vm.push(Screen.CardDetail(c.slug)) }, onLongClick = { vm.push(Screen.CardDetail(c.slug)) })
                                 // Adding to a deck: tap adds; long press lifts it to drag onto the tray.
@@ -283,7 +307,7 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
                     )
                     // Where the card is: n× main (accent), n S side (outlined), n M maybe (dashed grey).
                     Column(Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        CountBadge(deck?.count(c.slug) ?: 0)
+                        if (owning) CountBadge(collection.count(c), "owned") else CountBadge(deck?.count(c.slug) ?: 0)
                         if (deck != null) {
                             BoardBadge(deck.count(Board.SIDE, c.slug), "S", "side", C.Accent)
                             BoardBadge(deck.count(Board.MAYBE, c.slug), "M", "maybe", C.Muted)
@@ -335,17 +359,53 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
                 HeaderBlock(onBack = deck?.let { { vm.back() } }) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         RiftTextField("Search cards", q.text, { t -> update { it.copy(text = t) } }, Modifier.weight(1f), onHeader = true, clearable = true)
-                        Box(
-                            Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.12f))
-                                .clickable { filters.value = true }.semantics { contentDescription = "Filters" },
-                            contentAlignment = Alignment.Center,
-                        ) { Icon(RiftIcons.Sort, null, tint = Color.White, modifier = Modifier.size(22.dp)) }
+                        HeaderButton(RiftIcons.Sort, "Filters") { filters.value = true }
                     }
                     FilterSuggestions(suggestions) { search.value = it }
                 }
             }
         }
         if (filtersOpen) FilterSheet(q, pool, ::update) { filters.value = false }
+    }
+}
+
+/** A square icon button beside the search box on the black header. */
+@Composable
+private fun HeaderButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.12f)).clickable(onClick = onClick).semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(22.dp)) }
+}
+
+/** What the collection holds: different cards, copies and value, then how far each set is (tap: only that set). */
+@Composable
+private fun CollectionSummary(collection: Collection, picked: Set<String>, onSet: (String) -> Unit) {
+    val sets = remember(collection, LocalCardData.current) { collection.progress() }
+    val value = remember(collection, LocalCardData.current) { collection.value() }
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text("${sets.sumOf { it.owned }}", fontWeight = FontWeight.Black, fontSize = 34.sp, color = C.Ink)
+            Text(" / ${sets.sumOf { it.total }}", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = C.Muted, modifier = Modifier.padding(bottom = 5.dp).weight(1f))
+            Text(
+                listOfNotNull("${collection.copies} ${if (collection.copies == 1) "copy" else "copies"}", value?.let(Prices::format)).joinToString(" · "),
+                fontWeight = FontWeight.Bold, fontSize = 14.sp, color = C.Muted, modifier = Modifier.padding(bottom = 6.dp),
+            )
+        }
+        sets.forEach { s ->
+            val on = s.set in picked
+            Row(
+                Modifier.fillMaxWidth().clickable { onSet(s.set) }.semantics(mergeDescendants = true) { contentDescription = "${s.set}, ${s.owned} of ${s.total}" + if (on) ", on" else "" }.padding(vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(s.set, fontWeight = if (on) FontWeight.Black else FontWeight.Bold, fontSize = 13.sp, color = C.Ink, maxLines = 1, modifier = Modifier.width(116.dp))
+                Box(Modifier.weight(1f).height(7.dp).clip(CircleShape).background(C.Track)) {
+                    // At least a dot, so the first card shows.
+                    if (s.owned > 0) Box(Modifier.fillMaxHeight().fillMaxWidth((s.owned.toFloat() / s.total).coerceAtLeast(0.035f)).clip(CircleShape).background(if (on) C.Accent else C.Solid))
+                }
+                Text("${s.owned}/${s.total}", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = C.Muted, textAlign = TextAlign.End, modifier = Modifier.width(56.dp))
+            }
+        }
     }
 }
 
@@ -643,6 +703,18 @@ fun CardDetailScreen(vm: MainViewModel, slug: String) {
                     card.domainList.forEach { Box(Modifier.size(10.dp).clip(CircleShape).background(Color(it.argb))) }
                     val kind = (if (card.isChampion) "Champion " + typeLabel[card.type].orEmpty().lowercase() else typeLabel[card.type].orEmpty())
                     Text(listOf(kind, card.tags.take(2).joinToString(", ")).filter { it.isNotBlank() }.joinToString(" · "), color = C.Muted, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                }
+            }
+            shown?.let { p ->
+                val collection by vm.collection.collectAsState()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Owned", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = C.Ink)
+                        // Copies of its other printings, so 0 here isn't read as "don't have it".
+                        val others = collection.count(card) - collection.count(p)
+                        if (others > 0) Text("+ $others in other printings", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = C.Muted)
+                    }
+                    CountStepper(collection.count(p), card.name, C.Ink) { by -> vm.changeOwned(card, p, by) }
                 }
             }
             if (card.energy != null || card.might != null) {

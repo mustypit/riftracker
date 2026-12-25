@@ -12,7 +12,8 @@ fetch() { # fetch <maven path> <destination file>
   [ -s "$2" ] && return 0
   mkdir -p "$(dirname "$2")"
   for i in $(seq 1 30); do
-    for H in repo1.maven.org repo.maven.apache.org; do
+    # Google's mirror of Maven Central first: Central itself can answer 429 for the big jars for most of a day.
+    for H in maven-central.storage-download.googleapis.com repo1.maven.org repo.maven.apache.org; do
       code=$(curl -sfL -C - -o "$2.part" -w '%{http_code}' "https://$H/maven2/$1")
       # 416 on resume means the partial file is already complete.
       if [ $? -eq 0 ] || [ "$code" = 416 ]; then mv "$2.part" "$2" && echo "got $(basename "$2")" && return 0; fi

@@ -20,6 +20,9 @@ match, browse the cards and build decks. Not affiliated with Riot Games.
   and banned cards marked. New cards and banlist changes
   arrive on their own: the app checks [OpenRift](https://openrift.app) when it opens. Every printing of
   a card (alternate arts, overnumbered, signed, promos) with its Cardmarket price, a price chart (7 days to all time) and a link to the shop.
+- **Collection:** keep track of the cards you own, per printing, with how far each set is, what's missing and
+  what it's all worth on Cardmarket. **Scan cards** with the camera: hold them in the frame one after another and
+  they're recognised on the phone itself, then check the list and add them.
 - **Decks:** build decks with the Riftbound rules checked as you go (copies, domains, signatures,
   runes, battlefields, banlist), with a sideboard and a maybeboard. While adding cards the deck stays in
   view in a tray, as a grid or in piles, grouped by type or by cost: tap or drag a card in, tap one in the tray for − / +, drag
@@ -33,7 +36,8 @@ match, browse the cards and build decks. Not affiliated with Riot Games.
 - **Backup:** save every match and deck to a file (Settings → Backup) and restore them on any phone. Restoring only
   adds what's missing; a damaged file is refused and changes nothing.
 - Light and dark themes, your choice of accent colour, smooth sliding screens.
-- No ads, no account, no tracking: your matches and decks stay on your phone. The app goes online
+- No ads, no account, no tracking: your matches, decks and collection stay on your phone, and the camera is
+  only used by the scanner, which keeps and sends no pictures. The app goes online
   only to fetch card data, pictures and prices from OpenRift. (If your phone's own Google backup is on,
   Android includes them in it, like any app's data.)
 
@@ -41,7 +45,7 @@ match, browse the cards and build decks. Not affiliated with Riot Games.
 
 Download the APK from the latest [release](https://github.com/mustypit/riftracker/releases) on your
 phone and open it (allow installing from your browser when Android asks). Every new version installs
-over the previous one and keeps your matches and decks.
+over the previous one and keeps your matches, decks and collection.
 
 Newer test builds are on the **Actions** tab: open the latest **Build APK** run on `main` and
 download the `rifttracker-apk` artifact (needs a GitHub account).

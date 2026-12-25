@@ -19,7 +19,9 @@ The README is the public description: keep it in step with the features.
   yes | /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null; /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
   echo "sdk.dir=/opt/android-sdk" > local.properties
   ```
-- Maven Central answers **429 Too Many Requests** to these machines. Always:
+- Maven Central answers **429 Too Many Requests** to these machines, sometimes for most of a day, and then also 404 for files it
+  has. Google's mirror (`https://maven-central.storage-download.googleapis.com/maven2`) works: put it in place of Central with
+  an init script in `~/.gradle/init.d/` (the script below already uses it). Always:
   1. `scripts/fetch-robolectric-runtime.sh` once per machine: curl-downloads (resumable, retried)
      the Robolectric Android runtimes into `app/build/robolectric-runtime/` and the ~160 MB
      graphics runtime into `~/.m2/repository`. `settings.gradle.kts` takes that one module from
@@ -51,8 +53,10 @@ No minification.
 | `game/GoldfishTest` | Goldfish: start from the kept hand (legend and champion in their own zones, 2 runes), cards move anywhere and only once, land between others and zones rearrange, recycling to the bottom of the deck, the legend stays and only the champion goes back to its zone, units come in exhausted and moving exhausts them, exhaust/ready and buffs only on the board, exile, predicting (top of deck, recycle within the deck), draw, next turn (ready, channel 2, draw 1), runes exhaust, recycle to the bottom and channel by hand, points 0–8, battlefields per side |
 | `game/DeckCodesTest` | Deck codes: Piltover Archive's golden fixtures (encode and decode, v3–v6), the README deck, our decks round trip, alt-art codes |
 | `game/DiceTest` | The d20 for who goes first: geometry, fair results (chi² over 100,000 rolls, either player first half the time), every throw lands flat with the drawn number up and stays on screen |
-| `data/MigrationTest` | A version-1 database keeps its matches when the decks table is added |
 | `data/BackupTest` | Backup file: round trip onto a new phone, restoring adds only what's missing (nothing on the phone changes, deleted decks get their matches back, clashing ids), damaged, foreign, huge, older and newer files, a restore failing halfway adds nothing |
+| `game/CollectionTest` | Collection: copies per printing and card, value, progress per set; the scanner's frames to cards (once until it leaves, second copies), the scanned list (counts, switching printings) |
+| `data/CardPrintsTest` | Scanner against all shipped card pictures: the shipped prints cover every printing and equal what the phone makes, the phone's own for new cards, made-up photos (tilted, tinted, noisy, upside down, battlefields) never give a wrong card, an empty table and noise give none |
+| `data/MigrationTest` | A version-1 database keeps its matches when the decks table is added; a version-2 one keeps matches and decks when the collection is |
 | `game/CatalogImportTest` | OpenRift's catalog (sample fixture) to the app's libraries: original normal printing, other printings' codes, bans, straight apostrophes, legends named for their champion, battlefields, image ids |
 | `game/PricesTest` | Price history: OpenRift's format, low else market, ranges back from the newest day, change, bad answers |
 | `data/CardUpdatesTest` | In-app updates with a fake network: downloaded again after a format change, finishing when the screen closes, a broken saved file, saved and installed, at most hourly, ETag and 304, "Check now", failures and too-little data keep the current data, pictures fetched once (404s not retried), new legend art cropped, price history once a day |
@@ -75,7 +79,7 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   `kaisa`, `lee_sin`, `jarvan_iv`): the card's artwork only (no frame, name bar or text), ~720 px.
   A legend without art shows a monogram tile.
 - **OpenRift** (`openrift.app`, free card catalog, no key) supplies all legend and battlefield art,
-  domains and titles. The cloud dev machines can't reach it (blocked by the proxy), so
+  domains and titles. Cloud dev machines could only reach it since the owner opened their network (Dec 2026), so
   `.github/workflows/update-legends.yml` (approved by the owner) runs
   `scripts/build_legend_assets.py --fetch` on GitHub every Monday and on demand: it downloads
   `GET /api/v1/catalog`, picks each champion's / battlefield's **original normal printing** (never
@@ -173,6 +177,25 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   `design/symbols/*.svg` (domain emblems traced from OpenRift's images, might and the any-domain
   rune from OpenRift's SVGs, exhaust redrawn on a trace of the printed card; energy drawn in code as a
   white disc with a dark rim). Owner wants these as close to the printed symbols as possible.
+- **Collection** (owner asked for it with the scanner, Dec 2026): copies owned **per printing**, Room table `collection` (key
+  `Printing.key` = OpenRift's printing id, like prices; slug and code as a way back if ids change; DB version 3,
+  `MIGRATION_2_3` only creates the table). `game/Collection.kt` is pure (counts, value, progress per set). Cards tab: **Library ·
+  Collection**; the collection is the same `CardsScreen` with another card pool, so search and filters work in it: a
+  summary (cards, copies, value, a bar per set that filters by it), "Owned ⇄ Missing", `n×` badges and the owned printing's
+  picture. Card page: an "Owned − n +" row for the printing on show.
+- **Card scanner** (scan button beside the Cards search box, `ui/ScanScreen.kt`): cards held in the guide one after another are
+  recognised without a tap, flash and tick, and land in a list below (− n +, tap the name for another printing); nothing joins
+  the collection before ADD, and leaving asks. All on the phone, **no ML library** (ML Kit reports usage to Google: against "no
+  tracking"). `game/CardMatcher.kt`: each picture as a 16×22 grid of brightness and colour (`CardPrint`), a coarse search over
+  position, size and turn against every card (all cores), then the best 24 nudged into place; needs `MIN_SCORE` and a
+  `MIN_LEAD` over the next *different* card. The prints of **every printing** ship in
+  `assets/cards/prints.bin` (~1 KB each), made by `scripts/build_card_prints.py`: other printings' pictures were downloaded once,
+  slowly (owner's go-ahead, Dec 2026) and not kept, and the weekly workflow adds only new ones. `data/CardPrints.kt` makes prints on the
+  phone only for cards from a later in-app update, once their picture is there. Raise `FORMAT` in both when `CardPrint` changes.
+  Printings that look the same (promo stamps, signatures, reprints) count as the most ordinary one until switched in the list.
+  `ScanWatch`: two frames in a row to count, three without it before it counts again. Camera: CameraX (`ui/PhoneCamera.kt`,
+  preview and frames both 4:3 so the guide covers the same part); tests swap `AppGraph.camera`. Thresholds were set on
+  made-up photos (over all 1,808 printings: 443 of 450 accepted, none as the wrong card), **not yet on real cards**. `AppTest.scanningCardsIntoTheCollection` (shots `70`–`76`).
 - **Deck builder** (Decks tab, owner-approved mockup v3): `game/Decks.kt`: `Deck` (legend slug, chosen
   champion slug, main slug→copies incl. the champion, runes Domain→count, battlefield names) and
   `DeckRules` (pure): Riftbound rules: legend (its only tag = its champion), chosen champion = a champion
@@ -440,7 +463,7 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
 - Play tab icon: solid crossed swords with points, guards, grips and pommels (`RiftIcons.CrossedSwords`,
   owner's pick "1" after stick swords, d20, cards, shield and text-only tabs were tried), one even-odd path
   generated by `design/icon/play_swords.py` (the back sword is cut where the front one crosses).
-- Next: deck versions. Deferred: XP/levels. Not wanted: 4-player boards, card scanner, a rules
+- Next: deck versions. Deferred: XP/levels. Not wanted: 4-player boards, a rules
   engine. A separate desktop project ("Riftbound Table", play against Claude through the owner's
   Claude Code login) was handed off to its own session; it reuses `game/` from here.
 - **Minimal UI copy** (owner's request): short one-line headers ("Play", "Settings"), no
@@ -474,7 +497,7 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   monochrome = the vortex. README logo = the 72 dp viewport. Not the Riftbound logo: Riot's policy forbids using
   its logos/trademarks, so marks must be original (the vortex is an original design).
 - No ads or tracking. Matches and decks stay on the phone; the app's only network use is OpenRift's
-  card data and pictures (INTERNET permission, added for that).
+  card data and pictures (INTERNET permission, added for that). The camera is only for the scanner; frames are never kept or sent.
 
 ## Conventions
 

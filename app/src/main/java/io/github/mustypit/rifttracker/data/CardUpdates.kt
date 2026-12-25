@@ -203,13 +203,18 @@ object CardUpdates {
     /** Art for a new legend or battlefield that the app doesn't ship, if it was downloaded. */
     fun art(context: Context, folder: String, id: String): File? = File(dir(context), "art/$folder/$id.jpg").takeIf { it.exists() }
 
+    private fun localImage(context: Context, file: String) = File(dir(context), "images/" + file.replace('/', '_'))
+
+    /** Whether this picture was downloaded before (see [cardImage]). */
+    fun hasImage(context: Context, file: String): Boolean = localImage(context, file).exists()
+
     /**
      * A card picture the app doesn't ship: from files/openrift/images, or fetched from OpenRift
      * (400 px, one card at a time, only when shown) and kept. Call off the main thread.
      */
     fun cardImage(context: Context, file: String): ByteArray? {
         // "p/<imageId>.webp" is another printing of a card; "<slug>.webp" a card's shown printing.
-        val local = File(dir(context), "images/" + file.replace('/', '_'))
+        val local = localImage(context, file)
         if (local.exists()) return local.readBytes()
         val imageId = (if (file.startsWith("p/")) file.removePrefix("p/").substringBeforeLast('.') else Cards.bySlug(file.substringBeforeLast('.'))?.imageId)
             ?: return null
