@@ -41,6 +41,9 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.input.pointer.pointerInput
 
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
@@ -97,6 +100,15 @@ fun AppShell(vm: MainViewModel) {
         Box(Modifier.fillMaxSize().background(C.Black)) { CounterScreen(vm, active!!) }
         return
     }
+    // Keeps each screen's saveable state (scroll position, tab, what's picked) while another is on top or another
+    // tab is open, so going back finds it as it was. A screen that left the stack is forgotten.
+    val states = rememberSaveableStateHolder()
+    val stacked = remember { mutableSetOf<String>() }
+    LaunchedEffect(tab, stack) {
+        val now = stack.map { stateKey(tab, it) }.toSet()
+        (stacked - now).forEach(states::removeState)
+        stacked.clear(); stacked += now
+    }
     // The tab bar sits underneath the screens, so opening a screen never resizes the one behind it.
     var barHeight by remember { mutableStateOf(0) }
     Box(Modifier.fillMaxSize().background(C.Paper)) {
@@ -126,6 +138,9 @@ fun AppShell(vm: MainViewModel) {
             // A tab's main screen stops above the bar; a screen pushed on top covers it. The bar's height counts as
             // used, so a page making room for the keyboard doesn't leave room for the bar as well.
             val pad = if (d.screen == null) with(LocalDensity.current) { barHeight.toDp() } else 0.dp
+            // A screen sliding away takes no more taps or backs: a second quick tap on its arrow went back twice.
+            val onTop = d.tab == tab && d.screen == top
+            CompositionLocalProvider(LocalOnTop provides onTop) { states.SaveableStateProvider(stateKey(d.tab, d.screen)) {
             Box(Modifier.fillMaxSize().padding(bottom = pad).consumeWindowInsets(PaddingValues(bottom = pad)).background(C.Paper)) {
                 when (val s = d.screen) {
                     is Screen.MatchDetail -> MatchDetailScreen(vm, s.id)
@@ -148,9 +163,20 @@ fun AppShell(vm: MainViewModel) {
                     }
                 }
             }
+            } }
+            if (!onTop) Box(Modifier.fillMaxSize().pointerInput(Unit) { })
         }
     }
 }
+
+private fun stateKey(tab: Tab, screen: Screen?) = "$tab/$screen"
+
+/** False in a screen that's sliding away. */
+private val LocalOnTop = compositionLocalOf { true }
+
+/** Android's back inside a screen (closing something open on it). Use this, not BackHandler: it's off while the screen slides away. */
+@Composable
+fun OnBack(enabled: Boolean = true, onBack: () -> Unit) = BackHandler(enabled && LocalOnTop.current, onBack)
 
 /** What fills the area above the tab bar: a tab's main screen, or a screen pushed on top. */
 private data class Destination(val tab: Tab, val screen: Screen?, val depth: Int)
