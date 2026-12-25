@@ -35,6 +35,7 @@ match, browse the cards and build decks. Not affiliated with Riot Games.
   practice board, looking through the trash and exile and predicting from the deck, with the phone upright or on its side.
 - **Backup:** save every match and deck to a file (Settings → Backup) and restore them on any phone. Restoring only
   adds what's missing; a damaged file is refused and changes nothing.
+- The other screens work with the phone upright or on its side, and turning it keeps your place; scoring stays upright.
 - Light and dark themes, your choice of accent colour, smooth sliding screens.
 - No ads, no account, no tracking: your matches, decks and collection stay on your phone, and the camera is
   only used by the scanner, which keeps and sends no pictures. The app goes online

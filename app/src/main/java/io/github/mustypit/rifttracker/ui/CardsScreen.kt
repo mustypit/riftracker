@@ -1,6 +1,7 @@
 @file:OptIn(ExperimentalFoundationApi::class)
 package io.github.mustypit.rifttracker.ui
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -224,70 +225,81 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
         }
     }
 
+    // On its side: the library's search and filters stay on the left; a deck's tray is on the right.
+    val sideways = isSideways()
+    val pane = sideways && deck == null
+    val searchBlock: @Composable () -> Unit = {
+        HeaderBlock(onBack = deck?.let { { vm.back() } }) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RiftTextField("Search cards", q.text, { t -> update { it.copy(text = t) } }, Modifier.weight(1f), onHeader = true, clearable = true)
+                if (deck == null) HeaderButton(RiftIcons.Scan, "Scan cards") { vm.push(Screen.Scan) }
+            }
+            FilterSuggestions(suggestions) { search.value = it }
+        }
+        if (deck == null) Segmented(CardsView.entries, view, { it.name }, { vm.cardsView.value = it }, Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp))
+        if (owning) CollectionSummary(collection, q.sets, onSet = { s -> update { it.copy(sets = if (s in it.sets) it.sets - s else it.sets + s) } })
+    }
+    val controls: @Composable () -> Unit = {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Domain.entries.forEach { d ->
+                    val on = d in q.domains
+                    val usable = deck == null || d in deckDomains
+                    Box(
+                        Modifier.weight(1f).height(38.dp).graphicsLayer { alpha = if (usable) 1f else 0.25f }.clip(RoundedCornerShape(12.dp))
+                            .background(if (on) Color(d.argb) else C.Card)
+                            .border(1.5.dp, if (on) Color(d.argb) else C.Line, RoundedCornerShape(12.dp))
+                            .clickable(enabled = usable) { update { it.copy(domains = if (on) it.domains - d else it.domains + d) } }
+                            .semantics { contentDescription = "${d.name.lowercase().replaceFirstChar { it.uppercase() }} filter" + if (on) " on" else "" },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(RiftSymbols.rune(d), null, tint = if (on) Color.White else Color(d.argb), modifier = Modifier.size(20.dp)) }
+                }
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                CardType.entries.filter { deck == null || it in setOf(CardType.ALL, CardType.UNITS, CardType.SPELLS, CardType.GEAR) }
+                    .forEach { t -> Chip(t.label, t == q.type) { update { it.copy(type = t) } } }
+            }
+            // Active filters, each removable, then the way in to add more.
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                q.active().forEach { f -> FilterToken(f) { search.value = f.without } }
+                Text(
+                    "+ Filters", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = C.Ink,
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).border(1.5.dp, C.Line, RoundedCornerShape(10.dp))
+                        .clickable { filters.value = true }.padding(horizontal = 12.dp, vertical = 7.dp),
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${results.size} ${if (results.size == 1) "card" else "cards"}".uppercase(), style = Caps, color = C.Muted, modifier = Modifier.weight(1f))
+                if (owning) Text(
+                    (if (missing) "Missing" else "Owned").uppercase() + " ⇄", style = Caps, color = C.Ink,
+                    modifier = Modifier.clickable { vm.showMissing.value = !missing }.semantics { contentDescription = if (missing) "Show owned" else "Show missing" }.padding(horizontal = 12.dp, vertical = 4.dp),
+                )
+                SortMenu(q.sort) { s -> update { it.copy(sort = s) } }
+            }
+        }
+    }
     val density = LocalDensity.current
     BoxWithConstraints(modifier.fillMaxSize().nestedScroll(scrollWatch).onGloballyPositioned { rootAt = it.positionInRoot() }) {
         val screenHeight = maxHeight
         val trayHeight = with(density) { trayBounds.height.toDp() }
+        if (pane) Column(Modifier.width(SIDE_PANE).fillMaxHeight().verticalScroll(rememberScrollState())) { searchBlock(); controls(); Spacer(Modifier.height(16.dp)) }
         LazyVerticalGrid(
-            columns = GridCells.Fixed(3), state = grid, modifier = Modifier.fillMaxSize().padding(bottom = if (deck != null) (trayHeight - 20.dp).coerceAtLeast(0.dp) else 0.dp),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+            columns = if (sideways) GridCells.Adaptive(104.dp) else GridCells.Fixed(3), state = grid,
+            modifier = Modifier.fillMaxSize().padding(
+                start = if (pane) SIDE_PANE else 0.dp, end = if (sideways && deck != null) SIDE_PANE else 0.dp,
+                bottom = if (deck != null && !sideways) (trayHeight - 20.dp).coerceAtLeast(0.dp) else 0.dp,
+            ),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = if (pane) 12.dp else 0.dp, bottom = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            item(span = { GridItemSpan(maxLineSpan) }, key = "header") {
-                Column(Modifier.fullBleed(16.dp)) {
-                    HeaderBlock(onBack = deck?.let { { vm.back() } }) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            RiftTextField("Search cards", q.text, { t -> update { it.copy(text = t) } }, Modifier.weight(1f), onHeader = true, clearable = true)
-                            if (deck == null) HeaderButton(RiftIcons.Scan, "Scan cards") { vm.push(Screen.Scan) }
-                        }
-                        FilterSuggestions(suggestions) { search.value = it }
-                    }
-                    if (deck == null) Segmented(CardsView.entries, view, { it.name }, { vm.cardsView.value = it }, Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp))
-                    if (owning) CollectionSummary(collection, q.sets, onSet = { s -> update { it.copy(sets = if (s in it.sets) it.sets - s else it.sets + s) } })
-                    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Domain.entries.forEach { d ->
-                                val on = d in q.domains
-                                val usable = deck == null || d in deckDomains
-                                Box(
-                                    Modifier.weight(1f).height(38.dp).graphicsLayer { alpha = if (usable) 1f else 0.25f }.clip(RoundedCornerShape(12.dp))
-                                        .background(if (on) Color(d.argb) else C.Card)
-                                        .border(1.5.dp, if (on) Color(d.argb) else C.Line, RoundedCornerShape(12.dp))
-                                        .clickable(enabled = usable) { update { it.copy(domains = if (on) it.domains - d else it.domains + d) } }
-                                        .semantics { contentDescription = "${d.name.lowercase().replaceFirstChar { it.uppercase() }} filter" + if (on) " on" else "" },
-                                    contentAlignment = Alignment.Center,
-                                ) { Icon(RiftSymbols.rune(d), null, tint = if (on) Color.White else Color(d.argb), modifier = Modifier.size(20.dp)) }
-                            }
-                        }
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            CardType.entries.filter { deck == null || it in setOf(CardType.ALL, CardType.UNITS, CardType.SPELLS, CardType.GEAR) }
-                                .forEach { t -> Chip(t.label, t == q.type) { update { it.copy(type = t) } } }
-                        }
-                        // Active filters, each removable, then the way in to add more.
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            q.active().forEach { f -> FilterToken(f) { search.value = f.without } }
-                            Text(
-                                "+ Filters", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = C.Ink,
-                                modifier = Modifier.clip(RoundedCornerShape(10.dp)).border(1.5.dp, C.Line, RoundedCornerShape(10.dp))
-                                    .clickable { filters.value = true }.padding(horizontal = 12.dp, vertical = 7.dp),
-                            )
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("${results.size} ${if (results.size == 1) "card" else "cards"}".uppercase(), style = Caps, color = C.Muted, modifier = Modifier.weight(1f))
-                            if (owning) Text(
-                                (if (missing) "Missing" else "Owned").uppercase() + " ⇄", style = Caps, color = C.Ink,
-                                modifier = Modifier.clickable { vm.showMissing.value = !missing }.semantics { contentDescription = if (missing) "Show owned" else "Show missing" }.padding(horizontal = 12.dp, vertical = 4.dp),
-                            )
-                            SortMenu(q.sort) { s -> update { it.copy(sort = s) } }
-                        }
-                    }
-                }
+            if (!pane) item(span = { GridItemSpan(maxLineSpan) }, key = "header") {
+                Column(Modifier.fullBleed(16.dp)) { searchBlock(); controls() }
             }
             if (results.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "empty") {
                 if (owning && pool.isEmpty() && !missing) EmptyState("No cards yet", "Scan them, or add one from its page.", Modifier.fillMaxWidth())
                 else NoCards(q, pool) { search.value = it }
             }
-            items(results, key = { it.slug }, span = { GridItemSpan(if (it.landscape) maxLineSpan else 1) }) { c ->
+            items(results, key = { it.slug }, span = { GridItemSpan(if (!it.landscape) 1 else if (maxLineSpan < 4) maxLineSpan else maxLineSpan / 2) }) { c ->
                 var at by remember { mutableStateOf<LayoutCoordinates?>(null) }
                 Box(Modifier.onGloballyPositioned { at = it }.graphicsLayer { alpha = if (drag?.fromTray == false && drag?.card?.slug == c.slug) 0.4f else 1f }) {
                     CardImage(
@@ -327,7 +339,7 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
                 scrollTo = if (overTray) drag?.card else lastAdded,
                 onDragStart = { d, p -> drag = d; dragAt = p }, onDragMove = { dragAt = it }, onDrop = { drop() },
                 onBounds = { trayBounds = it }, onTabBounds = { b, r -> tabBounds[b] = r },
-                maxHeight = screenHeight, modifier = Modifier.align(Alignment.BottomCenter),
+                maxHeight = screenHeight, side = sideways, modifier = Modifier.align(if (sideways) Alignment.CenterEnd else Alignment.BottomCenter),
                 grid = trayGrid, onGrid = { vm.trayGrid.value = it }, byType = trayByType, onByType = { vm.trayByType.value = it },
                 state = remember(deck.id) { vm.kept(Screen.DeckAddCards(deck.id), "tray") { TrayState() } },
             )
@@ -352,7 +364,7 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
             }
         }
         AnimatedVisibility(
-            barShown && headerGone, modifier = Modifier.align(Alignment.TopCenter),
+            barShown && headerGone && !pane, modifier = Modifier.align(Alignment.TopCenter).padding(end = if (sideways && deck != null) SIDE_PANE else 0.dp),
             enter = slideInVertically(tween(220)) { -it }, exit = slideOutVertically(tween(180)) { -it },
         ) {
             Box(Modifier.shadow(10.dp)) {
@@ -683,18 +695,9 @@ internal fun Modifier.fullBleed(side: Dp): Modifier = layout { m, c ->
 fun CardDetailScreen(vm: MainViewModel, slug: String) {
     val card = Cards.bySlug(slug) ?: return
     // The printing on show: tapping one in the carousel swaps it in place (same page).
-    var shown by remember(slug) { mutableStateOf(card.printings.firstOrNull()) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Box(Modifier.fillMaxWidth().background(C.Black).statusBarsPadding().padding(bottom = 20.dp)) {
-            IconButton(onClick = { vm.back() }, modifier = Modifier.padding(start = 8.dp, top = 4.dp)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
-            }
-            CardImage(
-                card, showBanned = false, printing = shown, modifier = Modifier.align(Alignment.Center).padding(start = 28.dp, end = 28.dp, top = 52.dp).fillMaxWidth().widthIn(max = if (card.landscape) 520.dp else 420.dp)
-                    .shadow(16.dp, RoundedCornerShape(12.dp)),
-                corner = 12.dp,
-            )
-        }
+    var picked by rememberSaveable(slug) { mutableStateOf<String?>(null) }
+    val shown = card.printings.firstOrNull { it.imageId == picked } ?: card.printings.firstOrNull()
+    val details: @Composable () -> Unit = {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Column {
                 if (card.banned) BannedTag(Modifier.padding(bottom = 6.dp), large = true)
@@ -757,9 +760,33 @@ fun CardDetailScreen(vm: MainViewModel, slug: String) {
         }
         if (card.printings.size > 1) {
             Text("PRINTINGS", style = Caps, color = C.Muted, modifier = Modifier.padding(start = 16.dp, top = 4.dp, bottom = 8.dp))
-            PrintingCarousel(card, selected = shown, onPick = { shown = it })
+            PrintingCarousel(card, selected = shown, onPick = { picked = it.imageId })
         }
         Spacer(Modifier.height(24.dp))
+    }
+    // On its side: the whole card on the left, what it says beside it.
+    if (isSideways()) Row(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(if (card.landscape) 1f else 0.7f).fillMaxHeight().background(C.Black)) {
+            IconButton(onClick = { vm.back() }, modifier = Modifier.padding(start = 8.dp, top = 4.dp)) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
+            }
+            Box(Modifier.fillMaxSize().padding(start = 56.dp, end = 20.dp, top = 16.dp, bottom = 16.dp), contentAlignment = Alignment.Center) {
+                CardImage(card, showBanned = false, printing = shown, modifier = Modifier.shadow(16.dp, RoundedCornerShape(12.dp)), corner = 12.dp)
+            }
+        }
+        Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) { details() }
+    } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Box(Modifier.fillMaxWidth().background(C.Black).statusBarsPadding().padding(bottom = 20.dp)) {
+            IconButton(onClick = { vm.back() }, modifier = Modifier.padding(start = 8.dp, top = 4.dp)) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
+            }
+            CardImage(
+                card, showBanned = false, printing = shown, modifier = Modifier.align(Alignment.Center).padding(start = 28.dp, end = 28.dp, top = 52.dp).fillMaxWidth().widthIn(max = if (card.landscape) 520.dp else 420.dp)
+                    .shadow(16.dp, RoundedCornerShape(12.dp)),
+                corner = 12.dp,
+            )
+        }
+        details()
     }
 }
 

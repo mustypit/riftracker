@@ -1,10 +1,7 @@
 package io.github.mustypit.rifttracker.ui
 
 import android.Manifest
-import android.app.Activity
-import android.content.ContextWrapper
 import android.content.Intent
-import android.content.pm.ActivityInfo
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -48,6 +45,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,12 +93,17 @@ fun ScanScreen(vm: MainViewModel) {
     val context = LocalContext.current
     val scanned by vm.scanned.collectAsState()
     var allowed by remember { mutableStateOf(AppGraph.camera.allowed(context)) }
-    var refused by remember { mutableStateOf(false) }
+    // Saveable: opened with the phone on its side, turning upright recreates the screen while Android is asking.
+    var asked by rememberSaveable { mutableStateOf(false) }
+    var refused by rememberSaveable { mutableStateOf(false) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = it; refused = !it }
-    LaunchedEffect(Unit) { if (!allowed) ask.launch(Manifest.permission.CAMERA) }
+    LaunchedEffect(Unit) { if (!allowed && !asked) { asked = true; ask.launch(Manifest.permission.CAMERA) } }
     // Back from the phone's settings, where it may have been allowed.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { allowed = AppGraph.camera.allowed(context) }
+    // Upright and with the screen on: cards are held under the phone, which tilts it every way.
     KeepUpright()
+    val window = LocalView.current
+    DisposableEffect(window) { window.keepScreenOn = true; onDispose { window.keepScreenOn = false } }
 
     var torch by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
@@ -217,17 +220,4 @@ private fun RoundIcon(icon: ImageVector, label: String, modifier: Modifier, onCl
         modifier.padding(10.dp).size(44.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)).clickable(onClick = onClick).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(22.dp)) }
-}
-
-/** The scanner stays upright and the screen on: cards are held under the phone, which tilts it every way. */
-@Composable
-private fun KeepUpright() {
-    val context = LocalContext.current
-    val view = LocalView.current
-    DisposableEffect(Unit) {
-        val activity = generateSequence(context) { (it as? ContextWrapper)?.baseContext }.filterIsInstance<Activity>().firstOrNull()
-        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        view.keepScreenOn = true
-        onDispose { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED; view.keepScreenOn = false }
-    }
 }

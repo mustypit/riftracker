@@ -1,5 +1,6 @@
 package io.github.mustypit.rifttracker.ui
 
+import androidx.compose.ui.platform.LocalConfiguration
 import android.content.ClipData
 import java.util.Locale
 import androidx.compose.animation.AnimatedVisibility
@@ -137,12 +138,13 @@ private fun DomainIcons(domains: List<Domain>, size: Dp = 16.dp) = Row(horizonta
 fun DecksScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val decks by vm.decks.collectAsState()
     val drafts by vm.deckDrafts.collectAsState()
-    var pasting by remember { mutableStateOf(false) }
+    var pasting by rememberSaveable { mutableStateOf(false) }
     val shown = decks.map { drafts[it.id] ?: it }
     val history by vm.history.collectAsState()
     Box(modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
-            item { HeaderBlock { Text("Decks", color = Color.White, fontWeight = FontWeight.Black, fontSize = 30.sp) } }
+        // Two decks across with the phone on its side.
+        LazyVerticalGrid(GridCells.Fixed(if (isSideways()) 2 else 1), Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+            item(span = { GridItemSpan(maxLineSpan) }) { HeaderBlock { Text("Decks", color = Color.White, fontWeight = FontWeight.Black, fontSize = 30.sp) } }
             items(shown, key = { it.id }) { d ->
                 val ms = remember(history, d.id) { Stats.deckMatches(history, d.id) }
                 DeckRow(d, ms) { vm.push(Screen.DeckDetail(d.id)) }
@@ -153,6 +155,8 @@ fun DecksScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp))
                         .border(1.5.dp, C.Line, RoundedCornerShape(16.dp)).clickable { vm.push(Screen.NewDeck) }.padding(18.dp),
                 )
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(
                     "Import", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = C.Muted, textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().clickable { pasting = true }.padding(16.dp),
@@ -264,11 +268,13 @@ fun NewDeckScreen(vm: MainViewModel) {
     OnBack(enabled = legend != null) { toLegends() }
     Column(Modifier.fillMaxSize()) {
     HeaderBlock(onBack = { if (legend != null) toLegends() else vm.back() }) {
-        Text("New deck", color = Color.White, fontWeight = FontWeight.Black, fontSize = 30.sp)
-        if (legend == null) RiftTextField("Search legends", query, { query = it }, Modifier.padding(top = 8.dp), onHeader = true)
+        val title = @Composable { Text("New deck", color = Color.White, fontWeight = FontWeight.Black, fontSize = 30.sp) }
+        val search = @Composable { m: Modifier -> if (legend == null) RiftTextField("Search legends", query, { query = it }, m, onHeader = true) }
+        if (isSideways()) Row(verticalAlignment = Alignment.CenterVertically) { title(); search(Modifier.weight(1f).padding(start = 20.dp)) }
+        else { title(); search(Modifier.padding(top = 8.dp)) }
     }
     LazyVerticalGrid(
-        columns = GridCells.Fixed(3), modifier = Modifier.weight(1f).fillMaxWidth(),
+        columns = if (isSideways()) GridCells.Adaptive(112.dp) else GridCells.Fixed(3), modifier = Modifier.weight(1f).fillMaxWidth(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -344,88 +350,104 @@ fun DeckScreen(vm: MainViewModel, id: Long) {
     // Kept per deck, so coming back from a card page finds the same tab and scroll position.
     var tab by remember(id) { vm.kept(Screen.DeckDetail(id), "tab") { mutableStateOf(DeckTab.Deck) } }
     val scroll = remember(id) { vm.kept(Screen.DeckDetail(id), "scroll") { ScrollState(0) } }
-    var renaming by remember { mutableStateOf(false) }
-    var importing by remember { mutableStateOf(false) }
-    var pickingField by remember { mutableStateOf<Int?>(null) }
-    var moving by remember { mutableStateOf<Pair<String, Board>?>(null) }
+    var renaming by rememberSaveable { mutableStateOf(false) }
+    var importing by rememberSaveable { mutableStateOf(false) }
+    var pickingField by rememberSaveable { mutableStateOf<Int?>(null) }
+    var moving by rememberSaveable { mutableStateOf<Pair<String, Board>?>(null) }
     // The list row that's open for editing (board + section + slug), if any.
-    var openRow by remember { mutableStateOf<String?>(null) }
+    var openRow by rememberSaveable { mutableStateOf<String?>(null) }
     fun edit(f: (Deck) -> Deck) = vm.editDeck(id, f)
 
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = 96.dp)) {
-            DeckHeader(deck, onBack = { vm.back() }, onRename = { renaming = true }, onDuplicate = { vm.duplicateDeck(id) }, onArts = { vm.push(Screen.DeckArts(id)) }, onImport = { importing = true }, onSample = { vm.openSampleHand(id) }, onDelete = { vm.deleteDeck(id) })
-            DeckTabs(tab, matchCount = matches.size) { tab = it }
-            AnimatedContent(tab, contentAlignment = Alignment.TopStart, transitionSpec = { tabSlide() }, label = "deck tab") { t ->
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                when (t) {
-                    DeckTab.Deck -> {
-                        DeckToolbar(view, stacked, group, sort, vm.deckView::value::set, vm.deckStacked::value::set, vm.deckGroup::value::set, vm.deckSort::value::set)
-                        if (deck.main.size <= 1) EmptyState("Add cards", "Tap +.", Modifier.fillMaxWidth())
-                        val open = { c: Card -> vm.push(Screen.CardDetail(c.slug)) }
-                        @Composable fun cards(list: List<Pair<Card, Int>>, board: Board, section: String) {
-                            val chosen = section == CHAMPION
-                            // Maybe cards are faded, in every view.
-                            if (view == DeckView.Grid) Column(
-                                Modifier.graphicsLayer { alpha = if (board == Board.MAYBE) 0.7f else 1f },
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) { CardGrid(list, stacked, chosen, open, deck::printingOf) }
-                            else list.forEach { (c, n) ->
-                                val k = "${board.name}/$section/${c.slug}"
-                                key(k) {
-                                    CardRow(
-                                        deck, c, n, board, chosen, expanded = openRow == k, onToggle = { openRow = if (openRow == k) null else k },
-                                        onOpen = { open(c) }, onAdd = { edit { DeckRules.add(it, board, c) } }, onRemove = { edit { DeckRules.remove(it, board, c) } },
-                                        onMove = { moving = c.slug to board },
-                                    )
-                                }
+    val sideways = isSideways()
+    val header: @Composable (Modifier) -> Unit = { m ->
+        DeckHeader(deck, m, onBack = { vm.back() }, onRename = { renaming = true }, onDuplicate = { vm.duplicateDeck(id) }, onArts = { vm.push(Screen.DeckArts(id)) }, onImport = { importing = true }, onSample = { vm.openSampleHand(id) }, onDelete = { vm.deleteDeck(id) })
+    }
+    val toolbar: @Composable () -> Unit = { DeckToolbar(view, stacked, group, sort, vm.deckView::value::set, vm.deckStacked::value::set, vm.deckGroup::value::set, vm.deckSort::value::set) }
+    val page: @Composable () -> Unit = {
+        AnimatedContent(tab, contentAlignment = Alignment.TopStart, transitionSpec = { tabSlide() }, label = "deck tab") { t ->
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            when (t) {
+                DeckTab.Deck -> {
+                    if (!sideways) toolbar()
+                    if (deck.main.size <= 1) EmptyState("Add cards", "Tap +.", Modifier.fillMaxWidth())
+                    val open = { c: Card -> vm.push(Screen.CardDetail(c.slug)) }
+                    @Composable fun cards(list: List<Pair<Card, Int>>, board: Board, section: String) {
+                        val chosen = section == CHAMPION
+                        // Maybe cards are faded, in every view.
+                        if (view == DeckView.Grid) Column(
+                            Modifier.graphicsLayer { alpha = if (board == Board.MAYBE) 0.7f else 1f },
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) { CardGrid(list, stacked, chosen, open, deck::printingOf) }
+                        else list.forEach { (c, n) ->
+                            val k = "${board.name}/$section/${c.slug}"
+                            key(k) {
+                                CardRow(
+                                    deck, c, n, board, chosen, expanded = openRow == k, onToggle = { openRow = if (openRow == k) null else k },
+                                    onOpen = { open(c) }, onAdd = { edit { DeckRules.add(it, board, c) } }, onRemove = { edit { DeckRules.remove(it, board, c) } },
+                                    onMove = { moving = c.slug to board },
+                                )
                             }
                         }
-                        DeckRules.legendOf(deck)?.let { legend ->
-                            SectionHead("LEGEND")
-                            if (view == DeckView.Grid) CardGrid(listOf(legend to 1), stacked = true, chosen = false, onOpen = open, art = deck::printingOf)
-                            else LegendRow(legend, deck.printingOf(legend)) { open(legend) }
-                        }
-                        SectionHead("MAIN DECK", deck.mainSize, DeckRules.MAIN_SIZE, description = "Main ${deck.mainSize} of ${DeckRules.MAIN_SIZE}")
-                        Crossfade(Triple(view, stacked, group to sort), animationSpec = tween(220), label = "deck view") { (_, _, gs) ->
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                sections(deck, gs.first, gs.second).forEach { (name, list) ->
-                                    SubHead(name, list.sumOf { it.second })
-                                    cards(list, Board.MAIN, name)
-                                }
+                    }
+                    DeckRules.legendOf(deck)?.let { legend ->
+                        SectionHead("LEGEND")
+                        if (view == DeckView.Grid) CardGrid(listOf(legend to 1), stacked = true, chosen = false, onOpen = open, art = deck::printingOf)
+                        else LegendRow(legend, deck.printingOf(legend)) { open(legend) }
+                    }
+                    SectionHead("MAIN DECK", deck.mainSize, DeckRules.MAIN_SIZE, description = "Main ${deck.mainSize} of ${DeckRules.MAIN_SIZE}")
+                    Crossfade(Triple(view, stacked, group to sort), animationSpec = tween(220), label = "deck view") { (_, _, gs) ->
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            sections(deck, gs.first, gs.second).forEach { (name, list) ->
+                                SubHead(name, list.sumOf { it.second })
+                                cards(list, Board.MAIN, name)
                             }
                         }
-                        val fields = deck.battlefields.distinctBy { it.lowercase() }.size
-                        SectionHead("BATTLEFIELDS", fields, DeckRules.BATTLEFIELDS, description = "Fields $fields of ${DeckRules.BATTLEFIELDS}")
-                        FieldSlots(deck) { pickingField = it }
-                        SectionHead("RUNES", deck.runeCount, DeckRules.RUNES, description = "Runes ${deck.runeCount} of ${DeckRules.RUNES}")
-                        RuneSplit(deck, ::edit)
-                        // The sideboard after battlefields and runes (owner: right under the main deck it read as more main deck).
-                        val side = DeckRules.entries(deck, Board.SIDE)
-                        if (side.isNotEmpty()) {
-                            SectionHead("SIDEBOARD", deck.sideSize, DeckRules.SIDEBOARD, exact = false, description = "Side ${deck.sideSize} of ${DeckRules.SIDEBOARD}")
-                            cards(side, Board.SIDE, "side")
-                        }
-                        val maybe = DeckRules.entries(deck, Board.MAYBE)
-                        if (maybe.isNotEmpty()) {
-                            SectionHead("MAYBEBOARD", deck.maybeSize)
-                            cards(maybe, Board.MAYBE, "maybe")
-                        }
-                        SectionHead("STATS")
-                        DeckStats(deck, ::edit)
                     }
-                    DeckTab.Stats -> {
-                        DeckValue(deck)
-                        if (matches.isEmpty()) EmptyState("No matches yet", "Pick this deck when you start a match.", Modifier.fillMaxWidth()) else DeckRecord(matches)
+                    val fields = deck.battlefields.distinctBy { it.lowercase() }.size
+                    SectionHead("BATTLEFIELDS", fields, DeckRules.BATTLEFIELDS, description = "Fields $fields of ${DeckRules.BATTLEFIELDS}")
+                    FieldSlots(deck) { pickingField = it }
+                    SectionHead("RUNES", deck.runeCount, DeckRules.RUNES, description = "Runes ${deck.runeCount} of ${DeckRules.RUNES}")
+                    RuneSplit(deck, ::edit)
+                    // The sideboard after battlefields and runes (owner: right under the main deck it read as more main deck).
+                    val side = DeckRules.entries(deck, Board.SIDE)
+                    if (side.isNotEmpty()) {
+                        SectionHead("SIDEBOARD", deck.sideSize, DeckRules.SIDEBOARD, exact = false, description = "Side ${deck.sideSize} of ${DeckRules.SIDEBOARD}")
+                        cards(side, Board.SIDE, "side")
                     }
-                    DeckTab.Matches -> if (matches.isEmpty()) EmptyState("No matches yet", "Pick this deck when you start a match.", Modifier.fillMaxWidth()) else {
-                        Column(Modifier.fullBleed(16.dp)) {
-                            matches.forEach { m -> MatchRow(m, onClick = { vm.push(Screen.MatchDetail(m.id)) }, showMyLegend = false) }
-                        }
+                    val maybe = DeckRules.entries(deck, Board.MAYBE)
+                    if (maybe.isNotEmpty()) {
+                        SectionHead("MAYBEBOARD", deck.maybeSize)
+                        cards(maybe, Board.MAYBE, "maybe")
+                    }
+                    SectionHead("STATS")
+                    DeckStats(deck, ::edit)
+                }
+                DeckTab.Stats -> {
+                    DeckValue(deck)
+                    if (matches.isEmpty()) EmptyState("No matches yet", "Pick this deck when you start a match.", Modifier.fillMaxWidth()) else DeckRecord(matches)
+                }
+                DeckTab.Matches -> if (matches.isEmpty()) EmptyState("No matches yet", "Pick this deck when you start a match.", Modifier.fillMaxWidth()) else {
+                    Column(Modifier.fullBleed(16.dp)) {
+                        matches.forEach { m -> MatchRow(m, onClick = { vm.push(Screen.MatchDetail(m.id)) }, showMyLegend = false) }
                     }
                 }
             }
+        }
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
+        // On its side: the deck, its tabs and views stay on the left; the cards scroll beside them.
+        if (sideways) Row(Modifier.fillMaxSize()) {
+            Column(Modifier.width(SIDE_PANE).fillMaxHeight()) {
+                header(Modifier.weight(1f))
+                DeckTabs(tab, matchCount = matches.size) { tab = it }
+                if (tab == DeckTab.Deck) Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) { toolbar() }
             }
+            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(scroll).padding(bottom = 96.dp)) { page() }
+        } else Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = 96.dp)) {
+            header(Modifier.height(190.dp))
+            DeckTabs(tab, matchCount = matches.size) { tab = it }
+            page()
         }
         // Add cards: a round button in the corner.
         val source = remember { MutableInteractionSource() }
@@ -621,11 +643,12 @@ private fun sections(deck: Deck, group: DeckGroup, sort: DeckSort): List<Pair<St
     return (listOfNotNull(champion?.let { CHAMPION to listOf(it to 1) }) + rest).filter { it.second.isNotEmpty() }
 }
 
-/** Card pictures, three across. Every copy is its own card unless [stacked] (then one with its count). */
+/** Card pictures, three across (more with the phone on its side). Every copy is its own card unless [stacked] (then one with its count). */
 @Composable
 private fun CardGrid(list: List<Pair<Card, Int>>, stacked: Boolean, chosen: Boolean, onOpen: (Card) -> Unit, art: (Card) -> Printing? = { null }) {
     val tiles = if (stacked) list else list.flatMap { (c, n) -> List(n) { c to 1 } }
-    tiles.chunked(3).forEach { rowCards ->
+    val across = if (isSideways()) ((LocalConfiguration.current.screenWidthDp - SIDE_PANE.value) / 112).toInt().coerceAtLeast(3) else 3
+    tiles.chunked(across).forEach { rowCards ->
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             rowCards.forEach { (c, n) ->
                 Box(Modifier.weight(1f)) {
@@ -638,7 +661,7 @@ private fun CardGrid(list: List<Pair<Card, Int>>, stacked: Boolean, chosen: Bool
                     if (stacked) CopyBadge(n, Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp), large = true)
                 }
             }
-            repeat(3 - rowCards.size) { Spacer(Modifier.weight(1f)) }
+            repeat(across - rowCards.size) { Spacer(Modifier.weight(1f)) }
         }
     }
 }
@@ -770,12 +793,12 @@ private fun MoveSheet(deck: Deck, c: Card, from: Board, onMove: (Board, Boolean)
 }
 
 @Composable
-private fun DeckHeader(deck: Deck, onBack: () -> Unit, onRename: () -> Unit, onDuplicate: () -> Unit, onArts: () -> Unit, onImport: () -> Unit, onSample: () -> Unit, onDelete: () -> Unit) {
+private fun DeckHeader(deck: Deck, modifier: Modifier, onBack: () -> Unit, onRename: () -> Unit, onDuplicate: () -> Unit, onArts: () -> Unit, onImport: () -> Unit, onSample: () -> Unit, onDelete: () -> Unit) {
     val art = legendArt(deck)
     val legend = DeckRules.legendOf(deck)
     var menu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxWidth().height(190.dp).background(C.Black)) {
+    Box(modifier.fillMaxWidth().background(C.Black)) {
         art?.let { Image(it, null, contentScale = ContentScale.Crop, alignment = BiasAlignment(0f, -0.5f), modifier = Modifier.matchParentSize()) }
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.35f), 1f to Color.Black.copy(alpha = 0.9f))))
         Row(Modifier.statusBarsPadding().fillMaxWidth().padding(horizontal = 4.dp)) {
@@ -981,7 +1004,7 @@ private fun Overlay(title: String, onClose: () -> Unit, content: @Composable () 
 
 @Composable
 private fun RenameOverlay(current: String, onClose: () -> Unit, onSave: (String) -> Unit) {
-    var name by remember { mutableStateOf(current) }
+    var name by rememberSaveable { mutableStateOf(current) }
     Overlay("Rename", onClose) {
         RiftTextField("Deck name", name, { name = it })
         BigButton("SAVE", C.Solid, C.OnSolid) { if (name.isNotBlank()) onSave(name.trim()) }
@@ -990,7 +1013,7 @@ private fun RenameOverlay(current: String, onClose: () -> Unit, onSave: (String)
 
 @Composable
 private fun PasteOverlay(button: String = "IMPORT", onClose: () -> Unit, onImport: (Deck) -> Unit) {
-    var text by remember { mutableStateOf("") }
+    var text by rememberSaveable { mutableStateOf("") }
     val parsed = remember(text) {
         when {
             text.isBlank() -> null

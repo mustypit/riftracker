@@ -1,5 +1,6 @@
 package io.github.mustypit.rifttracker.ui
 
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.semantics.semantics
@@ -46,10 +47,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 
-/** Black header block with a big number, used at the top of the list screens. */
+/** Sideways: the width of a screen's left side (its header and controls), beside its content. */
+val SIDE_PANE: Dp = 300.dp
+
+/**
+ * Black header block with a big number, used at the top of the list screens. With the phone on its side it's low,
+ * with the way back beside the title; as a [pane] down the left it keeps its upright form.
+ */
 @Composable
-fun HeaderBlock(onBack: (() -> Unit)? = null, color: Color = C.Header, ink: Color = C.OnHeader, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().background(color).statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 18.dp)) {
+fun HeaderBlock(
+    onBack: (() -> Unit)? = null, color: Color = C.Header, ink: Color = C.OnHeader, modifier: Modifier = Modifier, pane: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    if (isSideways() && !pane) {
+        Row(modifier.fillMaxWidth().background(color).statusBarsPadding().padding(start = if (onBack != null) 8.dp else 20.dp, end = 20.dp, top = 6.dp, bottom = 8.dp)) {
+            if (onBack != null) IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = ink) }
+            Column(Modifier.padding(start = if (onBack != null) 8.dp else 0.dp).weight(1f), content = content)
+        }
+        return
+    }
+    Column(modifier.fillMaxWidth().background(color).statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 18.dp)) {
         if (onBack != null) {
             IconButton(onClick = onBack, modifier = Modifier.padding(start = 0.dp).size(40.dp)) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = ink)

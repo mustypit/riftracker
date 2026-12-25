@@ -13,7 +13,7 @@ The README is the public description: keep it in step with the features.
   hole, keyboard, backup. Use it after changes to those. It's far too slow to judge animation smoothness. Found this
   way (Dec 2026): a black clock on the black headers, and IMPORT hidden behind the keyboard.
 - The Android SDK needs `dl.google.com` (SDK downloads and Google's Maven repo). The **gps_tracker**
-  cloud environment allows it; the Default one doesn't. If `/opt/android-sdk` is missing, install it:
+  and Default cloud environments allow it. If `/opt/android-sdk` is missing, install it:
   ```bash
   mkdir -p /opt/android-sdk/cmdline-tools && cd /tmp && curl -sSfLO https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip && unzip -q commandlinetools-linux-13114758_latest.zip -d /opt/android-sdk/cmdline-tools && mv /opt/android-sdk/cmdline-tools/cmdline-tools /opt/android-sdk/cmdline-tools/latest
   yes | /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null; /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
@@ -61,7 +61,7 @@ No minification.
 | `game/PricesTest` | Price history: OpenRift's format, low else market, ranges back from the newest day, change, bad answers |
 | `data/CardUpdatesTest` | In-app updates with a fake network: downloaded again after a format change, finishing when the screen closes, a broken saved file, saved and installed, at most hourly, ETag and 304, "Check now", failures and too-little data keep the current data, pictures fetched once (404s not retried), new legend art cropped, price history once a day |
 | `stats/StatsTest` | Win rate (draw = a third), legends and opponents, decks, best run, going first vs second, evenings and months, periods |
-| `ui/AppTest` | Real app on Robolectric with a fixed clock: a full best-of-3 played through the counter, the dice, undo, restart mid-match (saved state), the match menu, abandon (discard, or save with the rest "not played"), draw, history and stats screens, logging a past match, card library and filters, nothing carried over between games and matches, new card data keeping what's on screen, deck builder (views, runes, battlefields, sideboard/maybe, deck codes, banned cards), decks in matches, the deck tray (views, grouping, fan-out, drags), sample hand and mulligan, goldfishing (drags, motion measured frame by frame in `goldfishMotion`: drops glide from the finger, glides steady and never frozen, no stop-and-go or overshoot while the hand reflows, readied cards stay put, units entering exhausted, legend and champion zones, tap, hold menu, rune recycling and channeling, next turn, undo, a raised card in a big hand, making room, looking through the trash and exile (Recycle, Exile, To hand, a full one scrolled), predicting, battlefields, leaving, turning the phone on its side mid-game), settings and accent, Android's back (one step at a time, pages found as they were left), empty states; screenshots of each, and animation frames for GIFs. `AppDarkTest` reruns it all in dark mode |
+| `ui/AppTest` | Real app on Robolectric with a fixed clock: a full best-of-3 played through the counter, the dice, undo, restart mid-match (saved state), the match menu, abandon (discard, or save with the rest "not played"), draw, history and stats screens, logging a past match, card library and filters, nothing carried over between games and matches, new card data keeping what's on screen, deck builder (views, runes, battlefields, sideboard/maybe, deck codes, banned cards), decks in matches, the deck tray (views, grouping, fan-out, drags), sample hand and mulligan, goldfishing (drags, motion measured frame by frame in `goldfishMotion`: drops glide from the finger, glides steady and never frozen, no stop-and-go or overshoot while the hand reflows, readied cards stay put, units entering exhausted, legend and champion zones, tap, hold menu, rune recycling and channeling, next turn, undo, a raised card in a big hand, making room, looking through the trash and exile (Recycle, Exile, To hand, a full one scrolled), predicting, battlefields, leaving, turning the phone on its side mid-game), every other screen with the phone on its side (what's open stays open, nothing off screen), the counter staying upright, settings and accent, Android's back (one step at a time, pages found as they were left), empty states; screenshots of each, and animation frames for GIFs. `AppDarkTest` reruns it all in dark mode |
 
 Robolectric quirk: at phone sizes, **dialogs containing a text field never go idle**. The app has
 none: setup forms and the legend picker are screens/overlays, not dialogs. Dialogs without text fields
@@ -195,7 +195,7 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   Printings that look the same (promo stamps, signatures, reprints) count as the most ordinary one until switched in the list.
   `ScanWatch`: two frames in a row to count, three without it before it counts again. Camera: CameraX (`ui/PhoneCamera.kt`,
   preview and frames both 4:3 so the guide covers the same part); tests swap `AppGraph.camera`. Thresholds were set on
-  made-up photos (over all 1,808 printings: 443 of 450 accepted, none as the wrong card), **not yet on real cards**. `AppTest.scanningCardsIntoTheCollection` (shots `70`–`76`).
+  made-up photos (over all 1,808 printings: 443 of 450 accepted, none as the wrong card), **not yet on real cards**. `AppTest.scanningCardsIntoTheCollection` (shots `80`–`86`).
 - **Deck builder** (Decks tab, owner-approved mockup v3): `game/Decks.kt`: `Deck` (legend slug, chosen
   champion slug, main slug→copies incl. the champion, runes Domain→count, battlefield names) and
   `DeckRules` (pure): Riftbound rules: legend (its only tag = its champion), chosen champion = a champion
@@ -328,10 +328,24 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   points, undo and ⋮ down the left; battlefields and base in one row; legend · champion · runes; the hand nearly straight,
   reaching below the edge (a tapped card comes all the way up); piles and buttons on the right. Turning the phone recreates
   the activity: the game is in `MainViewModel`, the open pile and predicted cards in `rememberSaveable`. Both layouts are
-  built from the same zone lambdas in `GoldfishBoard`. Only goldfishing has a layout for this; other screens just stretch.
+  built from the same zone lambdas in `GoldfishBoard`. The other screens' sideways layouts: "Sideways" below.
   Exhausted cards take their sideways width, except in the legend and champion zones, where they shrink; a zone's name shows
   only while it's empty.
   `AppTest.goldfishSideways` (shots `68*`), `AppTest.goldfish` (shots `67*`, frames `anim/fish_*`), `goldfishMotion`.
+- **Sideways** (every screen but the counter has a layout for the phone on its side, Dec 2026; the choices marked *guess* are Claude's, not the
+  owner's): `ui/Sideways.kt`: `isSideways()` (the configuration's orientation) picks the layout inside each screen, built from
+  the same pieces as upright. `Modifier.sidewaysRoom()` in `AppShell` keeps the screens clear of the camera and side navigation
+  buttons (black beside the camera, `C.Paper` under the buttons) and puts a black strip behind the white clock, so panes don't deal with insets.
+  Tabs: a rail down the left (`TabRail`). `HeaderBlock` is low, back beside the title; `pane = true` keeps its upright form as
+  a `SIDE_PANE` (300 dp) down the left. *Guess*: what stays put is on the left, what scrolls on the right: Matches (record, tabs,
+  period), match and legend pages, Cards (search and filters), deck page (art, tabs, views), card page (whole card). Adding
+  cards: the tray is a panel down the right (`DeckTray(side = true)`: always full height, no handle, header in two rows).
+  Sample hand: one row of four. Play, Log a match, Settings: two columns.
+  **The counter is always upright** (owner, Dec 2026: "scoring is forced upright"; a sideways counter was built and removed):
+  `KeepUpright()` in `Sideways.kt` locks the activity while the counter is on screen. It must not let go while the activity
+  is being recreated (`isChangingConfigurations`), or a match started sideways would turn back and forth.
+  Turning recreates the activity: anything open or typed is in `rememberSaveable` (or the view model).
+  Tests: `AppTest.screensSideways` (shots `70*`), also on a 360×740 dp phone (`70s*`), and `counterStaysUpright`.
 - **Decks in matches**: `Match.deck` is a snapshot of the deck when the match started (JSON field,
   old rows null; later edits don't rewrite history). Play / Log a match: with saved decks, the
   "Your deck" slot opens a deck picker (recent first, "Just a legend" for the old flow) and sets the

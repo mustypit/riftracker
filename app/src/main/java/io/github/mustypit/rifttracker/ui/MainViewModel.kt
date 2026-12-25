@@ -441,6 +441,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
     // Collection
 
     val collection: StateFlow<Collection> = collectionStore.all.stateIn(viewModelScope, SharingStarted.Eagerly, Collection())
