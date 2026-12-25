@@ -135,6 +135,9 @@ fun CounterScreen(vm: MainViewModel, match: Match) {
 
     val darkness by vm.settings.darkness.collectAsState()
     var panels by remember { mutableStateOf(setOf<Side>()) }
+    // Back closes what's open on the table first; with nothing open it leaves the app (the match is saved).
+    OnBack(enabled = panels.isNotEmpty()) { panels = emptySet() }
+    OnBack(enabled = roll != null) { vm.cancelRoll() }
     Box(Modifier.fillMaxSize().background(C.Black)) {
         Column(Modifier.fillMaxSize()) {
             for (side in listOf(Side.OPP, Side.ME)) {

@@ -5,7 +5,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Person
 import android.graphics.BitmapFactory
 import android.content.Context
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -158,7 +157,7 @@ fun LegendSlot(label: String, value: String, onClick: () -> Unit, modifier: Modi
  */
 @Composable
 fun LegendPicker(title: String, recentNames: List<String>, selected: String, onPick: (String) -> Unit, onClose: () -> Unit) {
-    BackHandler(onBack = onClose)
+    OnBack(onBack = onClose)
     var query by rememberSaveable { mutableStateOf("") }
     val groups = Legends.grouped(query)
     val recent = if (query.isBlank()) Legends.recent(recentNames) else emptyList()

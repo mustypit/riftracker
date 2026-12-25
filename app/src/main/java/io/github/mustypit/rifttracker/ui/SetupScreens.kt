@@ -42,7 +42,6 @@ import io.github.mustypit.rifttracker.game.Format
 import io.github.mustypit.rifttracker.game.MatchRules
 import io.github.mustypit.rifttracker.game.Outcome
 import io.github.mustypit.rifttracker.game.Side
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.graphics.Brush
@@ -101,7 +100,7 @@ private fun DeckSlot(deck: Deck?, legend: String, onClick: () -> Unit, onClear: 
 /** Choose a deck: recently played first, then the rest; "Just a legend" for playing without one. */
 @Composable
 private fun DeckPicker(vm: MainViewModel, onDeck: (Deck) -> Unit, onJustLegend: () -> Unit, onClose: () -> Unit) {
-    BackHandler(onBack = onClose)
+    OnBack(onBack = onClose)
     val decks by vm.decks.collectAsState()
     val history by vm.history.collectAsState()
     val recentIds = history.sortedByDescending { it.startedAt }.mapNotNull { it.deck?.id }.distinct().filter { id -> decks.any { it.id == id } }.take(3)

@@ -1,7 +1,6 @@
 @file:OptIn(ExperimentalFoundationApi::class)
 package io.github.mustypit.rifttracker.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -199,7 +198,6 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
         drag = null
     }
     fun update(f: (CardQuery) -> CardQuery) { search.value = f(search.value) }
-    BackHandler(enabled = filtersOpen) { filters.value = false }
     // Scrolling back up brings the search bar down over the grid; scrolling on down tucks it away.
     var barShown by remember { mutableStateOf(false) }
     val headerGone by remember { derivedStateOf { grid.firstVisibleItemIndex > 0 } }
@@ -448,6 +446,7 @@ private fun SortMenu(sort: CardSort, onSort: (CardSort) -> Unit) {
 private fun FilterSheet(q: CardQuery, pool: List<Card>, update: ((CardQuery) -> CardQuery) -> Unit, onClose: () -> Unit) {
     val count = remember(q, pool) { pool.count(Cards.matcher(q)) }
     val focus = LocalFocusManager.current
+    OnBack(onBack = onClose)
     BoxWithConstraints(
         // Tapping the dimmed area closes the sheet (a plain tap catcher, so the sheet's own
         // controls keep their separate accessibility nodes).

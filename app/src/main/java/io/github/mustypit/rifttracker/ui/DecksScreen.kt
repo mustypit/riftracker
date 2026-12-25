@@ -10,7 +10,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
@@ -260,8 +259,11 @@ fun NewDeckScreen(vm: MainViewModel) {
     val legends = remember(Cards.all, query) {
         DeckRules.legends.filter { l -> query.isBlank() || l.name.contains(query.trim(), true) || l.tags.any { it.contains(query.trim(), true) } }
     }
+    // From the champions, back returns to the legends.
+    fun toLegends() { legendSlug = null; championSlug = null }
+    OnBack(enabled = legend != null) { toLegends() }
     Column(Modifier.fillMaxSize()) {
-    HeaderBlock(onBack = { vm.back() }) {
+    HeaderBlock(onBack = { if (legend != null) toLegends() else vm.back() }) {
         Text("New deck", color = Color.White, fontWeight = FontWeight.Black, fontSize = 30.sp)
         if (legend == null) RiftTextField("Search legends", query, { query = it }, Modifier.padding(top = 8.dp), onHeader = true)
     }
@@ -291,7 +293,7 @@ fun NewDeckScreen(vm: MainViewModel) {
                         }
                     }
                     Text("Change", fontWeight = FontWeight.ExtraBold, fontSize = 12.sp, color = C.Ink,
-                        modifier = Modifier.clip(RoundedCornerShape(9.dp)).border(1.5.dp, C.Line, RoundedCornerShape(9.dp)).clickable { legendSlug = null; championSlug = null }.padding(horizontal = 10.dp, vertical = 5.dp))
+                        modifier = Modifier.clip(RoundedCornerShape(9.dp)).border(1.5.dp, C.Line, RoundedCornerShape(9.dp)).clickable { toLegends() }.padding(horizontal = 10.dp, vertical = 5.dp))
                 }
             }
             item(span = { GridItemSpan(maxLineSpan) }) { Text("CHOSEN CHAMPION", style = Caps, color = C.Muted, modifier = Modifier.padding(top = 8.dp)) }
@@ -734,7 +736,7 @@ private fun RowChip(text: String, description: String, onClick: () -> Unit) = Te
 /** ⇄ on a row: one copy or all of them to another board. */
 @Composable
 private fun MoveSheet(deck: Deck, c: Card, from: Board, onMove: (Board, Boolean) -> Unit, onOpen: () -> Unit, onClose: () -> Unit) {
-    BackHandler(onBack = onClose)
+    OnBack(onBack = onClose)
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)).pointerInput(Unit) { detectTapGestures { onClose() } }) {
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).background(C.Card)
@@ -969,7 +971,7 @@ private fun DeckStats(deck: Deck, edit: ((Deck) -> Deck) -> Unit) {
 /** Full-screen overlays (not dialogs: Robolectric's text-field quirk). */
 @Composable
 private fun Overlay(title: String, onClose: () -> Unit, content: @Composable () -> Unit) {
-    BackHandler(onBack = onClose)
+    OnBack(onBack = onClose)
     Column(Modifier.fillMaxSize().background(C.Paper).pointerInput(Unit) { detectTapGestures { } }) {
         HeaderBlock(onBack = onClose) { Text(title, color = Color.White, fontWeight = FontWeight.Black, fontSize = 26.sp) }
         // The button stays above the keyboard, or can be scrolled to.
