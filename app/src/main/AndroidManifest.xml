@@ -2,6 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Only to check OpenRift for new card data and prices, and fetch pictures of cards the app doesn't ship. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Only for the card scanner, which asks the first time it's opened. Frames are looked at on the phone and never kept or sent. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
 
     <application
         android:allowBackup="true"

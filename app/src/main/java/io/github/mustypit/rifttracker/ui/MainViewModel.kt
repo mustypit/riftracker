@@ -37,13 +37,23 @@ import io.github.mustypit.rifttracker.game.SampleHand as Hand
 import io.github.mustypit.rifttracker.game.Goldfish as Fish
 import io.github.mustypit.rifttracker.game.DeckCodes
 import io.github.mustypit.rifttracker.game.Cards
+import io.github.mustypit.rifttracker.data.CollectionStore
+import io.github.mustypit.rifttracker.game.Card
+import io.github.mustypit.rifttracker.game.Collection
+import io.github.mustypit.rifttracker.game.Owned
+import io.github.mustypit.rifttracker.game.Printing
+import io.github.mustypit.rifttracker.game.ScanList
 
 /** The few things tests swap out. */
 object AppGraph {
     var clock: () -> Long = System::currentTimeMillis
     /** The dice: the system's cryptographic random source (tests swap in a seeded one). */
     var random: Random = SecureRandom().asKotlinRandom()
+    /** The scanner's camera; tests put pictures in front of it. */
+    var camera: CameraView = PhoneCamera
 }
+
+enum class CardsView { Library, Collection }
 
 enum class Tab(val label: String) { Play("Play"), Matches("Matches"), Cards("Cards"), Decks("Decks"), Settings("Settings") }
 
@@ -59,6 +69,7 @@ sealed interface Screen {
     data class SampleHand(val id: Long) : Screen
     data class Goldfish(val id: Long) : Screen
     data class DeckAddCards(val id: Long) : Screen
+    data object Scan : Screen
 }
 
 /** Values to start a match with (rematch fills them in). */
@@ -67,6 +78,7 @@ data class MatchSetup(val format: Format = Format.BO3, val myLegend: String = ""
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val store = MatchStore(AppDb.get(app).matches())
     private val deckStore = DeckStore(AppDb.get(app).decks())
+    private val collectionStore = CollectionStore(AppDb.get(app).collection())
     private val now get() = AppGraph.clock()
     val settings = SettingsStore(app)
 
@@ -363,6 +375,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _deckDrafts.update { it - id }
         back()
     }
+
+    // Collection
+
+    val collection: StateFlow<Collection> = collectionStore.all.stateIn(viewModelScope, SharingStarted.Eagerly, Collection())
+    /** The Cards tab's view: the whole library, or the owner's cards. */
+    val cardsView = MutableStateFlow(CardsView.Library)
+    /** In the collection: the cards still missing instead of the owned ones. */
+    val showMissing = MutableStateFlow(false)
+
+    /** One copy of a printing in or out of the collection. */
+    fun changeOwned(card: Card, printing: Printing, by: Int) = viewModelScope.launch { collectionStore.change(listOf(Owned(card, printing, by)), now) }
+
+    /** Cards scanned and not yet added; kept while the app runs, also when the scanner closes for a card page. */
+    private val _scanned = MutableStateFlow(ScanList())
+    val scanned: StateFlow<ScanList> = _scanned.asStateFlow()
+    fun changeScanned(f: (ScanList) -> ScanList) = _scanned.update(f)
+
+    /** The scanned cards join the collection, and the Cards tab shows it. */
+    fun addScanned() {
+        val list = _scanned.value
+        _scanned.value = ScanList()
+        viewModelScope.launch { collectionStore.change(list.toOwned(), now) }
+        cardsView.value = CardsView.Collection
+        showMissing.value = false
+        if (_stack.value.lastOrNull() == Screen.Scan) back()
+    }
+
+    fun discardScanned() { _scanned.value = ScanList(); if (_stack.value.lastOrNull() == Screen.Scan) back() }
 
     // History
 

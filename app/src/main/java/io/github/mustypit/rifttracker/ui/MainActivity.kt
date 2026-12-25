@@ -138,6 +138,7 @@ fun AppShell(vm: MainViewModel) {
                     is Screen.DeckArts -> DeckArtsScreen(vm, s.id)
                     is Screen.SampleHand -> SampleHandScreen(vm, s.id)
                     is Screen.Goldfish -> GoldfishScreen(vm, s.id)
+                    Screen.Scan -> ScanScreen(vm)
                     is Screen.DeckAddCards -> CardsScreen(vm, deckId = s.id)
                     null -> when (d.tab) {
                         Tab.Play -> if (loaded) NewMatchScreen(vm)
