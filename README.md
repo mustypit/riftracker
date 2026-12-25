@@ -30,7 +30,7 @@ match, browse the cards and build decks. Not affiliated with Riot Games.
   a match to track its record and games. Choose each card's art, see the deck's value on Cardmarket, and deal
   **sample hands** with the mulligan, then play them out: **goldfish** a deck turn by turn, dragging cards anywhere on a
   practice board, looking through the trash and exile and predicting from the deck, with the phone upright or on its side.
-- Every screen works with the phone upright or on its side, and turning it keeps your place.
+- The other screens work with the phone upright or on its side, and turning it keeps your place; scoring stays upright.
 - Light and dark themes, your choice of accent colour, smooth sliding screens.
 - No ads, no account, no tracking: your matches and decks stay on your phone. The app goes online
   only to fetch card data, pictures and prices from OpenRift. (If your phone's own Google backup is on,

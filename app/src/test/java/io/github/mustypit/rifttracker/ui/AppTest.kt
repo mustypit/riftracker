@@ -1,5 +1,6 @@
 package io.github.mustypit.rifttracker.ui
 
+import android.content.pm.ActivityInfo
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -2008,98 +2009,30 @@ open class AppTest {
     /** Turns the phone (the activity is recreated, as on a real one). */
     private fun turn(sideways: Boolean) { RuntimeEnvironment.setQualifiers(if (sideways) "+land" else "+port"); scenario!!.recreate(); rule.waitForIdle() }
 
-    /** Each of these is wholly on screen and none covers another. */
-    private fun assertApart(vararg names: String) {
-        val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
-        val places = names.map { it to rule.onNode(hasContentDescription(it)).fetchSemanticsNode().boundsInRoot }
-        for ((n, b) in places) assertTrue("$n is on screen: $b in $root", b.width > 1 && b.height > 1 && b.left >= root.left && b.top >= root.top && b.right <= root.right && b.bottom <= root.bottom)
-        for (i in places.indices) for (j in i + 1 until places.size) assertFalse("${places[i]} and ${places[j]} overlap", places[i].second.deflate(1f).overlaps(places[j].second.deflate(1f)))
-    }
-
-    /** A best of 3 counted with the phone on its side, turned at every stage: nothing is lost and everything can be reached. */
+    /** Scoring is always upright, also when the match starts with the phone on its side; other screens turn. */
     @Test
-    fun counterSideways() = countSideways("69")
-
-    /** The same on a small phone (360 dp high on its side). */
-    @Test
-    @Config(qualifiers = "w360dp-h740dp")
-    fun counterSidewaysOnASmallPhone() = countSideways("69s")
-
-    private fun countSideways(name: String) {
+    fun counterStaysUpright() {
+        fun orientation(): Int { var o = 0; scenario!!.onActivity { o = it.requestedOrientation }; return o }
         launch()
-        pickLegend("Your legend", "Ahri"); pickLegend("Their legend", "Jinx")
+        turn(true)
         click("START"); rule.waitFor("WHO GOES FIRST?")
-        turn(true)
-        shot("${name}_sideways_first")
-        rule.onNode(hasContentDescription("Their battlefield")).performClick(); rule.waitForIdle()
-        turn(false); turn(true) // the picker is still open
-        type("Search battlefields", "Sunken")
-        shot("${name}b_sideways_battlefields")
-        rule.onNode(hasContentDescription("Battlefield Sunken Temple")).performClick(); rule.waitForIdle()
-        // Dice that lay still stay so when the phone is turned.
-        click("ROLL")
-        rule.onNode(hasContentDescription("Start game")).assertExists()
-        screenShot("${name}c_sideways_roll")
-        val rolled = rule.onNode(hasContentDescription("You rolled", substring = true)).fetchSemanticsNode().config[SemanticsProperties.ContentDescription].first()
-        rule.mainClock.autoAdvance = false
-        RuntimeEnvironment.setQualifiers("+port"); scenario!!.recreate(); rule.mainClock.advanceTimeBy(100)
-        rule.onNode(hasContentDescription(rolled)).assertExists()
-        rule.mainClock.autoAdvance = true; rule.waitForIdle()
-        turn(true)
-        // Beside the seam: its time and buttons lie over the dice.
-        rule.onNode(hasContentDescription("Start game")).performTouchInput { click(Offset(width * 0.75f, height * 0.5f)) }; rule.waitForIdle()
-
-        // Every button counts, and nothing lies over anything else.
-        press("You", "HOLD", 2); press("You", "CONQUER"); press("You", "ABILITY")
-        press("Jinx", "CONQUER", 2); press("Jinx", "HOLD"); press("Jinx", "ABILITY", 3)
-        rule.onNode(hasContentDescription("You score 4")).assertExists()
-        rule.onNode(hasContentDescription("Jinx score 6")).assertExists()
-        assertApart(*listOf("You", "Jinx").flatMap { w -> listOf("CONQUER", "HOLD", "ABILITY").map { "$w $it" } }.toTypedArray(), "Undo", "Match options")
-        fun x(d: String) = rule.onNode(hasContentDescription(d)).fetchSemanticsNode().boundsInRoot.center
-        val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
-        assertTrue("theirs left, yours right", x("Jinx HOLD").x < root.center.x && x("You HOLD").x > root.center.x)
-        assertTrue("each player's buttons at their own edge", x("Jinx HOLD").y < root.center.y && x("You HOLD").y > root.center.y)
-        assertEquals("the seam's middle", root.center.x, x("Undo").x, 2f)
-        shot("${name}d_sideways_counter")
-        // Taps on the score and on the seam: a point off, and back.
-        rule.onNode(hasContentDescription("You score 4")).performClick(); rule.waitForIdle()
-        rule.onNode(hasContentDescription("You score 3")).assertExists()
-        shot("${name}e_sideways_undo")
-        rule.onNode(hasText("−1 · UNDO", substring = true)).performClick(); rule.waitForIdle()
-        rule.onNode(hasContentDescription("You score 4")).assertExists()
-        // The extras panel stays open, with its XP, when the phone is turned.
-        rule.onNode(hasContentDescription("Show You extras")).performClick(); rule.waitForIdle()
-        rule.onNode(hasContentDescription("Show Jinx extras")).performClick(); rule.waitForIdle()
-        rule.onNode(hasContentDescription("You XP plus")).performClick(); rule.waitForIdle()
-        shot("${name}f_sideways_xp")
-        turn(false)
-        rule.onNode(hasContentDescription("Hide You extras")).performClick(); rule.waitForIdle()
-        rule.onNode(hasContentDescription("You XP 1")).assertExists()
-        rule.onNode(hasContentDescription("Hide Jinx extras")).performClick(); rule.waitForIdle()
-        rule.onNode(hasContentDescription("You score 4")).assertExists()
-        turn(true)
-        rule.onNode(hasContentDescription("Match options")).performClick(); rule.waitForIdle()
-        screenShot("${name}g_sideways_menu")
-        click("Abandon match")
-        turn(true) // the question is still there
-        screenShot("${name}h_sideways_abandon")
-        click("Cancel")
-
-        press("You", "HOLD", 4)
-        rule.waitFor("YOU WIN GAME 1")
-        shot("${name}i_sideways_game_won")
-        rule.onNode(hasText("JINX", substring = true)).assertIsDisplayed(); rule.onNode(hasText("Undo")).assertIsDisplayed()
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, orientation())
+        turn(false) // what Android does then
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, orientation())
         click("YOU")
-        rule.onNode(hasContentDescription("You games 1")).assertExists()
-        press("You", "HOLD", 8)
-        rule.waitFor("Match won 2–0")
-        shot("${name}j_sideways_match_won")
-        click("SAVE MATCH"); rule.waitFor("Log a past match")
-        rule.waitUntil(10_000) { saved().isNotEmpty() }
-        assertEquals("2–0", MatchRules.scoreLine(saved().single()))
+        press("You", "HOLD", 2)
+        rule.onNode(hasContentDescription("Match options")).performClick(); rule.waitForIdle()
+        click("Settings")
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, orientation())
+        rule.onNode(hasContentDescription("Back")).performClick(); rule.waitForIdle()
+        rule.onNode(hasContentDescription("You score 2")).assertExists()
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, orientation())
+        rule.onNode(hasContentDescription("Match options")).performClick(); rule.waitForIdle()
+        click("Abandon match"); click("DISCARD"); rule.waitFor("Log a past match")
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, orientation())
     }
 
-    /** Every other screen with the phone on its side: what's needed is on screen, and what was open stays open. */
+    /** Every screen but the counter with the phone on its side: what's needed is on screen, and what was open stays open. */
     @Test
     fun screensSideways() = allScreensSideways("70")
 

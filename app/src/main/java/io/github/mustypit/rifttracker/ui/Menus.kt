@@ -50,14 +50,13 @@ import androidx.compose.ui.window.PopupProperties
 
 /**
  * A menu dropping from a ⋮ button (owner: the stock white dropdown looked off): a dark rounded panel
- * of icon rows ([MenuRow]), opening [below] the top end of the box it's placed in, or [beside] it (to its right,
- * level with it) where there's no room under it.
+ * of icon rows ([MenuRow]), opening [below] the top end of the box it's placed in.
  */
 @Composable
-fun DarkMenu(onDismiss: () -> Unit, below: Dp = 50.dp, beside: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+fun DarkMenu(onDismiss: () -> Unit, below: Dp = 50.dp, content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(22.dp)
-    val at = with(LocalDensity.current) { below.roundToPx() }
-    Popup(alignment = if (beside) Alignment.CenterStart else Alignment.TopEnd, offset = if (beside) IntOffset(at, 0) else IntOffset(0, at), onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
+    val y = with(LocalDensity.current) { below.roundToPx() }
+    Popup(alignment = Alignment.TopEnd, offset = IntOffset(0, y), onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
         Column(
             Modifier.width(236.dp).shadow(18.dp, shape).clip(shape).background(C.Panel)
                 .border(1.dp, Color.White.copy(alpha = 0.12f), shape).verticalScroll(rememberScrollState()).padding(vertical = 6.dp),
