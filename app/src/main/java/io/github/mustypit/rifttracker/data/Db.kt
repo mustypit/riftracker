@@ -132,5 +132,8 @@ class DeckStore(private val dao: DeckDao) {
     suspend fun save(d: Deck): Deck =
         if (d.id == 0L) d.copy(id = dao.insert(encode(d))) else d.also { dao.update(encode(it)) }
 
+    /** Adds a deck under its own id (a restored one); fails if that id is taken. */
+    suspend fun insert(d: Deck) { dao.insert(encode(d)) }
+
     suspend fun delete(id: Long) = dao.delete(id)
 }

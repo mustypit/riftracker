@@ -1,6 +1,9 @@
 package io.github.mustypit.rifttracker.ui
 
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -67,8 +70,10 @@ import org.junit.Test
 import kotlin.math.abs
 import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 import java.util.concurrent.atomic.AtomicLong
@@ -82,6 +87,7 @@ import io.github.mustypit.rifttracker.game.CardPrice
 import io.github.mustypit.rifttracker.game.CardQuery
 import io.github.mustypit.rifttracker.game.CardType
 import io.github.mustypit.rifttracker.game.Cards
+import io.github.mustypit.rifttracker.game.Deck
 import io.github.mustypit.rifttracker.game.DeckCodes
 import io.github.mustypit.rifttracker.game.DeckRules
 import io.github.mustypit.rifttracker.game.Domain
@@ -613,6 +619,61 @@ open class AppTest {
         // Lightest allowed is the veil that passed the readability check.
         assertEquals(0.66f to 0.24f, Veil.alphas(0f))
         assertEquals(Veil.alphas(0f), Veil.alphas(-1f))
+    }
+
+    /** Back up from Settings, lose everything, restore; then a damaged file. The phone's file picker is faked. */
+    @Test
+    fun backUpAndRestore() {
+        val file = File(context.cacheDir, "RiftTracker.json")
+        fun state(label: String) = rule.waitUntil(10_000) {
+            rule.onAllNodes(hasContentDescription("Backup $label"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        /** Taps [button] and answers the file picker it opens with [file]. */
+        fun pick(button: String, action: String) {
+            click(button)
+            scenario!!.onActivity { a ->
+                val asked = shadowOf(a).nextStartedActivityForResult
+                assertEquals(action, asked.intent.action)
+                shadowOf(a).receiveResult(asked.intent, Activity.RESULT_OK, Intent().setData(Uri.fromFile(file)))
+            }
+            rule.waitForIdle()
+        }
+        val decks = DeckStore(AppDb.get(context).decks())
+        runBlocking(Dispatchers.IO) {
+            val d = decks.save(Deck(name = "Void", legend = "daughter-of-the-void", updatedAt = NOW))
+            repeat(2) { store.save(MatchRules.logged(Format.BO1, "Kai'Sa", "Jinx", listOf(Outcome.WIN), listOf(null), NOW - it).copy(deck = d)) }
+        }
+        launch()
+        click("Settings")
+        rule.waitFor("BACKUP")
+        state("2 matches · 1 deck")
+        pick("Back up", Intent.ACTION_CREATE_DOCUMENT)
+        state("Backed up")
+        shot("19i_settings_backed_up")
+        pick("Restore", Intent.ACTION_OPEN_DOCUMENT)
+        state("Nothing to add")
+
+        val before = saved()
+        runBlocking(Dispatchers.IO) { AppDb.get(context).clearAllTables() }
+        rule.waitForIdle()
+        pick("Restore", Intent.ACTION_OPEN_DOCUMENT)
+        rule.waitFor("Restore this backup?")
+        rule.onNode(hasText("Adds 2 matches · 1 deck")).assertExists()
+        screenShot("19j_restore_prompt")
+        click("Cancel")
+        assertEquals(0, saved().size)
+        pick("Restore", Intent.ACTION_OPEN_DOCUMENT)
+        rule.waitFor("Restore this backup?")
+        click("RESTORE")
+        state("Restored")
+        assertEquals(before.map { it.copy(id = 0) }, saved().map { it.copy(id = 0) })
+        assertEquals("Void", runBlocking(Dispatchers.IO) { decks.all.first() }.single().name)
+
+        file.writeText(file.readText().dropLast(20))
+        pick("Restore", Intent.ACTION_OPEN_DOCUMENT)
+        state("This file is damaged")
+        shot("19k_settings_backup_damaged")
+        assertEquals(2, saved().size)
     }
 
     @Test

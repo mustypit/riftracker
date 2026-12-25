@@ -52,6 +52,7 @@ No minification.
 | `game/DeckCodesTest` | Deck codes: Piltover Archive's golden fixtures (encode and decode, v3–v6), the README deck, our decks round trip, alt-art codes |
 | `game/DiceTest` | The d20 for who goes first: geometry, fair results (chi² over 100,000 rolls, either player first half the time), every throw lands flat with the drawn number up and stays on screen |
 | `data/MigrationTest` | A version-1 database keeps its matches when the decks table is added |
+| `data/BackupTest` | Backup file: round trip onto a new phone, restoring adds only what's missing (nothing on the phone changes, deleted decks get their matches back, clashing ids), damaged, foreign, huge, older and newer files, a restore failing halfway adds nothing |
 | `game/CatalogImportTest` | OpenRift's catalog (sample fixture) to the app's libraries: original normal printing, other printings' codes, bans, straight apostrophes, legends named for their champion, battlefields, image ids |
 | `game/PricesTest` | Price history: OpenRift's format, low else market, ranges back from the newest day, change, bad answers |
 | `data/CardUpdatesTest` | In-app updates with a fake network: downloaded again after a format change, finishing when the screen closes, a broken saved file, saved and installed, at most hourly, ETag and 304, "Check now", failures and too-little data keep the current data, pictures fetched once (404s not retried), new legend art cropped, price history once a day |
@@ -321,6 +322,13 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   rows are read). The running match is a row with `finished = 0`, saved after every press, so it
   survives the app closing. A real schema change still needs a version bump and a migration
   (never destructive: it's the user's history).
+- **Backup** (Settings → Backup, `data/Backup.kt`): "Back up" writes every finished match and every deck (not the
+  running match, nor settings) to one JSON file through Android's file picker and reads it back to check it; "Restore" reads
+  one, says what it adds, and adds it in one transaction. `BackupFile`: `format`, a checksum over everything, unknown sections ignored, all or
+  nothing (damaged, foreign and newer files are refused). **Raise `BackupFile.FORMAT` whenever `Match` or `Deck` store
+  something new** (older apps would silently drop it) and keep reading the old ones: `test/resources/backup/` holds a
+  format-1 file that must always open. `RestorePlan.of` (pure): restoring **only adds** what the phone lacks; a deck edited
+  since comes back beside it as "Name (backup)"; ids are kept where free, so matches keep their deck.
 - **Shared UI pieces** (use these, don't restyle per screen): `ui/Components.kt` (header block, chips,
   segmented control, text field, `BigButton`, match row, empty state); `ui/Menus.kt`: `DarkMenu` + `MenuRow` for
   ⋮ action menus, `PickerMenu` + `PickerItem` for picking a value (sorts), `Prompt` for every
