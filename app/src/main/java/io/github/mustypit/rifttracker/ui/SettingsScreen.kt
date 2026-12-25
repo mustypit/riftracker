@@ -199,7 +199,7 @@ private fun BackupRow(vm: MainViewModel) {
         }
     }
     (state as? BackupState.Ready)?.let { ready ->
-        Prompt("Restore this backup?", onCancel = vm::cancelRestore, detail = "Adds " + ready.plan.run { counted(matches.size, decks.size, copies) }) {
+        Prompt("Restore this backup?", onCancel = vm::cancelRestore, detail = "Adds " + ready.plan.let { counted(it.matches.size, it.decks.size, it.copies) }) {
             BigButton("RESTORE", C.Solid, C.OnSolid, onClick = vm::restoreBackup)
         }
     }
