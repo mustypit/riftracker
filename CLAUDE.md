@@ -54,7 +54,7 @@ No minification.
 | `game/DeckCodesTest` | Deck codes: Piltover Archive's golden fixtures (encode and decode, v3–v6), the README deck, our decks round trip, alt-art codes |
 | `game/DiceTest` | The d20 for who goes first: geometry, fair results (chi² over 100,000 rolls, either player first half the time), every throw lands flat with the drawn number up and stays on screen |
 | `game/CollectionTest` | Collection: copies per printing and card, value, progress per set; the scanner's frames to cards (once until it leaves, second copies), the scanned list (counts, switching printings) |
-| `data/CardPrintsTest` | Scanner against all shipped card pictures: a print for each, the cache, made-up photos (tilted, tinted, noisy, upside down, battlefields) never give a wrong card, an empty table and noise give none |
+| `data/CardPrintsTest` | Scanner against all shipped card pictures: the shipped prints cover every printing and equal what the phone makes, the phone's own for new cards, made-up photos (tilted, tinted, noisy, upside down, battlefields) never give a wrong card, an empty table and noise give none |
 | `data/MigrationTest` | A version-1 database keeps its matches when the decks table is added; a version-2 one keeps matches and decks when the collection is |
 | `game/CatalogImportTest` | OpenRift's catalog (sample fixture) to the app's libraries: original normal printing, other printings' codes, bans, straight apostrophes, legends named for their champion, battlefields, image ids |
 | `game/PricesTest` | Price history: OpenRift's format, low else market, ranges back from the newest day, change, bad answers |
@@ -78,7 +78,7 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   `kaisa`, `lee_sin`, `jarvan_iv`): the card's artwork only (no frame, name bar or text), ~720 px.
   A legend without art shows a monogram tile.
 - **OpenRift** (`openrift.app`, free card catalog, no key) supplies all legend and battlefield art,
-  domains and titles. The cloud dev machines can't reach it (blocked by the proxy), so
+  domains and titles. Cloud dev machines could only reach it since the owner opened their network (Dec 2026), so
   `.github/workflows/update-legends.yml` (approved by the owner) runs
   `scripts/build_legend_assets.py --fetch` on GitHub every Monday and on demand: it downloads
   `GET /api/v1/catalog`, picks each champion's / battlefield's **original normal printing** (never
@@ -186,13 +186,15 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   recognised without a tap, flash and tick, and land in a list below (− n +, tap the name for another printing); nothing joins
   the collection before ADD, and leaving asks. All on the phone, **no ML library** (ML Kit reports usage to Google: against "no
   tracking"). `game/CardMatcher.kt`: each picture as a 16×22 grid of brightness and colour (`CardPrint`), a coarse search over
-  position, size and turn against every card (all cores), then the best 16 nudged into place; needs `MIN_SCORE` and a
-  `MIN_LEAD` over the next *different* card. `data/CardPrints.kt` makes the prints on the phone from the card pictures it has,
-  the first time the scanner opens, kept in the cache (raise its `FORMAT` when `CardPrint` changes). So alternate arts are
-  only recognised once their picture was viewed; same-art reprints and promos count as the shown printing until switched.
+  position, size and turn against every card (all cores), then the best 24 nudged into place; needs `MIN_SCORE` and a
+  `MIN_LEAD` over the next *different* card. The prints of **every printing** ship in
+  `assets/cards/prints.bin` (~1 KB each), made by `scripts/build_card_prints.py`: other printings' pictures were downloaded once,
+  slowly (owner's go-ahead, Dec 2026) and not kept, and the weekly workflow adds only new ones. `data/CardPrints.kt` makes prints on the
+  phone only for cards from a later in-app update, once their picture is there. Raise `FORMAT` in both when `CardPrint` changes.
+  Printings that look the same (promo stamps, signatures, reprints) count as the most ordinary one until switched in the list.
   `ScanWatch`: two frames in a row to count, three without it before it counts again. Camera: CameraX (`ui/PhoneCamera.kt`,
   preview and frames both 4:3 so the guide covers the same part); tests swap `AppGraph.camera`. Thresholds were set on
-  made-up photos (540 of 540 right as the top match), **not yet on real cards**. `AppTest.scanningCardsIntoTheCollection` (shots `70`–`76`).
+  made-up photos (over all 1,808 printings: 443 of 450 accepted, none as the wrong card), **not yet on real cards**. `AppTest.scanningCardsIntoTheCollection` (shots `70`–`76`).
 - **Deck builder** (Decks tab, owner-approved mockup v3): `game/Decks.kt`: `Deck` (legend slug, chosen
   champion slug, main slug→copies incl. the champion, runes Domain→count, battlefield names) and
   `DeckRules` (pure): Riftbound rules: legend (its only tag = its champion), chosen champion = a champion

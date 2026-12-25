@@ -12,6 +12,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.mustypit.rifttracker.game.Card
 import io.github.mustypit.rifttracker.game.CardMatcher
+import io.github.mustypit.rifttracker.game.CardPrint
 import io.github.mustypit.rifttracker.game.Cards
 import io.github.mustypit.rifttracker.game.Picture
 import kotlinx.coroutines.runBlocking
@@ -23,6 +24,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import kotlin.math.abs
 import kotlin.random.Random
 
 /** The scanner against the shipped card library, with made-up photos: tilted, off-centre, tinted, dim, noisy. */
@@ -35,12 +37,8 @@ class CardPrintsTest {
     @Test
     fun recognisesCardsAndNothingElse() = runBlocking {
         CardUpdates.installStartup(context)
-        File(context.cacheDir, "card-prints.bin").delete()
         val known = CardPrints.load(context)
-        assertEquals("every card's shown picture", Cards.all.map { it.printings.first().imageId }.toSet(), known.prints.keys)
-        var worked = false
-        val again = CardPrints.load(context) { worked = true }
-        assertTrue("the second time comes from the cache", !worked && again.prints.size == known.prints.size)
+        assertEquals("a print of every printing", Cards.all.flatMap { c -> c.printings.map { it.imageId } }.toSet(), known.prints.keys)
 
         val matcher = CardMatcher(known.prints) { known.cards.getValue(it).slug }
         val random = Random(3)
@@ -55,6 +53,29 @@ class CardPrintsTest {
 
         assertNull("an empty table", matcher.match(Picture(240, 320, IntArray(240 * 320) { 0x806040 })))
         assertNull("noise", matcher.match(Picture(240, 320, IntArray(240 * 320) { random.nextInt() })))
+    }
+
+    /** build_card_prints.py and the phone's own code must agree, upright and landscape. */
+    @Test
+    fun shippedPrintsMatchThePhones() = runBlocking {
+        CardUpdates.installStartup(context)
+        val shipped = CardPrints.load(context).prints
+        (Cards.all.filter { !it.landscape }.take(20) + Cards.all.filter { it.landscape }.take(5)).forEach { c ->
+            val here = CardPrint.of(context.assets.open("cards/${c.image}").use { BitmapFactory.decodeStream(it) }.toPicture())
+            val there = shipped.getValue(c.printings.first().imageId)
+            val off = here.indices.sumOf { abs(here[it] - there[it]) } / here.size.toDouble()
+            assertTrue("${c.name}: $off off", off < 2)
+        }
+    }
+
+    @Test
+    fun aCardFromALaterUpdateGetsItsPrintOnThePhone() = runBlocking {
+        Cards.install("""[{"slug":"new","name":"New","type":"unit","image":"abandon.webp","printings":[{"code":"NEW-001","imageId":"new-picture"}]}]""")
+        File(context.cacheDir, "card-prints.bin").delete()
+        var made = 0
+        assertEquals(setOf("new-picture"), CardPrints.load(context) { made++ }.prints.keys)
+        assertEquals("the second time it comes from the cache", setOf("new-picture"), CardPrints.load(context) { made++ }.prints.keys)
+        assertEquals(1, made)
     }
 
     private fun photo(c: Card, random: Random, upsideDown: Boolean): Picture {

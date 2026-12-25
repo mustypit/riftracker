@@ -15,32 +15,38 @@ import kotlinx.coroutines.withContext
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
+import java.io.InputStream
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * The scanner's prints ([CardPrint]) of every card picture on the phone: the ones the app ships and any
- * downloaded since, other printings included. Made on the phone the first time the scanner opens (a few
- * seconds) and kept in the cache, so later only new pictures need one. Nothing is downloaded for this.
+ * The scanner's prints ([CardPrint]) of every printing. The app ships them (assets/cards/prints.bin, made by
+ * scripts/build_card_prints.py), so alternate arts are recognised without their pictures. Cards that came with
+ * a later card update get theirs on the phone, once their picture is there, kept in the cache.
  */
 object CardPrints {
-    /** Raise when [CardPrint] changes, so old prints are made again. */
+    /** Raise with FORMAT in build_card_prints.py when [CardPrint] changes. */
     private const val FORMAT = 1
 
-    /** A printing the scanner can recognise, by OpenRift picture id. */
+    /** Of printings that look the same, the scanner takes the first of these (after the one the library shows). */
+    private val KINDS = listOf("normal", "altart", "overnumbered", "promo", "signed")
+
+    /** The printings the scanner can recognise, by OpenRift picture id: each card's most ordinary ones first. */
     class Known(val prints: Map<String, ByteArray>, val cards: Map<String, Card>)
 
     /** All prints; [onProgress] gets 0–1 while new ones are made. */
     suspend fun load(context: Context, onProgress: (Float) -> Unit = {}): Known = withContext(Dispatchers.Default) {
         val cards = LinkedHashMap<String, Card>()
         val sources = LinkedHashMap<String, String>()
+        val ready = runCatching { read(context.assets.open("cards/prints.bin")) }.getOrDefault(emptyMap())
         val shipped = context.assets.list("cards")?.toSet().orEmpty()
-        for (c in Cards.all) for ((i, p) in c.printings.withIndex()) {
+        for (c in Cards.all) for ((i, p) in c.printings.withIndex().sortedBy { (i, p) -> if (i == 0) -1 else KINDS.indexOf(p.kind) }) {
+            if (p.imageId in ready) { cards.putIfAbsent(p.imageId, c); continue }
             val file = if (i == 0) c.image ?: "${c.slug}.webp" else "p/${p.imageId}.webp"
             if (file !in shipped && !CardUpdates.hasImage(context, file)) continue
             cards.putIfAbsent(p.imageId, c); sources.putIfAbsent(p.imageId, file)
         }
         val file = File(context.cacheDir, "card-prints.bin")
-        val saved = runCatching { read(file) }.getOrDefault(emptyMap())
+        val saved = runCatching { read(file.inputStream()) }.getOrDefault(emptyMap())
         val missing = sources.keys.filter { it !in saved }
         val done = AtomicInteger()
         val made = coroutineScope {
@@ -54,9 +60,9 @@ object CardPrints {
                 }
             }.awaitAll().flatten()
         }
-        val all = saved.filterKeys { it in sources } + made
-        if (made.isNotEmpty()) runCatching { write(file, all) }
-        Known(all, cards)
+        val own = saved.filterKeys { it in sources } + made
+        if (made.isNotEmpty()) runCatching { write(file, own) }
+        Known(cards.keys.mapNotNull { id -> (ready[id] ?: own[id])?.let { id to it } }.toMap(), cards)
     }
 
     private fun picture(context: Context, file: String, shipped: Boolean): Picture? = runCatching {
@@ -65,7 +71,7 @@ object CardPrints {
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = 4 })?.toPicture()
     }.getOrNull()
 
-    private fun read(file: File): Map<String, ByteArray> = DataInputStream(file.inputStream().buffered()).use { i ->
+    private fun read(from: InputStream): Map<String, ByteArray> = DataInputStream(from.buffered()).use { i ->
         if (i.readInt() != FORMAT) return emptyMap()
         List(i.readInt()) { i.readUTF() to ByteArray(CardPrint.SIZE).also(i::readFully) }.toMap()
     }

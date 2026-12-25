@@ -75,7 +75,8 @@ data class CardMatch(val key: String, val score: Float, val lead: Float)
  * upside down against every known print on a coarse grid, then nudges the best few into place on the fine one.
  * Nothing is recognised unless it's alike enough and clearly ahead of every other card.
  *
- * [prints] are key → print; [cardOf] tells which keys are the same card (its printings may look the same).
+ * [prints] are key → print; [cardOf] tells which keys are the same card. Printings of a
+ * card that look the same (a promo stamp, a signature) can't be told apart: the one earlier in [prints] is taken.
  */
 class CardMatcher(prints: Map<String, ByteArray>, private val cardOf: (String) -> String = { it }) {
     private val keys = prints.keys.toTypedArray()
@@ -130,7 +131,8 @@ class CardMatcher(prints: Map<String, ByteArray>, private val cardOf: (String) -
         }.sortedByDescending { it.second }
         val (first, score) = found.first()
         val next = found.firstOrNull { cards[it.first] != cards[first] }?.second ?: 0f
-        return CardMatch(keys[first], score, score - next)
+        val shown = found.filter { cards[it.first] == cards[first] && it.second >= score - SAME }.minOf { it.first }
+        return CardMatch(keys[shown], score, score - next)
     }
 
     private fun nudges(p: Pose, k: Float, guide: Float): List<Pose> {
@@ -203,7 +205,10 @@ class CardMatcher(prints: Map<String, ByteArray>, private val cardOf: (String) -
         private val SCALES = floatArrayOf(0.84f, 0.92f, 1.01f, 1.1f)
         private val TURNS = floatArrayOf(-0.1f, 0f, 0.1f)
         private val SHIFTS = floatArrayOf(-0.12f, -0.06f, 0f, 0.06f, 0.12f)
-        private const val FINALISTS = 16
+        /** Enough for a card with many printings and the cards after it. */
+        private const val FINALISTS = 24
+        /** Printings of one card this close in score look the same. */
+        private const val SAME = 0.03f
         private const val ROUNDS = 9
 
         private fun dot(a: FloatArray, b: FloatArray): Float { var s = 0f; for (i in a.indices) s += a[i] * b[i]; return s }
