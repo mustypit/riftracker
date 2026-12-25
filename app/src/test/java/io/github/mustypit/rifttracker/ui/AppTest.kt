@@ -59,6 +59,7 @@ import io.github.mustypit.rifttracker.game.PointEvent
 import io.github.mustypit.rifttracker.game.PointKind
 import io.github.mustypit.rifttracker.game.Side
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -480,6 +481,120 @@ open class AppTest {
             rule.waitForIdle()
             rule.waitUntilAtLeastOneExists(hasContentDescription("Card Aaa New Name"), 5_000)
         } finally { Cards.install(json) }
+    }
+
+    /** Android's own back (gesture or button). */
+    private fun systemBack() { scenario!!.onActivity { it.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle() }
+
+    /** Back takes one step: from the champions to the legends, and from what's open in the deck tray to the page. */
+    @Test
+    fun backInTheDeckBuilder() {
+        launch()
+        rule.waitFor("Log a past match")
+        click("Decks"); click("+ New deck")
+        type("Search legends", "Kai'Sa")
+        rule.onAllNodes(hasContentDescription("Legend", substring = true)).onFirst().performClick(); rule.waitForIdle()
+        rule.waitFor("CHOSEN CHAMPION")
+        systemBack()
+        rule.waitFor("LEGEND")
+        rule.onNode(hasText("CHOSEN CHAMPION")).assertDoesNotExist()
+        systemBack()
+        rule.waitFor("+ New deck")
+
+        val deck = DeckRules.newDeck(Cards.bySlug("iron-revenant")!!, Cards.bySlug("mordekaiser-twice-slain")!!, "My deck")
+        val id = runBlocking(Dispatchers.IO) { DeckStore(AppDb.get(context).decks()).save(deck) }.id
+        rule.waitFor("My deck")
+        vm { it.push(Screen.DeckDetail(id)); it.push(Screen.DeckAddCards(id)) }
+        rule.onNode(hasContentDescription("Expand tray")).performClick(); rule.waitForIdle()
+        rule.onNode(hasContentDescription("Change champion")).performClick(); rule.waitForIdle()
+        rule.onNode(hasContentDescription("Champion Mordekaiser", substring = true) and hasContentDescription("chosen", substring = true)).assertExists()
+        systemBack()
+        rule.onNode(hasContentDescription("chosen", substring = true)).assertDoesNotExist()
+        rule.onNode(hasContentDescription("Shrink tray")).assertExists()
+        systemBack()
+        rule.onNode(hasContentDescription("Expand tray")).assertExists()
+        // The filters lie over the tray, also over a pulled-up one.
+        rule.onNode(hasContentDescription("Expand tray")).performClick(); rule.waitForIdle()
+        vm { it.kept(Screen.DeckAddCards(id), "filters") { MutableStateFlow(false) }.value = true }
+        rule.onNode(hasContentDescription("Resize filters")).assertExists()
+        systemBack()
+        rule.onNode(hasContentDescription("Resize filters")).assertDoesNotExist()
+        rule.onNode(hasContentDescription("Shrink tray")).assertExists()
+        systemBack(); systemBack()
+        vm { assertEquals(listOf<Screen>(Screen.DeckDetail(id)), it.stack.value) }
+    }
+
+    /** At the table, back closes the dice and the extras; the match goes on. */
+    @Test
+    fun backAtTheTable() {
+        launch()
+        click("START")
+        rule.waitFor("WHO GOES FIRST?")
+        click("ROLL")
+        rule.onNode(hasContentDescription("Start game")).assertExists()
+        systemBack()
+        rule.onNode(hasContentDescription("Start game")).assertDoesNotExist()
+        rule.waitFor("WHO GOES FIRST?")
+        click("YOU")
+        rule.onNode(hasContentDescription("Show You extras")).performTouchInput { click(Offset(80f, centerY)) }; rule.waitForIdle()
+        rule.onNode(hasContentDescription("Hide You extras")).assertExists()
+        systemBack()
+        rule.onNode(hasContentDescription("Show You extras")).assertExists()
+        scenario!!.onActivity { assertFalse(it.isFinishing) }
+        vm { assertEquals(1, it.active.value!!.games.size) }
+    }
+
+    /** Going back finds a page as it was left: its tab, what was picked, how far it was scrolled. */
+    @Test
+    fun backFindsThePageAsItWas() {
+        seedHistory()
+        launch()
+        pickLegend("Their legend", "Jinx")
+        click("Log a past match")
+        systemBack()
+        rule.onNode(hasText("Jinx")).assertExists()
+        click("Matches")
+        click("Legends")
+        val legend = Stats.byMyLegend(saved()).first().legend
+        rule.onAllNodes(hasText(legend)).onLast().performClick(); rule.waitForIdle()
+        vm { assertEquals(listOf<Screen>(Screen.LegendDetail(legend)), it.stack.value) }
+        systemBack()
+        rule.onNode(hasText("NOVEMBER 2026")).assertDoesNotExist()
+        rule.onAllNodes(hasText(legend)).onLast().assertExists()
+        // A page that was left starts fresh: nothing of an earlier visit to "Log a match".
+        systemBack()
+        rule.onNode(hasText("Jinx")).assertExists()
+        click("Log a past match")
+        click("Won")
+        rule.waitFor("GAME 2")
+        systemBack()
+        click("Log a past match")
+        rule.onNode(hasText("GAME 2")).assertDoesNotExist()
+    }
+
+    /** Two quick taps on the arrow go back once, and a deleted deck or match is never what back leads to. */
+    @Test
+    fun backNeverSkipsOrLandsOnNothing() {
+        seedHistory()
+        val deck = DeckRules.newDeck(Cards.bySlug("iron-revenant")!!, Cards.bySlug("mordekaiser-twice-slain")!!, "My deck")
+        val id = runBlocking(Dispatchers.IO) { DeckStore(AppDb.get(context).decks()).save(deck) }.id
+        val match = saved().first().id
+        launch()
+        rule.waitFor("Log a past match")
+        click("Decks")
+        rule.waitFor("My deck")
+        vm { it.push(Screen.DeckDetail(id)); it.push(Screen.CardDetail("iron-revenant")) }
+        rule.mainClock.autoAdvance = false
+        repeat(2) { rule.onAllNodes(hasContentDescription("Back")).onLast().performTouchInput { click() }; rule.mainClock.advanceTimeBy(60) }
+        rule.mainClock.autoAdvance = true; rule.waitForIdle()
+        vm { assertEquals(listOf<Screen>(Screen.DeckDetail(id)), it.stack.value) }
+
+        // Deck › match › the same deck, deleted there.
+        vm { it.push(Screen.MatchDetail(match)); it.push(Screen.DeckDetail(id)); it.deleteDeck(id) }
+        rule.waitUntil(10_000) { var left = 0; scenario!!.onActivity { a -> left = ViewModelProvider(a)[MainViewModel::class.java].stack.value.size }; left == 1 }
+        vm { assertEquals(listOf<Screen>(Screen.MatchDetail(match)), it.stack.value) }
+        systemBack()
+        rule.waitFor("+ New deck")
     }
 
     /** Filters set in the library don't hide everything on a deck's add-cards page. */
@@ -1283,6 +1398,7 @@ open class AppTest {
         }
         runBlocking(Dispatchers.IO) { DeckStore(AppDb.get(context).decks()).save(deck) }
         click("Decks")
+        rule.waitFor("Morde control")
         click("Morde control")
         rule.waitFor("MAIN DECK", substring = true)
         rule.onNode(hasContentDescription("Grid view", substring = true)).performClick(); rule.waitForIdle()
@@ -2116,8 +2232,9 @@ open class AppTest {
         drag(card, tray.center)
         rule.onNode(hasContentDescription("Maybe 1")).assertExists()
         rule.onNode(hasContentDescription("Grid")).performClick(); rule.waitForIdle()
-        library.performScrollToIndex(0); rule.waitForIdle()
-        back()
+        // Pulled up before the phone was turned: sideways there's no such tray, so back leaves the page at once.
+        turn(false); rule.onNode(hasContentDescription("Expand tray")).performClick(); rule.waitForIdle(); turn(true)
+        systemBack(); rule.onNode(hasContentDescription("Deck tray")).assertDoesNotExist()
 
         rule.onNode(hasContentDescription("Deck options")).performClick(); rule.waitForIdle()
         screenShot("${name}_%02d_sideways_deck_menu".format(n++))

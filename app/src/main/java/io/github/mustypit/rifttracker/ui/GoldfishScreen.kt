@@ -1,6 +1,5 @@
 package io.github.mustypit.rifttracker.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -376,7 +375,7 @@ private fun GoldfishBoard(vm: MainViewModel, id: Long) {
         take(c) { it.recycle(c) }
         if (at != null && pile != null) flip.ghosts += Ghost(Cards.bySlug(g.slug(c)), at, pile, down = true, face = 1f, turn = 0f)
     }
-    BackHandler {
+    OnBack {
         when {
             picking != null -> picking = null
             menu != null -> menu = null

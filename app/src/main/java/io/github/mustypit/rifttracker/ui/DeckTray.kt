@@ -169,6 +169,8 @@ fun DeckTray(
     val height = state.height
     val scope = rememberCoroutineScope()
     fun settle(to: Dp) { selected = null; scope.launch { height.animateTo(to, spring(dampingRatio = 0.85f, stiffness = 500f)) } }
+    // Back first puts away what covers the page: the champions, then the pulled-up tray.
+    OnBack(enabled = picking || !side && height.targetValue > TRAY_NORMAL) { if (picking) picking = false else settle(TRAY_NORMAL) }
     // Pulled up past the normal height: stack cards grow a little and the piles fan out (owner's pick "A").
     val grow = if (side) 1f else ((height.value - TRAY_NORMAL) / (big - TRAY_NORMAL)).coerceIn(0f, 1f)
     val pilesHeight = ((if (side) maxHeight - SIDE_TOP else height.value - TRAY_TOP) - 8.dp).coerceAtLeast(0.dp)

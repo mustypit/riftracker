@@ -1,6 +1,5 @@
 package io.github.mustypit.rifttracker.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -92,7 +91,7 @@ fun BattlefieldSlot(label: String, value: String?, onClick: () -> Unit, modifier
 /** Full-screen battlefield grid with search; recently used first. [onPick] with null clears it. */
 @Composable
 fun BattlefieldPicker(title: String, recentNames: List<String?>, selected: String?, onPick: (String?) -> Unit, onClose: () -> Unit) {
-    BackHandler(onBack = onClose)
+    OnBack(onBack = onClose)
     val sideways = isSideways()
     var query by rememberSaveable { mutableStateOf("") }
     val groups = Battlefields.grouped(query)
