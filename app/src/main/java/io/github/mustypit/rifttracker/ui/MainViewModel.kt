@@ -1,10 +1,16 @@
 package io.github.mustypit.rifttracker.ui
 
 import android.app.Application
+import android.net.Uri
 import java.security.SecureRandom
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.mustypit.rifttracker.data.AppDb
+import io.github.mustypit.rifttracker.data.Backup
+import io.github.mustypit.rifttracker.data.BackupException
+import io.github.mustypit.rifttracker.data.BackupStore
+import io.github.mustypit.rifttracker.data.RestorePlan
+import kotlinx.coroutines.CancellationException
 import io.github.mustypit.rifttracker.data.MatchStore
 import io.github.mustypit.rifttracker.game.PriceRange
 import io.github.mustypit.rifttracker.game.AddResult
@@ -59,6 +65,15 @@ sealed interface Screen {
     data class SampleHand(val id: Long) : Screen
     data class Goldfish(val id: Long) : Screen
     data class DeckAddCards(val id: Long) : Screen
+}
+
+/** What the Backup row in Settings shows. */
+sealed interface BackupState {
+    data object Idle : BackupState
+    data object Working : BackupState
+    /** A readable backup, waiting for the go-ahead; [plan] is what it would add. */
+    data class Ready(val backup: Backup, val plan: RestorePlan) : BackupState
+    data class Done(val message: String) : BackupState
 }
 
 /** Values to start a match with (rematch fills them in). */
@@ -368,6 +383,51 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         deckSaving.withLock { deckStore.delete(id) }
         _deckDrafts.update { it - id }
         close(Screen.DeckDetail(id))
+    }
+
+    // Backup
+
+    private val backups = BackupStore(app, AppDb.get(app))
+    private val _backup = MutableStateFlow<BackupState>(BackupState.Idle)
+    val backup: StateFlow<BackupState> = _backup.asStateFlow()
+
+    fun saveBackup(uri: Uri) = backupStep("Couldn't back up") { backups.save(uri, now); BackupState.Done("Backed up") }
+
+    /** Reads the picked file; nothing is added before [restoreBackup]. */
+    fun openBackup(uri: Uri) = backupStep("Couldn't open the file") {
+        val b = backups.read(uri)
+        val plan = backups.plan(b)
+        if (plan.isEmpty) BackupState.Done("Nothing to add") else BackupState.Ready(b, plan)
+    }
+
+    fun restoreBackup() {
+        val ready = _backup.value as? BackupState.Ready ?: return
+        backupStep("Couldn't restore") { backups.restore(ready.backup); BackupState.Done("Restored") }
+    }
+
+    fun cancelRestore() { if (_backup.value is BackupState.Ready) _backup.value = BackupState.Idle }
+
+    /** One at a time, and never while a deck edit is being saved. Any failure ends in a short message. */
+    private fun backupStep(failed: String, step: suspend () -> BackupState) {
+        if (_backup.value == BackupState.Working) return
+        _backup.value = BackupState.Working
+        viewModelScope.launch {
+            _backup.value = try {
+                deckSaving.withLock { step() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: BackupException) {
+                BackupState.Done(
+                    when (e.problem) {
+                        BackupException.Problem.NOT_A_BACKUP -> "Not a RiftTracker backup"
+                        BackupException.Problem.DAMAGED -> "This file is damaged"
+                        BackupException.Problem.NEWER -> "Made by a newer RiftTracker"
+                    },
+                )
+            } catch (e: Exception) {
+                BackupState.Done(failed)
+            }
+        }
     }
 
     // History

@@ -2,6 +2,9 @@ package io.github.mustypit.rifttracker.ui
 
 import androidx.compose.material3.TextButton
 import android.content.Context
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import java.time.Instant
 import android.os.Build
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
@@ -113,6 +116,8 @@ fun SettingsScreen(vm: MainViewModel, onBack: (() -> Unit)? = null) {
         }
         SectionLabel("Cards")
         CardsRow()
+        SectionLabel("Backup")
+        BackupRow(vm)
         val version = remember { AppInfo.version(context) }
         Text(
             "RiftTracker $version\nFan app, not affiliated with Riot Games · cards: OpenRift",
@@ -147,6 +152,49 @@ private fun CardsRow() {
         Text(label, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = C.Ink, modifier = Modifier.weight(1f).semantics { contentDescription = "Cards $label" })
         TextButton(onClick = { scope.launch { CardUpdates.check(context.applicationContext, AppGraph.clock(), force = true) } }, enabled = !status.checking) {
             Text("Check now", fontWeight = FontWeight.Bold, color = if (status.checking) C.Muted else C.Ink)
+        }
+    }
+}
+
+/** "3 matches · 1 deck", leaving out what there's none of. */
+fun counted(n: Pair<Int, Int>): String {
+    val (matches, decks) = n
+    return listOfNotNull(
+        "$matches ${if (matches == 1) "match" else "matches"}".takeIf { matches > 0 || decks == 0 },
+        "$decks ${if (decks == 1) "deck" else "decks"}".takeIf { decks > 0 },
+    ).joinToString(" · ")
+}
+
+/** All matches and decks to a file, and back: restoring only adds what the phone lacks. */
+@Composable
+private fun BackupRow(vm: MainViewModel) {
+    val state by vm.backup.collectAsState()
+    val history by vm.history.collectAsState()
+    val decks by vm.decks.collectAsState()
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { it?.let(vm::saveBackup) }
+    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(vm::openBackup) }
+    val busy = state == BackupState.Working
+    val label = when (val s = state) {
+        BackupState.Working -> "Working…"
+        is BackupState.Done -> s.message
+        else -> counted(history.size to decks.size)
+    }
+    Row(
+        Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Card).padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = C.Ink, modifier = Modifier.weight(1f).semantics { contentDescription = "Backup $label" })
+        // Files from other apps and drives come with all sorts of types, so any file can be picked; it's checked when read.
+        TextButton(onClick = { runCatching { open.launch(arrayOf("*/*")) } }, enabled = !busy) {
+            Text("Restore", fontWeight = FontWeight.Bold, color = if (busy) C.Muted else C.Ink)
+        }
+        TextButton(onClick = { runCatching { save.launch("RiftTracker ${Instant.ofEpochMilli(AppGraph.clock()).atZone(Zone.id).toLocalDate()}.json") } }, enabled = !busy) {
+            Text("Back up", fontWeight = FontWeight.Bold, color = if (busy) C.Muted else C.Ink)
+        }
+    }
+    (state as? BackupState.Ready)?.let { ready ->
+        Prompt("Restore this backup?", onCancel = vm::cancelRestore, detail = "Adds " + counted(ready.plan.matches.size to ready.plan.decks.size)) {
+            BigButton("RESTORE", C.Solid, C.OnSolid, onClick = vm::restoreBackup)
         }
     }
 }
