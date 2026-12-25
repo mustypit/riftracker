@@ -478,7 +478,7 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
 - Develop on the branch the session names (or `main` for this repo); commit and push when done;
   don't open PRs unless asked. Prototypes the owner wants to see first go on a branch (GIFs before
   pushing to main). Branch deletion is blocked for Claude: tell the owner which branches to delete.
-- `versionName` is bumped by hand for a release (1.3 now). CI builds only `main` (plus branches run by
+- `versionName` is bumped by hand for a release (1.4 now). CI builds only `main` (plus branches run by
   hand from the Actions tab), skips docs-only pushes and cancels a superseded run; artifacts: APK 7 days; screenshots
   and test report only when a build fails (3 / 7 days). This repo is public, so its Actions minutes and storage
   are free (billing shows a gross amount, billed $0); the owner's 0.5 GB included storage is used by their
