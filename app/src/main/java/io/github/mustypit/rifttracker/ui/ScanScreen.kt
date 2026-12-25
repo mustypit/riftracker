@@ -7,7 +7,6 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.net.Uri
 import android.provider.Settings
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
@@ -106,7 +105,7 @@ fun ScanScreen(vm: MainViewModel) {
     var torch by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
     fun leave() { if (scanned.copies > 0) leaving = true else vm.back() }
-    BackHandler { leave() }
+    OnBack { leave() }
 
     Column(Modifier.fillMaxSize().background(C.Stage).statusBarsPadding()) {
         Box(Modifier.fillMaxWidth().aspectRatio(3f / 4f)) {

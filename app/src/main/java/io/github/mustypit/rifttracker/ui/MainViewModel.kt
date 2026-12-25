@@ -405,10 +405,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { collectionStore.change(list.toOwned(), now) }
         cardsView.value = CardsView.Collection
         showMissing.value = false
-        if (_stack.value.lastOrNull() == Screen.Scan) back()
+        close(Screen.Scan)
     }
 
-    fun discardScanned() { _scanned.value = ScanList(); if (_stack.value.lastOrNull() == Screen.Scan) back() }
+    fun discardScanned() { _scanned.value = ScanList(); close(Screen.Scan) }
 
     // History
 
