@@ -1,5 +1,6 @@
 package io.github.mustypit.rifttracker.ui
 
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -62,8 +63,18 @@ private fun MatchFields(
     format: Format, onFormat: (Format) -> Unit, my: String, deck: Deck?, hasDecks: Boolean,
     onDeck: () -> Unit, opp: String, onPick: (Pick) -> Unit, onClear: (Pick) -> Unit,
 ) {
+    FormatField(format, onFormat)
+    PlayerFields(my, deck, hasDecks, onDeck, opp, onPick, onClear)
+}
+
+@Composable
+private fun FormatField(format: Format, onFormat: (Format) -> Unit) {
     SectionLabel("Format")
     Segmented(Format.entries, format, { it.label }, onFormat, Modifier.padding(horizontal = 20.dp))
+}
+
+@Composable
+private fun PlayerFields(my: String, deck: Deck?, hasDecks: Boolean, onDeck: () -> Unit, opp: String, onPick: (Pick) -> Unit, onClear: (Pick) -> Unit) {
     SectionLabel("You")
     // With saved decks, you pick a deck (which sets the legend); "Just a legend" is in the picker.
     // Both are optional: a match can be played without legends.
@@ -125,8 +136,13 @@ private fun DeckPicker(vm: MainViewModel, onDeck: (Deck) -> Unit, onJustLegend: 
                 if (problem != null) Text(problem, color = C.Red, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
             }
         }
-        if (recent.isNotEmpty()) { SectionLabel("Recent"); recent.forEach { row(it) } }
-        if (rest.isNotEmpty()) { SectionLabel(if (recent.isEmpty()) "Decks" else "All decks"); rest.forEach { row(it) } }
+        // Two across with the phone on its side.
+        val across = if (isSideways()) 2 else 1
+        @Composable fun rows(list: List<Deck>) = list.chunked(across).forEach { ds ->
+            Row { ds.forEach { d -> Box(Modifier.weight(1f)) { row(d) } }; if (ds.size < across) Spacer(Modifier.weight(1f)) }
+        }
+        if (recent.isNotEmpty()) { SectionLabel("Recent"); rows(recent) }
+        if (rest.isNotEmpty()) { SectionLabel(if (recent.isEmpty()) "Decks" else "All decks"); rows(rest) }
         Text(
             "Just a legend", fontWeight = FontWeight.ExtraBold, color = C.Muted, textAlign = TextAlign.Center,
             modifier = Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.5.dp, C.Line, RoundedCornerShape(14.dp)).clickable(onClick = onJustLegend).padding(16.dp),
@@ -152,13 +168,13 @@ private fun PickerOverlay(vm: MainViewModel, pick: Pick?, my: String, opp: Strin
 /** Play tab when no match is running. Fields are screens, not dialogs (text-field dialogs never idle in Robolectric). */
 @Composable
 fun NewMatchScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
-    val start by vm.setup.collectAsState()
-    var format by rememberSaveable { mutableStateOf(start.format) }
-    var my by rememberSaveable { mutableStateOf(start.myLegend) }
-    var deckId by rememberSaveable { mutableStateOf(start.deckId) }
-    var opp by rememberSaveable { mutableStateOf(start.oppLegend) }
+    val setup by vm.setup.collectAsState()
+    var format by rememberSaveable { mutableStateOf(setup.format) }
+    var my by rememberSaveable { mutableStateOf(setup.myLegend) }
+    var deckId by rememberSaveable { mutableStateOf(setup.deckId) }
+    var opp by rememberSaveable { mutableStateOf(setup.oppLegend) }
     var pick by rememberSaveable { mutableStateOf<Pick?>(null) }
-    var pickingDeck by remember { mutableStateOf(false) }
+    var pickingDeck by rememberSaveable { mutableStateOf(false) }
     val decks by vm.decks.collectAsState()
     val deck = deckId?.let { id -> decks.firstOrNull { it.id == id } }
 
@@ -171,18 +187,26 @@ fun NewMatchScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                 }
             }
         }
-        MatchFields(format, { format = it }, my, deck, decks.isNotEmpty(), { pickingDeck = true }, opp, { pick = it }) { p ->
-            if (p == Pick.MINE) { my = ""; deckId = null } else opp = ""
+        val clear = { p: Pick -> if (p == Pick.MINE) { my = ""; deckId = null } else opp = "" }
+        val start: @Composable ColumnScope.() -> Unit = {
+            Spacer(Modifier.height(20.dp))
+            Box(Modifier.padding(horizontal = 20.dp)) {
+                BigButton("START", C.Solid, C.OnSolid) { vm.startMatch(MatchSetup(format, my, opp, deck?.id)) }
+            }
+            Text(
+                "Log a past match",
+                color = C.Muted, fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                modifier = Modifier.align(Alignment.CenterHorizontally).clickable { vm.push(Screen.LogMatch) }.padding(16.dp),
+            )
         }
-        Spacer(Modifier.height(20.dp))
-        Box(Modifier.padding(horizontal = 20.dp)) {
-            BigButton("START", C.Solid, C.OnSolid) { vm.startMatch(MatchSetup(format, my, opp, deck?.id)) }
+        // On its side: who plays on the left; format and START on the right.
+        if (isSideways()) Row {
+            Column(Modifier.weight(1f)) { PlayerFields(my, deck, decks.isNotEmpty(), { pickingDeck = true }, opp, { pick = it }, clear) }
+            Column(Modifier.weight(1f)) { FormatField(format) { format = it }; start() }
+        } else {
+            MatchFields(format, { format = it }, my, deck, decks.isNotEmpty(), { pickingDeck = true }, opp, { pick = it }, clear)
+            start()
         }
-        Text(
-            "Log a past match",
-            color = C.Muted, fontWeight = FontWeight.Bold, fontSize = 14.sp,
-            modifier = Modifier.align(Alignment.CenterHorizontally).clickable { vm.push(Screen.LogMatch) }.padding(16.dp),
-        )
     }
     PickerOverlay(vm, pick, my, opp, onPicked = { p, l -> if (p == Pick.MINE) { my = l; deckId = null } else opp = l }, onClose = { pick = null })
     if (pickingDeck) DeckPicker(vm, onDeck = { d -> deckId = d.id; my = legendNameOf(d); pickingDeck = false }, onJustLegend = { pickingDeck = false; pick = Pick.MINE }, onClose = { pickingDeck = false })
@@ -198,7 +222,7 @@ fun LogMatchScreen(vm: MainViewModel) {
     var format by rememberSaveable { mutableStateOf(Format.BO3) }
     var my by rememberSaveable { mutableStateOf("") }
     var deckId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var pickingDeck by remember { mutableStateOf(false) }
+    var pickingDeck by rememberSaveable { mutableStateOf(false) }
     val decks by vm.decks.collectAsState()
     val deck = deckId?.let { id -> decks.firstOrNull { it.id == id } }
     var opp by rememberSaveable { mutableStateOf("") }
@@ -213,38 +237,44 @@ fun LogMatchScreen(vm: MainViewModel) {
         HeaderBlock(onBack = { vm.back() }) {
             Text("Log a match", color = Color.White, fontWeight = FontWeight.Black, fontSize = 30.sp)
         }
-        MatchFields(format, { format = it }, my, deck, decks.isNotEmpty(), { pickingDeck = true }, opp, { pick = it }) { p ->
-            if (p == Pick.MINE) { my = ""; deckId = null } else opp = ""
+        val fields: @Composable ColumnScope.() -> Unit = {
+            MatchFields(format, { format = it }, my, deck, decks.isNotEmpty(), { pickingDeck = true }, opp, { pick = it }) { p ->
+                if (p == Pick.MINE) { my = ""; deckId = null } else opp = ""
+            }
         }
-        SectionLabel("Games")
-        // Show a game row once the games before it leave the match undecided.
-        val rows = (1..format.maxGames).filter { n -> n == 1 || (chosen.size >= n - 1 && !MatchRules.validLog(format, chosen.take(n - 1))) }
-        rows.forEach { n ->
-            val i = n - 1
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.Card).padding(12.dp)) {
-                Text("GAME $n", style = Caps, color = C.Ink)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
-                    listOf(Outcome.WIN to "Won", Outcome.LOSS to "Lost", Outcome.DRAW to "Draw").forEach { (o, label) ->
-                        ResultPick(label, C.outcome(o), results[i] == o, Modifier.weight(1f)) {
-                            results[i] = o
-                            for (j in i + 1 until 3) if (MatchRules.validLog(format, results.take(i + 1).filterNotNull())) results[j] = null
+        val games: @Composable ColumnScope.() -> Unit = {
+            SectionLabel("Games")
+            // Show a game row once the games before it leave the match undecided.
+            val rows = (1..format.maxGames).filter { n -> n == 1 || (chosen.size >= n - 1 && !MatchRules.validLog(format, chosen.take(n - 1))) }
+            rows.forEach { n ->
+                val i = n - 1
+                Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.Card).padding(12.dp)) {
+                    Text("GAME $n", style = Caps, color = C.Ink)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
+                        listOf(Outcome.WIN to "Won", Outcome.LOSS to "Lost", Outcome.DRAW to "Draw").forEach { (o, label) ->
+                            ResultPick(label, C.outcome(o), results[i] == o, Modifier.weight(1f)) {
+                                results[i] = o
+                                for (j in i + 1 until 3) if (MatchRules.validLog(format, results.take(i + 1).filterNotNull())) results[j] = null
+                            }
                         }
                     }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
-                    Text("First:", color = C.Muted, fontSize = 13.sp)
-                    Chip("You", firsts[i] == Side.ME) { firsts[i] = if (firsts[i] == Side.ME) null else Side.ME }
-                    Chip("Them", firsts[i] == Side.OPP) { firsts[i] = if (firsts[i] == Side.OPP) null else Side.OPP }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
+                        Text("First:", color = C.Muted, fontSize = 13.sp)
+                        Chip("You", firsts[i] == Side.ME) { firsts[i] = if (firsts[i] == Side.ME) null else Side.ME }
+                        Chip("Them", firsts[i] == Side.OPP) { firsts[i] = if (firsts[i] == Side.OPP) null else Side.OPP }
+                    }
                 }
             }
-        }
-        Spacer(Modifier.height(16.dp))
-        Box(Modifier.padding(horizontal = 20.dp)) {
-            BigButton("SAVE", if (valid) C.Solid else C.Track, if (valid) C.OnSolid else C.Muted) {
-                if (valid) vm.logMatch(MatchSetup(format, my, opp, deck?.id), chosen, firsts.take(chosen.size))
+            Spacer(Modifier.height(16.dp))
+            Box(Modifier.padding(horizontal = 20.dp)) {
+                BigButton("SAVE", if (valid) C.Solid else C.Track, if (valid) C.OnSolid else C.Muted) {
+                    if (valid) vm.logMatch(MatchSetup(format, my, opp, deck?.id), chosen, firsts.take(chosen.size))
+                }
             }
+            Spacer(Modifier.height(24.dp))
         }
-        Spacer(Modifier.height(24.dp))
+        if (isSideways()) Row { Column(Modifier.weight(1f), content = fields); Column(Modifier.weight(1f), content = games) }
+        else { fields(); games() }
     }
     PickerOverlay(vm, pick, my, opp, onPicked = { p, l -> if (p == Pick.MINE) { my = l; deckId = null } else opp = l }, onClose = { pick = null })
     if (pickingDeck) DeckPicker(vm, onDeck = { d -> deckId = d.id; my = legendNameOf(d); pickingDeck = false }, onJustLegend = { pickingDeck = false; pick = Pick.MINE }, onClose = { pickingDeck = false })

@@ -1,5 +1,6 @@
 package io.github.mustypit.rifttracker.ui
 
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.TextButton
 import android.content.Context
 import android.os.Build
@@ -87,39 +88,45 @@ fun SettingsScreen(vm: MainViewModel, onBack: (() -> Unit)? = null) {
         HeaderBlock(onBack = onBack) {
             Text("Settings", color = Color.White, fontWeight = FontWeight.Black, fontSize = 30.sp)
         }
-        SectionLabel("Theme")
-        val theme by vm.settings.theme.collectAsState()
-        Segmented(ThemeMode.entries, theme, { it.label }, vm.settings::setTheme, Modifier.padding(horizontal = 16.dp))
-        SectionLabel("Accent")
-        val accent by vm.settings.accent.collectAsState()
-        AccentPicker(accent, vm.settings::setAccent, Modifier.padding(horizontal = 16.dp))
-        SectionLabel("Score background")
-        Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Card).padding(16.dp)) {
-            // Live preview, drawn exactly like a half of the scoring screen.
-            Box(Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(14.dp)).background(C.Stage), contentAlignment = Alignment.Center) {
-                if (previewArt != null) {
-                    Image(previewArt, null, contentScale = ContentScale.Crop, alignment = BiasAlignment(0f, -0.4f), modifier = Modifier.matchParentSize())
-                }
-                Box(Modifier.matchParentSize().legendVeil(darkness))
-                Text("5", style = TextStyle(fontSize = 110.sp, fontWeight = FontWeight.Black, color = Color.White, shadow = Shadow(Color.Black.copy(alpha = 0.5f), blurRadius = 28f)))
-            }
-            Slider(
-                value = darkness,
-                onValueChange = vm.settings::setDarkness,
-                colors = SliderDefaults.colors(thumbColor = C.Ink, activeTrackColor = C.Ink, inactiveTrackColor = C.Line),
-                modifier = Modifier.padding(top = 8.dp).semantics { contentDescription = "Background darkness" },
-            )
-            Text("${Math.round(darkness * 100)}%", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = C.Muted, modifier = Modifier.align(Alignment.CenterHorizontally))
+        val look: @Composable ColumnScope.() -> Unit = {
+            SectionLabel("Theme")
+            val theme by vm.settings.theme.collectAsState()
+            Segmented(ThemeMode.entries, theme, { it.label }, vm.settings::setTheme, Modifier.padding(horizontal = 16.dp))
+            SectionLabel("Accent")
+            val accent by vm.settings.accent.collectAsState()
+            AccentPicker(accent, vm.settings::setAccent, Modifier.padding(horizontal = 16.dp))
         }
-        SectionLabel("Cards")
-        CardsRow()
-        val version = remember { AppInfo.version(context) }
-        Text(
-            "RiftTracker $version\nFan app, not affiliated with Riot Games · cards: OpenRift",
-            color = C.Muted, fontSize = 12.sp, textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 28.dp),
-        )
-        Spacer(Modifier.height(24.dp))
+        val rest: @Composable ColumnScope.() -> Unit = {
+            SectionLabel("Score background")
+            Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Card).padding(16.dp)) {
+                // Live preview, drawn exactly like a half of the scoring screen.
+                Box(Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(14.dp)).background(C.Stage), contentAlignment = Alignment.Center) {
+                    if (previewArt != null) {
+                        Image(previewArt, null, contentScale = ContentScale.Crop, alignment = BiasAlignment(0f, -0.4f), modifier = Modifier.matchParentSize())
+                    }
+                    Box(Modifier.matchParentSize().legendVeil(darkness))
+                    Text("5", style = TextStyle(fontSize = 110.sp, fontWeight = FontWeight.Black, color = Color.White, shadow = Shadow(Color.Black.copy(alpha = 0.5f), blurRadius = 28f)))
+                }
+                Slider(
+                    value = darkness,
+                    onValueChange = vm.settings::setDarkness,
+                    colors = SliderDefaults.colors(thumbColor = C.Ink, activeTrackColor = C.Ink, inactiveTrackColor = C.Line),
+                    modifier = Modifier.padding(top = 8.dp).semantics { contentDescription = "Background darkness" },
+                )
+                Text("${Math.round(darkness * 100)}%", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = C.Muted, modifier = Modifier.align(Alignment.CenterHorizontally))
+            }
+            SectionLabel("Cards")
+            CardsRow()
+            val version = remember { AppInfo.version(context) }
+            Text(
+                "RiftTracker $version\nFan app, not affiliated with Riot Games · cards: OpenRift",
+                color = C.Muted, fontSize = 12.sp, textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 28.dp),
+            )
+            Spacer(Modifier.height(24.dp))
+        }
+        if (isSideways()) Row { Column(Modifier.weight(1f), content = look); Column(Modifier.weight(1f), content = rest) }
+        else { look(); rest() }
     }
 }
 

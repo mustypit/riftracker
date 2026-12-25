@@ -3,6 +3,8 @@ package io.github.mustypit.rifttracker.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -47,16 +50,17 @@ import androidx.compose.ui.window.PopupProperties
 
 /**
  * A menu dropping from a ⋮ button (owner: the stock white dropdown looked off): a dark rounded panel
- * of icon rows ([MenuRow]), opening [below] the top end of the box it's placed in.
+ * of icon rows ([MenuRow]), opening [below] the top end of the box it's placed in, or [beside] it (to its right,
+ * level with it) where there's no room under it.
  */
 @Composable
-fun DarkMenu(onDismiss: () -> Unit, below: Dp = 50.dp, content: @Composable ColumnScope.() -> Unit) {
+fun DarkMenu(onDismiss: () -> Unit, below: Dp = 50.dp, beside: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(22.dp)
-    val y = with(LocalDensity.current) { below.roundToPx() }
-    Popup(alignment = Alignment.TopEnd, offset = IntOffset(0, y), onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
+    val at = with(LocalDensity.current) { below.roundToPx() }
+    Popup(alignment = if (beside) Alignment.CenterStart else Alignment.TopEnd, offset = if (beside) IntOffset(at, 0) else IntOffset(0, at), onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
         Column(
             Modifier.width(236.dp).shadow(18.dp, shape).clip(shape).background(C.Panel)
-                .border(1.dp, Color.White.copy(alpha = 0.12f), shape).padding(vertical = 6.dp),
+                .border(1.dp, Color.White.copy(alpha = 0.12f), shape).verticalScroll(rememberScrollState()).padding(vertical = 6.dp),
             content = content,
         )
     }
@@ -67,7 +71,7 @@ fun DarkMenu(onDismiss: () -> Unit, below: Dp = 50.dp, content: @Composable Colu
 fun MenuRow(icon: ImageVector, label: String, tint: Color = Color.White, enabled: Boolean = true, onClick: () -> Unit) {
     val alpha = if (enabled) 1f else 0.35f
     Row(
-        Modifier.fillMaxWidth().height(52.dp).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 12.dp)
+        Modifier.fillMaxWidth().height(if (isSideways()) 44.dp else 52.dp).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 12.dp)
             .semantics { contentDescription = label },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -92,7 +96,7 @@ fun MenuDivider() {
 fun Prompt(title: String, onCancel: () -> Unit, detail: String? = null, cancel: String? = "Cancel", actions: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest = onCancel, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
-            Modifier.padding(horizontal = 24.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(C.Card).padding(22.dp),
+            Modifier.padding(horizontal = 24.dp).widthIn(max = 420.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(C.Card).padding(22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(title, fontWeight = FontWeight.Black, fontSize = 22.sp, color = C.Ink, textAlign = TextAlign.Center)

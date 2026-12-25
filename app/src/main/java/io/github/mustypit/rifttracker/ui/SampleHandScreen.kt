@@ -1,5 +1,12 @@
 package io.github.mustypit.rifttracker.ui
 
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -75,17 +82,26 @@ fun SampleHandScreen(vm: MainViewModel, id: Long) {
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
     val scroll = rememberScrollState()
+    val sideways = isSideways()
+    val place: @Composable (Int, Modifier) -> Unit = { i, m ->
+        val target = if (shown) h.hand.getOrNull(i)?.let { Dealt(h.round, it) } else null
+        HandPlace(i, target, h, m) { c -> vm.changeHand { it.toggle(c) } }
+    }
     Box(Modifier.fillMaxSize().background(C.Stage)) {
-        Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+        // On its side: the whole hand in one row, as large as fits above the buttons.
+        if (sideways) {
+            BoxWithConstraints(Modifier.fillMaxSize().padding(start = 56.dp, end = 24.dp, top = 16.dp, bottom = 86.dp), contentAlignment = Alignment.Center) {
+                val w = minOf((maxWidth - 14.dp * (places - 1)) / places.coerceAtLeast(1), maxHeight * (744f / 1039f))
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) { (0 until places).forEach { place(it, Modifier.width(w)) } }
+            }
+            IconButton(onClick = { vm.back() }, modifier = Modifier.padding(8.dp).size(40.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
+        } else Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
             // Only the way back: the cards say what this is (owner: no title or deck name).
             HeaderBlock(onBack = { vm.back() }, color = C.Stage, ink = Color.White) {}
             Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 (0 until places).chunked(2).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        row.forEach { i ->
-                            val target = if (shown) h.hand.getOrNull(i)?.let { Dealt(h.round, it) } else null
-                            HandPlace(i, target, h, Modifier.weight(1f)) { c -> vm.changeHand { it.toggle(c) } }
-                        }
+                        row.forEach { place(it, Modifier.weight(1f)) }
                         if (row.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
@@ -93,7 +109,7 @@ fun SampleHandScreen(vm: MainViewModel, id: Long) {
             Spacer(Modifier.height(110.dp))
         }
         Row(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 22.dp),
+            Modifier.align(Alignment.BottomCenter).widthIn(max = 460.dp).fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = if (sideways) 16.dp else 22.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             HandButton("Deal another hand", Color(0xFF262626), Color.White, caps = false, modifier = Modifier.width(150.dp)) {

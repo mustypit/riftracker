@@ -159,17 +159,20 @@ fun LegendSlot(label: String, value: String, onClick: () -> Unit, modifier: Modi
 @Composable
 fun LegendPicker(title: String, recentNames: List<String>, selected: String, onPick: (String) -> Unit, onClose: () -> Unit) {
     BackHandler(onBack = onClose)
+    val sideways = isSideways()
     var query by rememberSaveable { mutableStateOf("") }
     val groups = Legends.grouped(query)
     val recent = if (query.isBlank()) Legends.recent(recentNames) else emptyList()
 
     Column(Modifier.fillMaxSize().background(C.Paper)) {
-        Column(Modifier.fillMaxWidth().background(C.Header).statusBarsPadding().padding(start = 8.dp, end = 16.dp, top = 4.dp, bottom = 14.dp)) {
+        Column(Modifier.fillMaxWidth().background(C.Header).statusBarsPadding().padding(start = 8.dp, end = 16.dp, top = 4.dp, bottom = if (sideways) 8.dp else 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
                 Text(title, color = Color.White, fontWeight = FontWeight.Black, fontSize = 24.sp)
+                // On its side, the search box goes beside the title.
+                if (sideways) RiftTextField("Search legends", query, { query = it }, Modifier.weight(1f).padding(start = 20.dp), onHeader = true)
             }
-            RiftTextField("Search legends", query, { query = it }, Modifier.padding(start = 8.dp, top = 6.dp), onHeader = true)
+            if (!sideways) RiftTextField("Search legends", query, { query = it }, Modifier.padding(start = 8.dp, top = 6.dp), onHeader = true)
         }
         LazyVerticalGrid(
             columns = GridCells.Adaptive(96.dp),

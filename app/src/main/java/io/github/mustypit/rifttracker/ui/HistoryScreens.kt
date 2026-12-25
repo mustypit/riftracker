@@ -1,5 +1,7 @@
 package io.github.mustypit.rifttracker.ui
 
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.layout.ColumnScope
 import io.github.mustypit.rifttracker.stats.LegendSummary
 import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.background
@@ -89,25 +91,20 @@ fun MatchesScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val months = remember(matches) { Stats.group(matches, Zone.id) }
     var tab by rememberSaveable { mutableStateOf(MatchesTab.History) }
 
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
-        item {
-            HeaderBlock {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text("${matches.size}", color = Color.White, fontWeight = FontWeight.Black, fontSize = 56.sp)
-                    Text(if (matches.size == 1) " match" else " matches", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.padding(bottom = 12.dp).weight(1f))
-                    IconButton(onClick = { vm.push(Screen.LogMatch) }) { Icon(Icons.Default.Add, "Log a match", tint = C.Accent) }
-                }
-                val latest = matches.firstOrNull { it.myLegend.isNotBlank() }?.myLegend
-                Text(
-                    listOfNotNull("${Stats.percent(record.winRate)} win rate".takeIf { matches.isNotEmpty() }, record.line.takeIf { matches.isNotEmpty() }, latest?.let { "latest: $it" }).joinToString(" · ").ifEmpty { "Nothing recorded yet" },
-                    color = Color.White.copy(alpha = 0.8f), fontWeight = FontWeight.Bold,
-                )
-            }
+    val head: @Composable ColumnScope.() -> Unit = {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text("${matches.size}", color = Color.White, fontWeight = FontWeight.Black, fontSize = 56.sp)
+            Text(if (matches.size == 1) " match" else " matches", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.padding(bottom = 12.dp).weight(1f))
+            IconButton(onClick = { vm.push(Screen.LogMatch) }) { Icon(Icons.Default.Add, "Log a match", tint = C.Accent) }
         }
-        item {
-            Segmented(MatchesTab.entries, tab, { it.label }, { tab = it }, Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp))
-        }
-        item { PeriodChips(vm) }
+        val latest = matches.firstOrNull { it.myLegend.isNotBlank() }?.myLegend
+        Text(
+            listOfNotNull("${Stats.percent(record.winRate)} win rate".takeIf { matches.isNotEmpty() }, record.line.takeIf { matches.isNotEmpty() }, latest?.let { "latest: $it" }).joinToString(" · ").ifEmpty { "Nothing recorded yet" },
+            color = Color.White.copy(alpha = 0.8f), fontWeight = FontWeight.Bold,
+        )
+    }
+    val tabs: @Composable () -> Unit = { Segmented(MatchesTab.entries, tab, { it.label }, { tab = it }, Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)) }
+    val body: LazyListScope.() -> Unit = {
         when (tab) {
             MatchesTab.History -> {
                 if (matches.isEmpty()) item { EmptyState("No matches yet", "Finished matches show up here.", Modifier.fillMaxWidth()) }
@@ -151,6 +148,20 @@ fun MatchesScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             }
         }
     }
+    // On its side: the record, tabs and period stay on the left, the list scrolls beside them.
+    if (isSideways()) Row(modifier.fillMaxSize()) {
+        Column(Modifier.width(SIDE_PANE).fillMaxHeight()) {
+            HeaderBlock(modifier = Modifier.weight(1f), pane = true, content = head)
+            tabs()
+            PeriodChips(vm)
+        }
+        LazyColumn(Modifier.weight(1f).fillMaxHeight(), contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp), content = body)
+    } else LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+        item { HeaderBlock(content = head) }
+        item { tabs() }
+        item { PeriodChips(vm) }
+        body()
+    }
 }
 
 @Composable
@@ -161,40 +172,40 @@ fun MatchDetailScreen(vm: MainViewModel, id: Long) {
     var menu by remember { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     /** (game index, side) whose battlefield is being picked. */
-    var editing by remember { mutableStateOf<Pair<Int, Side>?>(null) }
+    var editing by rememberSaveable { mutableStateOf<Pair<Int, Side>?>(null) }
 
     Box(Modifier.fillMaxSize()) {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-        item {
-            HeaderBlock(onBack = { vm.back() }, color = if (m.abandoned) C.DrawGrey else C.outcome(r), ink = C.Black) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (m.abandoned) "ABANDONED" else when (r) { Outcome.WIN -> "VICTORY"; Outcome.LOSS -> "DEFEAT"; Outcome.DRAW -> "DRAW" }, style = Caps, color = C.Black, modifier = Modifier.weight(1f))
-                    Box {
-                        IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Match options", tint = C.Black) }
-                        if (menu) DarkMenu({ menu = false }) {
-                            MenuRow(Icons.Default.Delete, "Delete match", C.Red) { menu = false; confirmDelete = true }
-                        }
-                    }
+    val color = if (m.abandoned) C.DrawGrey else C.outcome(r)
+    val rematch: @Composable () -> Unit = { BigButton("REMATCH", C.Solid, C.OnSolid) { vm.rematch(m) } }
+    val head: @Composable ColumnScope.() -> Unit = {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(if (m.abandoned) "ABANDONED" else when (r) { Outcome.WIN -> "VICTORY"; Outcome.LOSS -> "DEFEAT"; Outcome.DRAW -> "DRAW" }, style = Caps, color = C.Black, modifier = Modifier.weight(1f))
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Match options", tint = C.Black) }
+                if (menu) DarkMenu({ menu = false }) {
+                    MenuRow(Icons.Default.Delete, "Delete match", C.Red) { menu = false; confirmDelete = true }
                 }
-                Text(MatchRules.scoreLine(m), fontWeight = FontWeight.Black, fontSize = 56.sp, color = C.Black)
-                Text("${m.myLabel} vs ${m.opponentLabel}", fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, color = C.Black)
-                m.deck?.let { d ->
-                    val decks by vm.decks.collectAsState()
-                    val live = decks.any { it.id == d.id }
-                    Row(
-                        Modifier.padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.16f))
-                            .clickable(enabled = live) { vm.push(Screen.DeckDetail(d.id)) }.padding(start = 4.dp, end = 10.dp, top = 4.dp, bottom = 4.dp)
-                            .semantics(mergeDescendants = true) { contentDescription = "Deck ${d.name}" },
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        LegendAvatar(m.myLegend, 22.dp)
-                        Text(d.name + if (live) " ›" else "", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = C.Black)
-                    }
-                }
-                val time = Instant.ofEpochMilli(m.startedAt).atZone(Zone.id).format(dateTimeFmt)
-                Text(listOfNotNull(m.format.label, time, if (m.logged) "logged" else "\u23F1 " + formatDuration(m.durationMs(m.startedAt))).joinToString(" · "), color = C.Black.copy(alpha = 0.7f), fontWeight = FontWeight.Bold)
             }
         }
+        Text(MatchRules.scoreLine(m), fontWeight = FontWeight.Black, fontSize = 56.sp, color = C.Black)
+        Text("${m.myLabel} vs ${m.opponentLabel}", fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, color = C.Black)
+        m.deck?.let { d ->
+            val decks by vm.decks.collectAsState()
+            val live = decks.any { it.id == d.id }
+            Row(
+                Modifier.padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.16f))
+                    .clickable(enabled = live) { vm.push(Screen.DeckDetail(d.id)) }.padding(start = 4.dp, end = 10.dp, top = 4.dp, bottom = 4.dp)
+                    .semantics(mergeDescendants = true) { contentDescription = "Deck ${d.name}" },
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                LegendAvatar(m.myLegend, 22.dp)
+                Text(d.name + if (live) " ›" else "", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = C.Black)
+            }
+        }
+        val time = Instant.ofEpochMilli(m.startedAt).atZone(Zone.id).format(dateTimeFmt)
+        Text(listOfNotNull(m.format.label, time, if (m.logged) "logged" else "\u23F1 " + formatDuration(m.durationMs(m.startedAt))).joinToString(" · "), color = C.Black.copy(alpha = 0.7f), fontWeight = FontWeight.Bold)
+    }
+    val games: LazyListScope.() -> Unit = {
         m.games.forEachIndexed { i, g ->
             item(key = "g$i") {
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Card).padding(16.dp)) {
@@ -235,9 +246,19 @@ fun MatchDetailScreen(vm: MainViewModel, id: Long) {
                 Text("Not played", color = C.Muted, fontWeight = FontWeight.Bold, fontSize = 13.sp)
             }
         }
-        item {
-            Box(Modifier.padding(16.dp)) { BigButton("REMATCH", C.Solid, C.OnSolid) { vm.rematch(m) } }
+    }
+    // On its side: the result and REMATCH on the left, the games beside them.
+    if (isSideways()) Row(Modifier.fillMaxSize()) {
+        HeaderBlock(onBack = { vm.back() }, color = color, ink = C.Black, modifier = Modifier.width(SIDE_PANE).fillMaxHeight(), pane = true) {
+            head()
+            Spacer(Modifier.weight(1f))
+            rematch()
         }
+        LazyColumn(Modifier.weight(1f).fillMaxHeight(), contentPadding = PaddingValues(bottom = 24.dp), content = games)
+    } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+        item { HeaderBlock(onBack = { vm.back() }, color = color, ink = C.Black, content = head) }
+        games()
+        item { Box(Modifier.padding(16.dp)) { rematch() } }
     }
     editing?.let { (i, side) ->
         BattlefieldPicker(
@@ -424,28 +445,26 @@ fun LegendDetailScreen(vm: MainViewModel, legend: String) {
     val matches = remember(all, period) { Stats.inPeriod(all, period, AppGraph.clock()) }
     val d = remember(matches, legend) { Stats.legendDetail(matches, legend) }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-        item {
-            HeaderBlock(onBack = { vm.back() }) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    LegendAvatar(d.legend, 56.dp)
-                    Column(Modifier.padding(start = 14.dp)) {
-                        Text(period.label.uppercase(), style = Caps, color = C.Accent)
-                        Text(d.legend, color = Color.White, fontWeight = FontWeight.Black, fontSize = 34.sp)
-                    }
-                }
-                Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 8.dp)) {
-                    Text(if (d.record.total >= Stats.MIN_MATCHES_FOR_RATE) countUpPercent(d.record.winRate) else "–", color = Color.White, fontWeight = FontWeight.Black, fontSize = 52.sp, modifier = Modifier.weight(1f))
-                    Count(d.record.wins, "won", C.Green)
-                    Count(d.record.losses, "lost", C.Red)
-                    Count(d.record.draws, "drawn", Color.White)
-                }
-                Text(
-                    if (d.record.total >= Stats.MIN_MATCHES_FOR_RATE) "win rate" else Stats.rateOrHint(d.record) + " to go",
-                    color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp,
-                )
+    val head: @Composable ColumnScope.() -> Unit = {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            LegendAvatar(d.legend, 56.dp)
+            Column(Modifier.padding(start = 14.dp)) {
+                Text(period.label.uppercase(), style = Caps, color = C.Accent)
+                Text(d.legend, color = Color.White, fontWeight = FontWeight.Black, fontSize = 34.sp)
             }
         }
+        Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 8.dp)) {
+            Text(if (d.record.total >= Stats.MIN_MATCHES_FOR_RATE) countUpPercent(d.record.winRate) else "–", color = Color.White, fontWeight = FontWeight.Black, fontSize = 52.sp, modifier = Modifier.weight(1f))
+            Count(d.record.wins, "won", C.Green)
+            Count(d.record.losses, "lost", C.Red)
+            Count(d.record.draws, "drawn", Color.White)
+        }
+        Text(
+            if (d.record.total >= Stats.MIN_MATCHES_FOR_RATE) "win rate" else Stats.rateOrHint(d.record) + " to go",
+            color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp,
+        )
+    }
+    val body: LazyListScope.() -> Unit = {
         item {
             Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Fact("${d.record.total}", "matches", Modifier.weight(1f))
@@ -467,6 +486,13 @@ fun LegendDetailScreen(vm: MainViewModel, legend: String) {
             item { SectionLabel("Latest") }
             items(d.latest, key = { "m" + it.id }) { m -> MatchRow(m, onClick = { vm.push(Screen.MatchDetail(m.id)) }, showMyLegend = false) }
         }
+    }
+    if (isSideways()) Row(Modifier.fillMaxSize()) {
+        HeaderBlock(onBack = { vm.back() }, modifier = Modifier.width(SIDE_PANE).fillMaxHeight(), pane = true, content = head)
+        LazyColumn(Modifier.weight(1f).fillMaxHeight(), contentPadding = PaddingValues(bottom = 24.dp), content = body)
+    } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+        item { HeaderBlock(onBack = { vm.back() }, content = head) }
+        body()
     }
 }
 

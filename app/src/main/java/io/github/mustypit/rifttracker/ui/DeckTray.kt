@@ -102,6 +102,8 @@ private const val CARD_RATIO = 1039f / 744f
 private val STEPPER_ROOM = 20.dp
 /** Handle + header, above the piles. */
 private val TRAY_TOP = 22.dp + 44.dp + 6.dp
+/** On its side: the header's two rows, above the piles. */
+private val SIDE_TOP = 10.dp + 42.dp + 6.dp + 34.dp + 6.dp
 private val TRAY_COLLAPSED = TRAY_TOP + 10.dp
 /** Normal height: a whole card plus three strips above it. */
 private val TRAY_NORMAL = TRAY_TOP + STEPPER_ROOM + CARD_NORMAL * CARD_RATIO + CARD_NORMAL * 0.31f * 3 + 16.dp
@@ -146,7 +148,8 @@ fun trayGroups(deck: Deck, board: Board, extra: Card? = null, byType: Boolean = 
  * cost only); switching flies each card to its new place. The handle drags it between collapsed,
  * normal and pulled up; a tap on the handle toggles normal / pulled up. Pulled up, piles fan out to
  * fill the height. Tap a card for a − / + stepper; long-press to drag it out (a copy comes out) or onto
- * another board's tab (it moves). Tap the champion to change it.
+ * another board's tab (it moves). Tap the champion to change it. With the phone on its [side] it's a panel down the
+ * right, always at full height, so there's no handle.
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -156,7 +159,7 @@ fun DeckTray(
     drag: TrayDrag?, dropping: Boolean, hoverBoard: Board?, scrollTo: Card?,
     onDragStart: (TrayDrag, Offset) -> Unit, onDragMove: (Offset) -> Unit, onDrop: () -> Unit,
     onBounds: (Rect) -> Unit, onTabBounds: (Board, Rect) -> Unit,
-    maxHeight: Dp, modifier: Modifier = Modifier,
+    maxHeight: Dp, modifier: Modifier = Modifier, side: Boolean = false,
     grid: Boolean = true, onGrid: (Boolean) -> Unit = {}, byType: Boolean = true, onByType: (Boolean) -> Unit = {},
     state: TrayState = remember { TrayState() },
 ) {
@@ -167,8 +170,8 @@ fun DeckTray(
     val scope = rememberCoroutineScope()
     fun settle(to: Dp) { selected = null; scope.launch { height.animateTo(to, spring(dampingRatio = 0.85f, stiffness = 500f)) } }
     // Pulled up past the normal height: stack cards grow a little and the piles fan out (owner's pick "A").
-    val grow = ((height.value - TRAY_NORMAL) / (big - TRAY_NORMAL)).coerceIn(0f, 1f)
-    val pilesHeight = (height.value - TRAY_TOP - 8.dp).coerceAtLeast(0.dp)
+    val grow = if (side) 1f else ((height.value - TRAY_NORMAL) / (big - TRAY_NORMAL)).coerceIn(0f, 1f)
+    val pilesHeight = ((if (side) maxHeight - SIDE_TOP else height.value - TRAY_TOP) - 8.dp).coerceAtLeast(0.dp)
 
     val groups = trayGroups(deck, board, drag?.card.takeIf { dropping && drag?.fromTray == false }, byType)
     val rowState = state.list(board, grid = false)
@@ -180,9 +183,9 @@ fun DeckTray(
         if (grid) gridItems(groups).indexOfFirst { it.cards.any { (k, _) -> k.slug == c.slug } }.takeIf { it >= 0 }?.let { gridState.animateScrollToItem(it) }
         else stackItems(groups).indexOfFirst { it.pile.any { (k, _) -> k.slug == c.slug } }.takeIf { it >= 0 }?.let { rowState.animateScrollToItem(it) }
     }
-    val shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    val shape = if (side) RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp) else RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     Column(
-        modifier.fillMaxWidth().height(height.value).shadow(18.dp, shape).clip(shape).background(C.Panel)
+        modifier.then(if (side) Modifier.width(SIDE_PANE).height(maxHeight) else Modifier.fillMaxWidth().height(height.value)).shadow(18.dp, shape).clip(shape).background(C.Panel)
             // Lit while a card is dragged over it; otherwise a faint edge so it reads in dark mode too.
             .border(if (dropping) 2.dp else 1.dp, if (dropping) C.Accent else Color.White.copy(alpha = 0.08f), shape)
             .onGloballyPositioned { onBounds(it.boundsInRoot()) }
@@ -191,21 +194,21 @@ fun DeckTray(
     ) {
         // The handle and header drag the tray up and down; it settles at the nearest height.
         Column(
-            Modifier.pointerInput(big) {
+            if (side) Modifier.padding(top = 10.dp) else Modifier.pointerInput(big) {
                 detectVerticalDragGestures(
                     onDragEnd = { settle(listOf(TRAY_COLLAPSED, TRAY_NORMAL, big).minBy { (it - height.value).value.let(Math::abs) }) },
                 ) { change, dy -> change.consume(); scope.launch { height.snapTo((height.value - dy.toDp()).coerceIn(TRAY_COLLAPSED, big)) } }
             },
         ) {
             val up = height.value > TRAY_NORMAL + 4.dp
-            Box(
+            if (!side) Box(
                 Modifier.fillMaxWidth().height(22.dp).clickable { settle(if (up) TRAY_NORMAL else big) }
                     .semantics { contentDescription = if (up) "Shrink tray" else "Expand tray" },
                 contentAlignment = Alignment.Center,
             ) { Box(Modifier.size(40.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.3f))) }
             TrayHeader(
                 deck, board, onBoard, hoverBoard, onTabBounds,
-                onFace = { picking = !picking; if (height.value < TRAY_NORMAL) settle(TRAY_NORMAL) }, picking = picking,
+                onFace = { picking = !picking; if (!side && height.value < TRAY_NORMAL) settle(TRAY_NORMAL) }, picking = picking, side = side,
                 grid = grid, onGrid = { selected = null; onGrid(it) }, byType = byType, onByType = { selected = null; onByType(it) },
             )
         }
@@ -321,7 +324,7 @@ private fun GroupLabel(label: String, count: Int) {
 @Composable
 private fun TrayHeader(
     deck: Deck, board: Board, onBoard: (Board) -> Unit, hoverBoard: Board?, onTabBounds: (Board, Rect) -> Unit,
-    onFace: () -> Unit, picking: Boolean,
+    onFace: () -> Unit, picking: Boolean, side: Boolean,
     grid: Boolean, onGrid: (Boolean) -> Unit, byType: Boolean, onByType: (Boolean) -> Unit,
 ) {
     Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -356,21 +359,30 @@ private fun TrayHeader(
                 transitionSpec = { (slideInVertically { it } + fadeIn()) togetherWith (slideOutVertically { -it } + fadeOut()) },
             ) { t -> Text(if (t) "Type" else "Cost", color = Color.White.copy(alpha = 0.85f), fontWeight = FontWeight.ExtraBold, fontSize = 12.sp, maxLines = 1) }
         }
-        // Where taps and drops go; a tray card dropped on another board's tab moves there.
-        Row(Modifier.clip(RoundedCornerShape(11.dp)).background(Color.White.copy(alpha = 0.1f)).padding(3.dp)) {
-            Board.entries.forEach { b ->
-                val on = b == board
-                val hover = b == hoverBoard
-                Text(
-                    b.label,
-                    color = if (on) C.OnAccent else Color.White.copy(alpha = 0.7f), fontWeight = FontWeight.ExtraBold, fontSize = 12.sp,
-                    modifier = Modifier.onGloballyPositioned { onTabBounds(b, it.boundsInRoot()) }
-                        .clip(RoundedCornerShape(8.dp)).background(if (on) C.Accent else if (hover) C.Accent.copy(alpha = 0.3f) else Color.Transparent)
-                        .border(if (hover) 2.dp else 0.dp, if (hover) C.Accent else Color.Transparent, RoundedCornerShape(8.dp))
-                        .clickable { onBoard(b) }.semantics { contentDescription = "Add to ${b.label.lowercase()}" + if (on) ", on" else "" }
-                        .padding(horizontal = 7.dp, vertical = 5.dp),
-                )
-            }
+        if (!side) TrayTabs(board, onBoard, hoverBoard, onTabBounds)
+    }
+    // A panel is too narrow for one row.
+    if (side) TrayTabs(board, onBoard, hoverBoard, onTabBounds, Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp).fillMaxWidth(), wide = true)
+}
+
+/** Main · Side · Maybe: where taps and drops go; a tray card dropped on another board's tab moves there. */
+@Composable
+private fun TrayTabs(
+    board: Board, onBoard: (Board) -> Unit, hoverBoard: Board?, onTabBounds: (Board, Rect) -> Unit, modifier: Modifier = Modifier, wide: Boolean = false,
+) {
+    Row(modifier.clip(RoundedCornerShape(11.dp)).background(Color.White.copy(alpha = 0.1f)).padding(3.dp)) {
+        Board.entries.forEach { b ->
+            val on = b == board
+            val hover = b == hoverBoard
+            Text(
+                b.label, textAlign = TextAlign.Center,
+                color = if (on) C.OnAccent else Color.White.copy(alpha = 0.7f), fontWeight = FontWeight.ExtraBold, fontSize = 12.sp,
+                modifier = (if (wide) Modifier.weight(1f) else Modifier).onGloballyPositioned { onTabBounds(b, it.boundsInRoot()) }
+                    .clip(RoundedCornerShape(8.dp)).background(if (on) C.Accent else if (hover) C.Accent.copy(alpha = 0.3f) else Color.Transparent)
+                    .border(if (hover) 2.dp else 0.dp, if (hover) C.Accent else Color.Transparent, RoundedCornerShape(8.dp))
+                    .clickable { onBoard(b) }.semantics { contentDescription = "Add to ${b.label.lowercase()}" + if (on) ", on" else "" }
+                    .padding(horizontal = 7.dp, vertical = 5.dp),
+            )
         }
     }
 }
