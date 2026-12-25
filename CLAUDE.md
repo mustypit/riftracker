@@ -53,7 +53,7 @@ No minification.
 | `game/GoldfishTest` | Goldfish: start from the kept hand (legend and champion in their own zones, 2 runes), cards move anywhere and only once, land between others and zones rearrange, recycling to the bottom of the deck, the legend stays and only the champion goes back to its zone, units come in exhausted and moving exhausts them, exhaust/ready and buffs only on the board, exile, predicting (top of deck, recycle within the deck), draw, next turn (ready, channel 2, draw 1), runes exhaust, recycle to the bottom and channel by hand, points 0–8, battlefields per side |
 | `game/DeckCodesTest` | Deck codes: Piltover Archive's golden fixtures (encode and decode, v3–v6), the README deck, our decks round trip, alt-art codes |
 | `game/DiceTest` | The d20 for who goes first: geometry, fair results (chi² over 100,000 rolls, either player first half the time), every throw lands flat with the drawn number up and stays on screen |
-| `data/BackupTest` | Backup file: round trip onto a new phone, restoring adds only what's missing (nothing on the phone changes, deleted decks get their matches back, clashing ids), damaged, foreign, huge, older and newer files, a restore failing halfway adds nothing |
+| `data/BackupTest` | Backup file: round trip onto a new phone, restoring adds only what's missing (nothing on the phone changes, deleted decks get their matches back, clashing ids, the collection never counted twice), damaged, foreign, huge, older and newer files, a restore failing halfway adds nothing |
 | `game/CollectionTest` | Collection: copies per printing and card, value, progress per set; the scanner's frames to cards (once until it leaves, second copies), the scanned list (counts, switching printings) |
 | `data/CardPrintsTest` | Scanner against all shipped card pictures: the shipped prints cover every printing and equal what the phone makes, the phone's own for new cards, made-up photos (tilted, tinted, noisy, upside down, battlefields) never give a wrong card, an empty table and noise give none |
 | `data/MigrationTest` | A version-1 database keeps its matches when the decks table is added; a version-2 one keeps matches and decks when the collection is |
@@ -183,7 +183,7 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   Collection**; the collection is the same `CardsScreen` with another card pool, so search and filters work in it: a
   summary (cards, copies, value, a bar per set that filters by it), "Owned ⇄ Missing", `n×` badges and the owned printing's
   picture. Card page: an "Owned − n +" row for the printing on show.
-- **Card scanner** (scan button beside the Cards search box, `ui/ScanScreen.kt`): cards held in the guide one after another are
+- **Card scanner** (marked BETA, owner, Dec 2026: "doesn't work too well" on real cards yet; scan button beside the Cards search box, `ui/ScanScreen.kt`): cards held in the guide one after another are
   recognised without a tap, flash and tick, and land in a list below (− n +, tap the name for another printing); nothing joins
   the collection before ADD, and leaving asks. All on the phone, **no ML library** (ML Kit reports usage to Google: against "no
   tracking"). `game/CardMatcher.kt`: each picture as a 16×22 grid of brightness and colour (`CardPrint`), a coarse search over
@@ -365,13 +365,14 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   forgotten when the screen leaves the stack. A deleted deck or match is taken off the whole stack
   (`MainViewModel.close`). At the table, back closes the dice, then the extras; with nothing open it leaves the app.
   `AppTest.back*`.
-- **Backup** (Settings → Backup, `data/Backup.kt`): "Back up" writes every finished match and every deck (not the
+- **Backup** (Settings → Backup, `data/Backup.kt`): "Back up" writes every finished match, every deck and the collection (not the
   running match, nor settings) to one JSON file through Android's file picker and reads it back to check it; "Restore" reads
   one, says what it adds, and adds it in one transaction. `BackupFile`: `format`, a checksum over everything, unknown sections ignored, all or
-  nothing (damaged, foreign and newer files are refused). **Raise `BackupFile.FORMAT` whenever `Match` or `Deck` store
+  nothing (damaged, foreign and newer files are refused). **Raise `BackupFile.FORMAT` whenever `Match`, `Deck` or `Owned` store
   something new** (older apps would silently drop it) and keep reading the old ones: `test/resources/backup/` holds a
   format-1 file that must always open. `RestorePlan.of` (pure): restoring **only adds** what the phone lacks; a deck edited
   since comes back beside it as "Name (backup)"; ids are kept where free, so matches keep their deck.
+  Owned cards: each printing gets the copies it's short of (the higher count wins), so restoring twice adds nothing.
 - **Shared UI pieces** (use these, don't restyle per screen): `ui/Components.kt` (header block, chips,
   segmented control, text field, `BigButton`, match row, empty state); `ui/Menus.kt`: `DarkMenu` + `MenuRow` for
   ⋮ action menus, `PickerMenu` + `PickerItem` for picking a value (sorts), `Prompt` for every

@@ -163,28 +163,27 @@ private fun CardsRow() {
     }
 }
 
-/** "3 matches · 1 deck", leaving out what there's none of. */
-fun counted(n: Pair<Int, Int>): String {
-    val (matches, decks) = n
-    return listOfNotNull(
-        "$matches ${if (matches == 1) "match" else "matches"}".takeIf { matches > 0 || decks == 0 },
-        "$decks ${if (decks == 1) "deck" else "decks"}".takeIf { decks > 0 },
-    ).joinToString(" · ")
-}
+/** "3 matches · 1 deck · 40 cards", leaving out what there's none of. */
+fun counted(matches: Int, decks: Int, cards: Int): String = listOfNotNull(
+    "$matches ${if (matches == 1) "match" else "matches"}".takeIf { matches > 0 || decks + cards == 0 },
+    "$decks ${if (decks == 1) "deck" else "decks"}".takeIf { decks > 0 },
+    "$cards ${if (cards == 1) "card" else "cards"}".takeIf { cards > 0 },
+).joinToString(" · ")
 
-/** All matches and decks to a file, and back: restoring only adds what the phone lacks. */
+/** All matches, decks and owned cards to a file, and back: restoring only adds what the phone lacks. */
 @Composable
 private fun BackupRow(vm: MainViewModel) {
     val state by vm.backup.collectAsState()
     val history by vm.history.collectAsState()
     val decks by vm.decks.collectAsState()
+    val collection by vm.collection.collectAsState()
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { it?.let(vm::saveBackup) }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(vm::openBackup) }
     val busy = state == BackupState.Working
     val label = when (val s = state) {
         BackupState.Working -> "Working…"
         is BackupState.Done -> s.message
-        else -> counted(history.size to decks.size)
+        else -> counted(history.size, decks.size, collection.copies)
     }
     Row(
         Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Card).padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
@@ -200,7 +199,7 @@ private fun BackupRow(vm: MainViewModel) {
         }
     }
     (state as? BackupState.Ready)?.let { ready ->
-        Prompt("Restore this backup?", onCancel = vm::cancelRestore, detail = "Adds " + counted(ready.plan.matches.size to ready.plan.decks.size)) {
+        Prompt("Restore this backup?", onCancel = vm::cancelRestore, detail = "Adds " + ready.plan.run { counted(matches.size, decks.size, copies) }) {
             BigButton("RESTORE", C.Solid, C.OnSolid, onClick = vm::restoreBackup)
         }
     }

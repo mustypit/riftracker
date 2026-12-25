@@ -414,7 +414,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun restoreBackup() {
         val ready = _backup.value as? BackupState.Ready ?: return
-        backupStep("Couldn't restore") { backups.restore(ready.backup); BackupState.Done("Restored") }
+        backupStep("Couldn't restore") { backups.restore(ready.backup, now); BackupState.Done("Restored") }
     }
 
     fun cancelRestore() { if (_backup.value is BackupState.Ready) _backup.value = BackupState.Idle }

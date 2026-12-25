@@ -119,6 +119,10 @@ fun ScanScreen(vm: MainViewModel) {
                 }
             }
             RoundIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back", Modifier.align(Alignment.TopStart)) { leave() }
+            Text(
+                "BETA", style = Caps, color = C.OnAccent,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 20.dp).clip(RoundedCornerShape(8.dp)).background(C.Accent).padding(horizontal = 9.dp, vertical = 3.dp),
+            )
             if (allowed) RoundIcon(if (torch) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff, if (torch) "Light off" else "Light on", Modifier.align(Alignment.TopEnd)) { torch = !torch }
         }
         ScannedCards(vm, scanned, Modifier.weight(1f).fillMaxWidth())

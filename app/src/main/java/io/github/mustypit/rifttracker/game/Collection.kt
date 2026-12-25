@@ -1,9 +1,12 @@
 package io.github.mustypit.rifttracker.game
 
+import kotlinx.serialization.Serializable
+
 /** What a printing is stored under in the collection: OpenRift's printing id, as prices are. */
 val Printing.key: String get() = id ?: code
 
 /** Copies of one printing (its [key]); [slug] and [code] find the card again if OpenRift changes its ids. */
+@Serializable
 data class Owned(val printing: String, val slug: String, val code: String, val count: Int) {
     constructor(card: Card, p: Printing, count: Int) : this(p.key, card.slug, p.code, count)
 }

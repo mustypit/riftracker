@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.room.withTransaction
 import io.github.mustypit.rifttracker.game.Deck
 import io.github.mustypit.rifttracker.game.Match
+import io.github.mustypit.rifttracker.game.Owned
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -22,8 +23,8 @@ import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
 
-/** Everything a backup file holds: every finished match and every deck, with the ids they had on the phone. */
-data class Backup(val savedAt: Long, val matches: List<Match>, val decks: List<Deck>)
+/** Everything a backup file holds: every finished match and every deck, with the ids they had on the phone, and the cards owned. */
+data class Backup(val savedAt: Long, val matches: List<Match>, val decks: List<Deck>, val collection: List<Owned> = emptyList())
 
 /** Why a file can't be restored. */
 class BackupException(val problem: Problem) : Exception(problem.name) {
@@ -31,14 +32,14 @@ class BackupException(val problem: Problem) : Exception(problem.name) {
 }
 
 /**
- * The backup file: one JSON object with `app`, `format`, `savedAt`, the sections `matches` and `decks`, and a
+ * The backup file: one JSON object with `app`, `format`, `savedAt`, the sections `matches`, `decks` and `collection`, and a
  * `checksum` of all the rest, so a section added later is covered too. Sections this version doesn't know are ignored
  * (a new section alone needs no new [FORMAT]). Reading is all or nothing: a file that isn't whole gives a
  * [BackupException], never part of a backup.
  */
 object BackupFile {
     /**
-     * Raise this whenever [Match] or [Deck] store something new: older apps then refuse the file instead of
+     * Raise this whenever [Match], [Deck] or [Owned] store something new: older apps then refuse the file instead of
      * quietly dropping what they don't know. Files with a lower format keep working (new fields get their defaults).
      */
     const val FORMAT = 1
@@ -52,10 +53,11 @@ object BackupFile {
     @Serializable
     private data class Envelope(
         val app: String, val format: Int, val savedAt: Long, val matches: List<Match>, val decks: List<Deck>,
+        val collection: List<Owned> = emptyList(), // the first files had none
     )
 
     fun write(b: Backup): String {
-        val content = json.encodeToJsonElement(Envelope(APP, FORMAT, b.savedAt, b.matches, b.decks)).jsonObject
+        val content = json.encodeToJsonElement(Envelope(APP, FORMAT, b.savedAt, b.matches, b.decks, b.collection)).jsonObject
         return JsonObject(content + (CHECKSUM to JsonPrimitive(checksum(content)))).toString()
     }
 
@@ -72,9 +74,10 @@ object BackupFile {
             if (root.getValue("format").jsonPrimitive.int > FORMAT) throw BackupException(BackupException.Problem.NEWER)
             require(root.getValue(CHECKSUM).jsonPrimitive.content == checksum(root)) { "checksum" }
             val e = json.decodeFromJsonElement<Envelope>(root)
-            Backup(e.savedAt, e.matches, e.decks).also { b ->
+            Backup(e.savedAt, e.matches, e.decks, e.collection).also { b ->
                 // An unfinished match would show up as the one being played.
                 require(b.matches.all { it.isFinished }) { "unfinished match" }
+                require(b.collection.all { it.count > 0 }) { "no copies" }
             }
         } catch (e: IllegalArgumentException) { // also SerializationException and NumberFormatException
             throw BackupException(BackupException.Problem.DAMAGED)
@@ -88,9 +91,10 @@ object BackupFile {
         MessageDigest.getInstance("SHA-256").digest(JsonObject(file - CHECKSUM).toString().toByteArray()).joinToString("") { "%02x".format(it) }
 }
 
-/** What restoring a backup adds to the phone. Nothing already there is changed or removed. */
-data class RestorePlan(val matches: List<Match>, val decks: List<Deck>) {
-    val isEmpty get() = matches.isEmpty() && decks.isEmpty()
+/** What restoring a backup adds to the phone ([cards]: copies to add). Nothing already there is changed or removed. */
+data class RestorePlan(val matches: List<Match>, val decks: List<Deck>, val cards: List<Owned> = emptyList()) {
+    val isEmpty get() = matches.isEmpty() && decks.isEmpty() && cards.isEmpty()
+    val copies get() = cards.sumOf { it.count }
 
     companion object {
         /** Added to a restored deck's name when the phone has a (different) deck with that name. */
@@ -101,8 +105,10 @@ data class RestorePlan(val matches: List<Match>, val decks: List<Deck>) {
          * moment with the same legends; decks when they hold the same cards under the same name. A deck edited since
          * the backup is added beside the phone's. Ids are kept where they're free, so matches keep pointing at their
          * deck; otherwise the deck gets a new id and its matches follow.
+         * Of each printing owned, the copies the phone is short of: it ends up with whichever count is higher, so
+         * restoring twice adds nothing.
          */
-        fun of(b: Backup, phoneMatches: List<Match>, phoneDecks: List<Deck>): RestorePlan {
+        fun of(b: Backup, phoneMatches: List<Match>, phoneDecks: List<Deck>, phoneCards: List<Owned> = emptyList()): RestorePlan {
             val have = phoneMatches.mapTo(HashSet(), ::key)
             val newMatches = b.matches.filter { key(it) !in have }
 
@@ -131,7 +137,9 @@ data class RestorePlan(val matches: List<Match>, val decks: List<Deck>) {
                 val deck = m.deck ?: return@map m.copy(id = 0)
                 m.copy(id = 0, deck = deck.copy(id = ids.getOrPut(deck.id) { placeFor(deck.id, deck.legend) }))
             }
-            return RestorePlan(matches, newDecks)
+            val owned = phoneCards.associate { it.printing to it.count }
+            val cards = b.collection.map { it.copy(count = it.count - (owned[it.printing] ?: 0)) }.filter { it.count > 0 }
+            return RestorePlan(matches, newDecks, cards)
         }
 
         private fun key(m: Match) = listOf(m.startedAt, m.format, m.logged, m.myLegend, m.oppLegend)
@@ -142,12 +150,13 @@ data class RestorePlan(val matches: List<Match>, val decks: List<Deck>) {
     }
 }
 
-/** Saves the database's matches and decks to a file the user picked, and adds them back from one. */
+/** Saves the database's matches, decks and collection to a file the user picked, and adds them back from one. */
 class BackupStore(private val context: Context, private val db: AppDb) {
     private val matches = MatchStore(db.matches())
     private val decks = DeckStore(db.decks())
+    private val collection = CollectionStore(db.collection())
 
-    suspend fun current(now: Long): Backup = db.withTransaction { Backup(now, matches.finished.first(), decks.all.first()) }
+    suspend fun current(now: Long): Backup = db.withTransaction { Backup(now, matches.finished.first(), decks.all.first(), collection.all.first().rows) }
 
     /** Writes a backup to [uri] and reads it back; throws when the file didn't end up whole. */
     suspend fun save(uri: Uri, now: Long): Backup {
@@ -165,13 +174,14 @@ class BackupStore(private val context: Context, private val db: AppDb) {
         BackupFile.read(input.use(::readText))
     }
 
-    suspend fun plan(b: Backup): RestorePlan = RestorePlan.of(b, matches.finished.first(), decks.all.first())
+    suspend fun plan(b: Backup): RestorePlan = RestorePlan.of(b, matches.finished.first(), decks.all.first(), collection.all.first().rows)
 
     /** Adds what the phone lacks, in one transaction: either all of it or, on any error, nothing. */
-    suspend fun restore(b: Backup): RestorePlan = db.withTransaction {
+    suspend fun restore(b: Backup, now: Long): RestorePlan = db.withTransaction {
         plan(b).also { p ->
             p.decks.forEach { decks.insert(it) }
             p.matches.forEach { matches.save(it) }
+            collection.change(p.cards, now)
         }
     }
 

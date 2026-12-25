@@ -9,6 +9,7 @@ import io.github.mustypit.rifttracker.game.Format
 import io.github.mustypit.rifttracker.game.Game
 import io.github.mustypit.rifttracker.game.Match
 import io.github.mustypit.rifttracker.game.Outcome
+import io.github.mustypit.rifttracker.game.Owned
 import io.github.mustypit.rifttracker.game.PointEvent
 import io.github.mustypit.rifttracker.game.PointKind
 import io.github.mustypit.rifttracker.game.Side
@@ -35,6 +36,7 @@ class BackupTest {
     private val db get() = AppDb.get(context)
     private val matches get() = MatchStore(db.matches())
     private val decks get() = DeckStore(db.decks())
+    private val collection get() = CollectionStore(db.collection())
     private val backups get() = BackupStore(context, db)
 
     @Before fun fresh() = newPhone()
@@ -60,6 +62,7 @@ class BackupTest {
         ),
     )
 
+    private suspend fun owned() = collection.all.first().rows.associate { it.printing to it.count }
     private suspend fun phone() = matches.finished.first() to decks.all.first()
 
     private fun problemOf(text: String) = assertThrows(BackupException::class.java) { BackupFile.read(text) }.problem
@@ -75,14 +78,14 @@ class BackupTest {
         assertEquals(3 to 1, saved.matches.size to saved.decks.size)
 
         newPhone()
-        val plan = backups.restore(backups.read(uri))
+        val plan = backups.restore(backups.read(uri), 10_000)
         assertEquals(3 to 1, plan.matches.size to plan.decks.size)
         val after = phone()
         assertEquals(before.second, after.second)
         assertEquals(before.first.map { it.copy(id = 0) }, after.first.map { it.copy(id = 0) })
         assertEquals("nothing on the table", null, matches.activeNow())
         // Again: nothing new.
-        assertTrue(backups.restore(backups.read(uri)).isEmpty)
+        assertTrue(backups.restore(backups.read(uri), 10_000).isEmpty)
         assertEquals(after, phone())
     }
 
@@ -98,7 +101,7 @@ class BackupTest {
         matches.save(match(5_000, kept))
         val (matchesBefore, decksBefore) = phone()
 
-        val plan = backups.restore(backups.read(uri))
+        val plan = backups.restore(backups.read(uri), 10_000)
         assertEquals(listOf("Edited (backup)", "Deleted"), plan.decks.map { it.name })
         assertEquals(listOf(2_000L), plan.matches.map { it.startedAt })
         val (matchesAfter, decksAfter) = phone()
@@ -106,7 +109,27 @@ class BackupTest {
         assertTrue("every deck is as it was", decksAfter.containsAll(decksBefore))
         assertEquals("the deleted deck has its matches again", deleted.id, decksAfter.first { it.name == "Deleted" }.id)
         assertEquals("a match of the edited deck stays with it", edited.id, matchesAfter.first { it.startedAt == 2_000L }.deck?.id)
-        assertTrue(backups.restore(backups.read(uri)).isEmpty)
+        assertTrue(backups.restore(backups.read(uri), 10_000).isEmpty)
+    }
+
+    @Test
+    fun theCollectionComesBackAndIsNeverCountedTwice() = runBlocking {
+        fun own(printing: String, n: Int) = Owned(printing, "slug-$printing", "OGN-$printing", n)
+        collection.change(listOf(own("a", 3), own("b", 1), own("c", 2)), 1)
+        val before = collection.all.first().rows.toSet()
+        backups.save(uri, 9_000)
+        assertTrue("on the same phone there's nothing to add", backups.plan(backups.read(uri)).isEmpty)
+
+        newPhone()
+        assertEquals(6, backups.restore(backups.read(uri), 10_000).copies)
+        assertEquals("printings, cards and counts", before, collection.all.first().rows.toSet())
+        assertTrue(backups.restore(backups.read(uri), 10_000).isEmpty)
+
+        // Since the backup: two copies of a gone, more of b, c gone, d new. Only what's short is added.
+        collection.change(listOf(own("a", -2), own("b", 4), own("c", -2), own("d", 1)), 2)
+        assertEquals(mapOf("a" to 2, "c" to 2), backups.restore(backups.read(uri), 10_000).cards.associate { it.printing to it.count })
+        assertEquals(mapOf("a" to 3, "b" to 5, "c" to 2, "d" to 1), owned())
+        assertEquals(BackupException.Problem.DAMAGED, problemOf(BackupFile.write(Backup(1, emptyList(), emptyList(), listOf(own("a", 0))))))
     }
 
     @Test
@@ -118,7 +141,7 @@ class BackupTest {
         newPhone()
         val a = decks.save(deck("Other", legend = "x")); val b = decks.save(deck("Another", legend = "y"))
         assertEquals("the ids clash", listOf(mine.id, gone.id), listOf(a.id, b.id))
-        backups.restore(backups.read(uri))
+        backups.restore(backups.read(uri), 10_000)
         val (ms, ds) = phone()
         assertEquals(setOf("Other", "Another", "Mine"), ds.map { it.name }.toSet())
         assertEquals(ds.first { it.name == "Mine" }.id, ms.first { it.startedAt == 1_000L }.deck?.id)
@@ -168,8 +191,9 @@ class BackupTest {
         val before = phone()
         // The decks go in first; then the second match can't be stored.
         db.openHelper.writableDatabase.execSQL("CREATE TRIGGER full BEFORE INSERT ON matches WHEN NEW.startedAt = 3000 BEGIN SELECT RAISE(ABORT, 'disk full'); END")
-        val b = Backup(9_000, listOf(match(2_000), match(3_000)), listOf(deck("New").copy(id = 40)))
-        assertTrue(runCatching { backups.restore(b) }.isFailure)
+        val b = Backup(9_000, listOf(match(2_000), match(3_000)), listOf(deck("New").copy(id = 40)), listOf(Owned("a", "a", "OGN-001", 1)))
+        assertTrue(runCatching { backups.restore(b, 10_000) }.isFailure)
         assertEquals(before, phone())
+        assertTrue(owned().isEmpty())
     }
 }

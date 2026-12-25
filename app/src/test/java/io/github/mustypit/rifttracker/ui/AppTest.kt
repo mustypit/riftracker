@@ -104,6 +104,8 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import io.github.mustypit.rifttracker.data.CardUpdates
 import io.github.mustypit.rifttracker.data.DeckStore
+import io.github.mustypit.rifttracker.game.Owned
+import io.github.mustypit.rifttracker.data.CollectionStore
 import io.github.mustypit.rifttracker.game.Battlefields
 import io.github.mustypit.rifttracker.game.CardPrice
 import io.github.mustypit.rifttracker.game.CardQuery
@@ -778,12 +780,13 @@ open class AppTest {
         val decks = DeckStore(AppDb.get(context).decks())
         runBlocking(Dispatchers.IO) {
             val d = decks.save(Deck(name = "Void", legend = "daughter-of-the-void", updatedAt = NOW))
+            CollectionStore(AppDb.get(context).collection()).change(listOf(Owned("p1", "iron-revenant", "RAD-170", 3)), NOW)
             repeat(2) { store.save(MatchRules.logged(Format.BO1, "Kai'Sa", "Jinx", listOf(Outcome.WIN), listOf(null), NOW - it).copy(deck = d)) }
         }
         launch()
         click("Settings")
         rule.waitFor("BACKUP")
-        state("2 matches · 1 deck")
+        state("2 matches · 1 deck · 3 cards")
         pick("Back up", Intent.ACTION_CREATE_DOCUMENT)
         state("Backed up")
         shot("19i_settings_backed_up")
@@ -795,7 +798,7 @@ open class AppTest {
         rule.waitForIdle()
         pick("Restore", Intent.ACTION_OPEN_DOCUMENT)
         rule.waitFor("Restore this backup?")
-        rule.onNode(hasText("Adds 2 matches · 1 deck")).assertExists()
+        rule.onNode(hasText("Adds 2 matches · 1 deck · 3 cards")).assertExists()
         screenShot("19j_restore_prompt")
         click("Cancel")
         assertEquals(0, saved().size)
@@ -805,6 +808,7 @@ open class AppTest {
         state("Restored")
         assertEquals(before.map { it.copy(id = 0) }, saved().map { it.copy(id = 0) })
         assertEquals("Void", runBlocking(Dispatchers.IO) { decks.all.first() }.single().name)
+        assertEquals(3, runBlocking(Dispatchers.IO) { CollectionStore(AppDb.get(context).collection()).all.first() }.copies)
 
         file.writeText(file.readText().dropLast(20))
         pick("Restore", Intent.ACTION_OPEN_DOCUMENT)
@@ -2277,6 +2281,8 @@ open class AppTest {
         rule.onNode(hasText("Fields")).performScrollTo().performClick(); rule.waitForIdle(); page("battlefield_cards")
         rule.onAllNodes(hasContentDescription("Card ", substring = true)).onFirst().performClick(); rule.waitForIdle()
         page("battlefield"); back()
+        rule.onNode(hasText("Collection")).performScrollTo().performClick(); rule.waitForIdle(); page("collection")
+        rule.onNode(hasText("Library")).performScrollTo().performClick(); rule.waitForIdle()
 
         click("Decks"); click("Import")
         type("Deck code or list", code)
@@ -2538,6 +2544,7 @@ open class AppTest {
         rule.onNode(hasContentDescription("2 of Flame Chompers")).assertExists()
         rule.onNode(hasContentDescription("1 of ${Cards.bySlug(cards[1])!!.name}")).assertExists()
         rule.waitFor("ADD 4 CARDS")
+        rule.onNode(hasText("BETA")).assertIsDisplayed()
         shot("81_scanner")
         // Another printing of the same card, picked from its row.
         val ahri = Cards.bySlug(cards[1])!!
