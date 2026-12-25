@@ -318,8 +318,8 @@ private fun TrayGrid(groups: List<TrayGroup>, state: LazyListState, selected: St
 @Composable
 private fun GroupLabel(label: String, count: Int) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.wrapContentWidth(Alignment.Start, unbounded = true)) {
-        Text(label.uppercase(), color = Color.White.copy(alpha = 0.5f), fontWeight = FontWeight.Black, fontSize = 10.sp, letterSpacing = 0.9.sp, maxLines = 1, softWrap = false)
-        Text(" $count", color = Color.White.copy(alpha = 0.3f), fontWeight = FontWeight.Black, fontSize = 10.sp, maxLines = 1, softWrap = false)
+        Text(label, color = Color.White.copy(alpha = 0.5f), fontWeight = FontWeight.Bold, fontSize = 10.sp, letterSpacing = 0.9.sp, maxLines = 1, softWrap = false)
+        Text(" $count", color = Color.White.copy(alpha = 0.3f), fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, softWrap = false)
     }
 }
 
@@ -342,8 +342,8 @@ private fun TrayHeader(
         val of = when (board) { Board.MAIN -> DeckRules.MAIN_SIZE; Board.SIDE -> DeckRules.SIDEBOARD; Board.MAYBE -> null }
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = "${board.label} $n" + (of?.let { " of $it" } ?: "") }) {
-                RollingNumber(n) { Text("$it", color = Color.White, fontWeight = FontWeight.Black, fontSize = 22.sp, lineHeight = 22.sp) }
-                if (of != null) Text(" / $of", color = Color.White.copy(alpha = 0.55f), fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, modifier = Modifier.padding(bottom = 2.dp))
+                RollingNumber(n) { Text("$it", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 22.sp) }
+                if (of != null) Text(" / $of", color = Color.White.copy(alpha = 0.55f), fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.padding(bottom = 2.dp))
             }
         }
         // Stacks or grid, and grouping by type or cost (one tap flips it; the word rolls).
@@ -359,7 +359,7 @@ private fun TrayHeader(
             AnimatedContent(
                 byType, label = "grouping",
                 transitionSpec = { (slideInVertically { it } + fadeIn()) togetherWith (slideOutVertically { -it } + fadeOut()) },
-            ) { t -> Text(if (t) "Type" else "Cost", color = Color.White.copy(alpha = 0.85f), fontWeight = FontWeight.ExtraBold, fontSize = 12.sp, maxLines = 1) }
+            ) { t -> Text(if (t) "Type" else "Cost", color = Color.White.copy(alpha = 0.85f), fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1) }
         }
         if (!side) TrayTabs(board, onBoard, hoverBoard, onTabBounds)
     }
@@ -378,7 +378,7 @@ private fun TrayTabs(
             val hover = b == hoverBoard
             Text(
                 b.label, textAlign = TextAlign.Center,
-                color = if (on) C.OnAccent else Color.White.copy(alpha = 0.7f), fontWeight = FontWeight.ExtraBold, fontSize = 12.sp,
+                color = if (on) C.OnAccent else Color.White.copy(alpha = 0.7f), fontWeight = FontWeight.SemiBold, fontSize = 12.sp,
                 modifier = (if (wide) Modifier.weight(1f) else Modifier).onGloballyPositioned { onTabBounds(b, it.boundsInRoot()) }
                     .clip(RoundedCornerShape(8.dp)).background(if (on) C.Accent else if (hover) C.Accent.copy(alpha = 0.3f) else Color.Transparent)
                     .border(if (hover) 2.dp else 0.dp, if (hover) C.Accent else Color.Transparent, RoundedCornerShape(8.dp))
@@ -470,7 +470,7 @@ private fun TrayCard(
         ) {
             StepperButton("−", 24.dp * side, side, enabled = open, "Remove one ${card.name}", onRemove)
             Text(
-                "×$n", color = Color.White, fontWeight = FontWeight.Black, fontSize = (10 + 3 * p).sp, lineHeight = 14.sp,
+                "×$n", color = Color.White, fontWeight = FontWeight.Bold, fontSize = (10 + 3 * p).sp, lineHeight = 14.sp,
                 textAlign = TextAlign.Center, maxLines = 1, modifier = Modifier.weight(1f),
             )
             StepperButton("+", 24.dp * side, side * if (canAdd) 1f else 0.35f, enabled = open && canAdd, "Add one ${card.name}", onAdd)
@@ -485,7 +485,7 @@ private fun StepperButton(label: String, size: Dp, alpha: Float, enabled: Boolea
             .clickable(enabled = enabled, onClick = onClick)
             .let { if (enabled) it.semantics { contentDescription = description } else it },
         contentAlignment = Alignment.Center,
-    ) { Text(label, color = Color.White, fontWeight = FontWeight.Black, fontSize = 16.sp, lineHeight = 16.sp) }
+    ) { Text(label, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 16.sp) }
 }
 
 /** Where a dragged card will land: a dashed slot with "+1". */
@@ -499,7 +499,7 @@ private fun GhostSlot(width: Dp, height: Dp) {
             }
             .semantics { contentDescription = "Drop here" },
         contentAlignment = Alignment.Center,
-    ) { Text("+1", color = accent, fontWeight = FontWeight.Black, fontSize = if (height < 40.dp) 11.sp else 18.sp, lineHeight = 12.sp) }
+    ) { Text("+1", color = accent, fontWeight = FontWeight.Bold, fontSize = if (height < 40.dp) 11.sp else 18.sp, lineHeight = 12.sp) }
 }
 
 /** How long a press waits before the card lifts to be dragged (faster than a long press: owner). */

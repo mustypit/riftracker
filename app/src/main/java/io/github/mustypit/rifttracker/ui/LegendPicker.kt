@@ -1,6 +1,14 @@
 package io.github.mustypit.rifttracker.ui
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Person
 import android.graphics.BitmapFactory
@@ -119,35 +127,40 @@ fun LegendAvatar(name: String, size: Dp, modifier: Modifier = Modifier, corner: 
     } else {
         val (a, b) = tilePalette[(legend?.id ?: name).hashCode().absoluteValue % tilePalette.size]
         Box(modifier.size(size).clip(shape).background(Brush.linearGradient(listOf(a, b))), contentAlignment = Alignment.Center) {
-            Text(Legends.initials(name), color = Color.White, fontWeight = FontWeight.Black, fontSize = (size.value * 0.38f).sp, letterSpacing = (-1).sp)
+            Text(Legends.initials(name), color = Color.White, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.38f).sp, letterSpacing = (-1).sp)
         }
     }
 }
 
 /**
- * The "Your legend" / "Their legend" row on the setup screens: opens the picker. Legends are optional:
- * once one is picked, × ([onClear]) takes it off again.
+ * A player's row on the setup screens: the legend's art (or a "+"), the name, a deck's name under it. It opens the picker.
+ * Both sides are optional: once picked, × ([onClear]) takes it off again.
  */
 @Composable
-fun LegendSlot(label: String, value: String, onClick: () -> Unit, modifier: Modifier = Modifier, onClear: (() -> Unit)? = null) {
+fun PlayerSlot(label: String, legend: String, empty: String, onClick: () -> Unit, onClear: () -> Unit, name: String = legend, detail: String? = null) {
+    val low = isSideways()
     Row(
-        modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.Card)
-            .border(1.5.dp, if (value.isBlank()) C.Line else C.Ink, RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick).padding(10.dp)
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 16.dp, end = 12.dp, top = if (low) 8.dp else 16.dp, bottom = if (low) 8.dp else 16.dp)
             .semantics { contentDescription = label },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (value.isBlank()) {
-            Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(C.Track), contentAlignment = Alignment.Center) {
-                Text("?", fontWeight = FontWeight.Black, fontSize = 22.sp, color = C.Muted)
-            }
-        } else LegendAvatar(value, 48.dp)
-        Column(Modifier.weight(1f).padding(start = 14.dp)) {
-            Text(label.uppercase(), style = Caps.copy(fontSize = 11.sp), color = C.Muted)
-            Text(value.ifBlank { "Choose a legend" }, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, color = if (value.isBlank()) C.Muted else C.Ink)
+        val size = if (low) 64.dp else 96.dp
+        // What's picked fades in where it goes; the old one is gone at once.
+        val fade: AnimatedContentTransitionScope<Triple<String, String, String?>>.() -> ContentTransform = { fadeIn(tween(260, 60)) togetherWith ExitTransition.None using null }
+        val filled = Triple(legend, name, detail)
+        AnimatedContent(filled, transitionSpec = fade, label = "slot picture", contentKey = { it.first to it.second.isBlank() }) { (l, n) ->
+            if (n.isBlank()) Box(Modifier.size(size).clip(RoundedCornerShape(16.dp)).background(C.Track), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.Add, null, tint = C.Muted)
+            } else LegendAvatar(l, size, corner = 16.dp)
         }
-        if (value.isNotBlank() && onClear != null) ClearButton("Clear ${label.lowercase()}", onClear)
-        else Icon(Icons.Default.ChevronRight, null, tint = C.Muted)
+        AnimatedContent(filled, Modifier.weight(1f).padding(horizontal = 16.dp), transitionSpec = fade, contentAlignment = Alignment.CenterStart, label = "slot name") { (_, n, d) ->
+            Column(Modifier.fillMaxWidth()) {
+                Text(n.ifBlank { empty }, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, color = if (n.isBlank()) C.Muted else C.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (d != null) Text(d, color = C.Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp))
+            }
+        }
+        if (name.isNotBlank()) ClearButton("Clear ${label.lowercase()}", onClear)
+        else Icon(Icons.Default.ChevronRight, null, tint = C.Muted, modifier = Modifier.padding(end = 2.dp))
     }
 }
 
@@ -166,12 +179,12 @@ fun LegendPicker(title: String, recentNames: List<String>, selected: String, onP
     Column(Modifier.fillMaxSize().background(C.Paper)) {
         Column(Modifier.fillMaxWidth().background(C.Header).statusBarsPadding().padding(start = 8.dp, end = 16.dp, top = 4.dp, bottom = if (sideways) 8.dp else 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
-                Text(title, color = Color.White, fontWeight = FontWeight.Black, fontSize = 24.sp)
+                IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = C.OnHeader) }
+                Text(title, color = C.OnHeader, fontWeight = FontWeight.Bold, fontSize = 24.sp)
                 // On its side, the search box goes beside the title.
-                if (sideways) RiftTextField("Search legends", query, { query = it }, Modifier.weight(1f).padding(start = 20.dp), onHeader = true)
+                if (sideways) RiftTextField("Search legends", query, { query = it }, Modifier.weight(1f).padding(start = 20.dp))
             }
-            if (!sideways) RiftTextField("Search legends", query, { query = it }, Modifier.padding(start = 8.dp, top = 6.dp), onHeader = true)
+            if (!sideways) RiftTextField("Search legends", query, { query = it }, Modifier.padding(start = 8.dp, top = 6.dp))
         }
         LazyVerticalGrid(
             columns = GridCells.Adaptive(96.dp),
@@ -180,11 +193,11 @@ fun LegendPicker(title: String, recentNames: List<String>, selected: String, onP
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (recent.isNotEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }) { Text("RECENT", style = Caps, color = C.Muted) }
+                item(span = { GridItemSpan(maxLineSpan) }) { Text("Recent", style = Label, color = C.Muted) }
                 items(recent, key = { "r" + it.id }) { l -> LegendTile(l, l.name == selected) { onPick(l.name) } }
             }
             groups.forEach { (set, legends) ->
-                item(span = { GridItemSpan(maxLineSpan) }, key = "h$set") { Text(set.uppercase(), style = Caps, color = C.Muted, modifier = Modifier.padding(top = 6.dp)) }
+                item(span = { GridItemSpan(maxLineSpan) }, key = "h$set") { Text(set, style = Label, color = C.Muted, modifier = Modifier.padding(top = 6.dp)) }
                 items(legends, key = { it.id }) { l -> LegendTile(l, l.name == selected) { onPick(l.name) } }
             }
             if (groups.isEmpty()) {
@@ -204,7 +217,7 @@ private fun LegendTile(l: Legend, selected: Boolean, onClick: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f)) { LegendAvatar(l.name, maxWidth, corner = 12.dp) }
-        Text(l.name, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp, bottom = 2.dp))
+        Text(l.name, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp, bottom = 2.dp))
     }
 }
 

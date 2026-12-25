@@ -187,17 +187,6 @@ class GameRulesTest {
     }
 
     @Test
-    fun aRecentCorrectionIsReportedForAFewSeconds() {
-        val t = Table()
-        t.press(ME, HOLD)
-        assertNull("last press wasn't a correction", GameRules.recentCorrection(t.game, t.now))
-        t.press(ME, CORRECTION)
-        assertEquals(PointKind.CORRECTION, GameRules.recentCorrection(t.game, t.now + 1000)?.kind)
-        assertNull("gone after 4 s", GameRules.recentCorrection(t.game, t.now + 5000))
-        assertNull(GameRules.recentCorrection(null, 0))
-    }
-
-    @Test
     fun durationsFormat() {
         assertEquals("0:00", formatDuration(0))
         assertEquals("4:05", formatDuration(245_000))

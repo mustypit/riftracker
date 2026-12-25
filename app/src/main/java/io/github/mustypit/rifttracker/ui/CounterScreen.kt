@@ -1,6 +1,37 @@
 package io.github.mustypit.rifttracker.ui
 
+import kotlin.math.roundToInt
+import kotlin.math.pow
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.State
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.Transition
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.AnimatedContent
 import android.graphics.Matrix
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.geometry.Rect
+import android.graphics.Bitmap
 import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.compose.animation.AnimatedVisibility
@@ -40,7 +71,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Handshake
 import androidx.compose.material.icons.filled.MoreVert
@@ -51,7 +81,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -119,10 +148,11 @@ private fun Match.nameOf(side: Side) = if (side == Side.ME) "You" else opponentN
 
 /**
  * The table view: phone flat between the players, the opponent's half upside down.
- * Before each game it asks who goes first; after each game it shows the result.
+ * Before each game it asks who goes first; when a game ends the loser's half dims, and the winning point can be undone.
+ * The halves come in from their players' edges over the screen behind, and part again when the match leaves ([table]).
  */
 @Composable
-fun CounterScreen(vm: MainViewModel, match: Match) {
+fun CounterScreen(vm: MainViewModel, match: Match, table: TableMotion) {
     val roll by vm.roll.collectAsState()
     val game = match.games.lastOrNull()
     val current = MatchRules.current(match)
@@ -131,25 +161,31 @@ fun CounterScreen(vm: MainViewModel, match: Match) {
     // The phone lies on the table for a whole game: keep the screen on.
     // Full screen while counting: hide the status and navigation bars (a swipe from the edge shows
     // them for a moment). Everything comes back when the counter closes.
-    FullScreen()
-    KeepUpright()
+    // The bars go once the halves cover the screen, and are back before they part: the screen behind never jumps.
+    if (table.settled) FullScreen()
+    if (table.open) KeepUpright()
 
     val darkness by vm.settings.darkness.collectAsState()
     var panels by remember { mutableStateOf(setOf<Side>()) }
     // Back closes what's open on the table first; with nothing open it leaves the app (the match is saved).
     OnBack(enabled = panels.isNotEmpty()) { panels = emptySet() }
     OnBack(enabled = roll != null) { vm.cancelRoll() }
-    Box(Modifier.fillMaxSize().background(C.Black)) {
+    Box(Modifier.fillMaxSize()) {
+        // The screen behind dims while the halves move over it.
+        if (!table.settled) Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = 0.5f * table.dim.value) }.pointerInput(Unit) { })
         Column(Modifier.fillMaxSize()) {
             for (side in listOf(Side.OPP, Side.ME)) {
                 PlayerHalf(
                     match, game, side, enabled = current != null, onPoint = { vm.addPoint(side, it) },
-                    modifier = Modifier.weight(1f).let { if (side == Side.OPP) it.rotate(180f) else it },
+                    modifier = Modifier.weight(1f)
+                        .graphicsLayer { translationY = (1f - table.halves.value) * size.height * if (side == Side.ME) 1f else -1f }
+                        .let { if (side == Side.OPP) it.rotate(180f) else it },
                     darkness = darkness,
                     panelOpen = side in panels,
                     onPanelChange = { open -> panels = if (open) panels + side else panels - side },
                     onXp = { vm.adjustXp(side, it) },
                     onRemovePoint = { vm.removePointAt(side, it) },
+                    onSave = if (side == Side.ME && decided) ({ vm.finishMatch() }) else null,
                 )
             }
         }
@@ -158,14 +194,16 @@ fun CounterScreen(vm: MainViewModel, match: Match) {
         // Drawn under the middle bar, which stays lit and usable.
         var lastRoll by remember { mutableStateOf<Dice.Roll?>(null) }
         if (roll != null) lastRoll = roll
+        // Everything over the halves appears once they've met, and goes before they part.
+        val centre = Modifier.graphicsLayer { alpha = table.seam.value }
         AnimatedVisibility(
-            visible = roll != null, enter = fadeIn(tween(180)), exit = fadeOut(tween(380)),
+            visible = roll != null, modifier = centre, enter = fadeIn(tween(180)), exit = fadeOut(tween(380)),
         ) {
             Box(Modifier.drawWithContent { drawContent(); seamShade(center.y, -1); seamShade(center.y, 1) }) {
                 lastRoll?.let { DiceOverlay(match, it, onDone = vm::finishRoll) }
             }
         }
-        MiddleSeam(vm, match, game, Modifier.align(Alignment.Center))
+        MiddleSeam(vm, match, game, centre.align(Alignment.Center))
         // Battlefields for the next game, picked on the card before it starts (optional).
         val pending by vm.pendingBattlefields.collectAsState()
         var picking by remember { mutableStateOf<Side?>(null) }
@@ -192,20 +230,39 @@ fun CounterScreen(vm: MainViewModel, match: Match) {
                             Modifier.width(36.dp).height(66.dp).clip(RoundedCornerShape(10.dp)).border(1.5.dp, C.Line, RoundedCornerShape(10.dp))
                                 .clickable { picking = Side.ME }.semantics { contentDescription = "Other battlefield" },
                             contentAlignment = Alignment.Center,
-                        ) { Text("…", color = C.Muted, fontWeight = FontWeight.Black) }
+                        ) { Text("…", color = C.Muted, fontWeight = FontWeight.Bold) }
                     }
                 } else BattlefieldSlot("Your battlefield", pending[Side.ME], onClick = { picking = Side.ME })
                 Spacer(Modifier.height(8.dp))
                 BattlefieldSlot("Their battlefield", pending[Side.OPP], onClick = { picking = Side.OPP })
             }
         }
-        when {
-            current != null -> {}
-            game != null && game.isOver -> GameOverCard(match, game, decided, onUndo = vm::undo, onNext = { vm.finishMatch() }, onNextGame = { vm.chooseFirst(it) }, battlefieldSlots)
-            roll != null -> {}
-            else -> FirstChooser(match, onChoose = vm::chooseFirst, onRoll = vm::startRoll, battlefieldSlots)
+        val card = when {
+            current != null || decided -> TableCard.None
+            game != null && game.isOver -> TableCard.Between
+            roll != null -> TableCard.None
+            else -> TableCard.First
         }
-        picking?.let { side ->
+        // The cards fade in and out (after a win, once the last point has landed); one that's leaving takes no more taps.
+        AnimatedContent(
+            card to match, centre.fillMaxSize(), contentKey = { it.first }, label = "table card",
+            transitionSpec = {
+                val wait = if (targetState.first == TableCard.Between) WIN_PAUSE_MS else 0
+                (fadeIn(tween(220, wait)) + scaleIn(tween(260, wait, MotionEase), initialScale = 0.96f)) togetherWith fadeOut(tween(160)) using null
+            },
+        ) { (kind, m) ->
+            val last = m.games.lastOrNull()
+            Box(Modifier.fillMaxSize()) {
+                when (kind) {
+                    TableCard.None -> {}
+                    TableCard.First -> FirstChooser(m, onChoose = vm::chooseFirst, onRoll = vm::startRoll, battlefieldSlots)
+                    TableCard.Between -> if (last != null) GameOverCard(m, last, onUndo = vm::undo, onNextGame = { vm.chooseFirst(it) }, battlefieldSlots)
+                }
+                if (kind != card) Box(Modifier.matchParentSize().pointerInput(Unit) { })
+            }
+        }
+        if (!table.settled) Box(Modifier.fillMaxSize().pointerInput(Unit) { })
+        Sheet(picking) { side ->
             val history by vm.history.collectAsState()
             BattlefieldPicker(
                 title = if (side == Side.ME) "Your battlefield" else "Their battlefield",
@@ -216,6 +273,27 @@ fun CounterScreen(vm: MainViewModel, match: Match) {
             )
         }
     }
+}
+
+/** What asks something in the middle of the table: who goes first, or that between two games. */
+private enum class TableCard { None, First, Between }
+
+/** After the winning point: it lands and the score rolls before the table changes. */
+private const val WIN_PAUSE_MS = 520
+
+/**
+ * How the table arrives over the screen behind and leaves again: both [halves] slide in from their players' edges and meet
+ * (0..1), then the [seam] with its controls snaps in; leaving, the seam goes first. [open] = a match is being counted,
+ * [settled] = nothing is moving and the halves cover everything.
+ */
+class TableMotion(val open: Boolean, val settled: Boolean, val halves: State<Float>, val seam: State<Float>, val dim: State<Float>)
+
+@Composable
+fun rememberTableMotion(t: Transition<Boolean>): TableMotion {
+    val halves = t.animateFloat({ if (targetState) tween(460, easing = MotionEase) else tween(320, 40, CubicBezierEasing(0.5f, 0f, 0.6f, 1f)) }, "halves") { if (it) 1f else 0f }
+    val seam = t.animateFloat({ if (targetState) tween(110, 370, LinearEasing) else tween(90, easing = LinearEasing) }, "seam") { if (it) 1f else 0f }
+    val dim = t.animateFloat({ tween(260, easing = LinearEasing) }, "dim") { if (it) 1f else 0f }
+    return TableMotion(t.targetState, t.currentState && t.targetState, halves, seam, dim)
 }
 
 /** The halves meet in the middle; undo, time and menu sit right on the seam. */
@@ -398,35 +476,64 @@ private fun playerColors(legendName: String, side: Side): Pair<Color, Color> {
 @Composable
 private fun PlayerHalf(
     match: Match, game: Game?, side: Side, enabled: Boolean, onPoint: (PointKind) -> Unit, modifier: Modifier,
-    darkness: Float, panelOpen: Boolean, onPanelChange: (Boolean) -> Unit, onXp: (Int) -> Unit, onRemovePoint: (Int) -> Unit,
+    darkness: Float, panelOpen: Boolean, onPanelChange: (Boolean) -> Unit, onXp: (Int) -> Unit, onRemovePoint: (Int) -> Unit, onSave: (() -> Unit)?,
 ) {
     val score = game?.score(side) ?: 0
     val legendName = if (side == Side.ME) match.myLegend else match.oppLegend
     val context = LocalContext.current
     val art = remember(legendName, LocalCardData.current) { Legends.byName(legendName)?.let { LegendArt.get(context, it.id) } }
     val (c1, c2) = playerColors(legendName, side)
-    Box(modifier.fillMaxWidth().background(C.Stage).clipToBounds()) {
+    var half by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    // A finished game puts the point buttons away; undoing the last point brings them back.
+    val over = game?.isOver == true
+    val lost = over && game?.outcome == (if (side == Side.ME) Outcome.LOSS else Outcome.WIN)
+    val shade by animateFloatAsState(if (lost) 0.62f else 0f, tween(320, if (lost) WIN_PAUSE_MS else 0), label = "loser dims")
+    val glasses = listOf(RiftIcons.Conquer to PointKind.CONQUER, RiftIcons.Hold to PointKind.HOLD, RiftIcons.Ability to PointKind.ABILITY).mapIndexed { i, (icon, kind) ->
+        val source = remember { MutableInteractionSource() }
+        PointGlass(
+            icon, kind, listOf("Conquer", "Hold", "Ability")[i], source, squish(source),
+            gone = animateFloatAsState(if (over) 1f else 0f, if (over) tween(180, WIN_PAUSE_MS + i * 25) else tween(220, i * 30, MotionEase), label = "button away"),
+            centre = remember { mutableStateOf<Offset?>(null) },
+        )
+    }
+    val placed = { g: PointGlass -> Modifier.onGloballyPositioned { b -> half?.takeIf { it.isAttached }?.let { g.centre.value = it.localPositionOf(b, Offset(b.size.width / 2f, b.size.width / 2f)) } } }
+    Box(modifier.fillMaxWidth().background(C.Stage).clipToBounds().onGloballyPositioned { half = it }) {
         if (art != null) {
             Image(art, null, contentScale = ContentScale.Crop, alignment = BiasAlignment(0f, -0.4f), modifier = Modifier.matchParentSize())
+            // The same art, blurred, showing only where the buttons are: nothing busy behind their icons.
+            val soft = remember(art) { softened(art) }
+            Canvas(Modifier.matchParentSize()) {
+                // Laid over the art exactly as the picture above is cropped.
+                val zoom = maxOf(size.width / soft.width, size.height / soft.height)
+                val w = soft.width * zoom; val h = soft.height * zoom
+                val at = IntOffset(((size.width - w) / 2).roundToInt(), ((size.height - h) * 0.3f).roundToInt())
+                glasses.forEach { g ->
+                    val c = g.centre.value ?: return@forEach
+                    val away = g.gone.value
+                    if (away >= 1f) return@forEach
+                    val r = (POINT_BUTTON_SIZE.toPx() / 2 - 1.dp.toPx()) * g.scale.value
+                    clipPath(Path().apply { addOval(Rect(c + Offset(0f, away * BUTTON_DROP.toPx()), r)) }) {
+                        drawImage(soft, dstOffset = at, dstSize = IntSize(w.roundToInt(), h.roundToInt()), alpha = 1f - away, filterQuality = FilterQuality.Medium)
+                    }
+                }
+            }
         } else {
             Box(Modifier.matchParentSize().background(Brush.linearGradient(listOf(c1.copy(alpha = 0.6f), c2.copy(alpha = 0.6f)))))
         }
         // The veil: darkest behind the score, lighter towards the edges so the art shows (Settings).
-        Box(Modifier.matchParentSize().legendVeil(darkness).drawBehind { seamShade(0f, 1) })
+        Box(Modifier.matchParentSize().legendVeil(darkness).drawBehind { seamShade(0f, 1); labelShade() })
         // Top (the inner edge, by the middle bar) leaves room for the panel handle; the bottom (the
         // outer edge) keeps the buttons well clear of the phone's home bar, or the camera on the
         // opponent's side (owner: taps near the camera kept missing).
         Column(Modifier.fillMaxSize().padding(top = 36.dp, bottom = BUTTON_EDGE_MARGIN), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) {
             Spacer(Modifier.height(2.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-                PointButton(RiftIcons.Conquer, "CONQUER", "${match.nameOf(side)} CONQUER", c1, enabled) { onPoint(PointKind.CONQUER) }
-                PointButton(RiftIcons.Hold, "HOLD", "${match.nameOf(side)} HOLD", c1, enabled) { onPoint(PointKind.HOLD) }
-                PointButton(RiftIcons.Ability, "ABILITY", "${match.nameOf(side)} ABILITY", c1, enabled) { onPoint(PointKind.ABILITY) }
+                glasses.forEach { g -> PointButton(g, "${match.nameOf(side)} ${g.label}", c1, enabled, waiting = game == null, placed(g)) { onPoint(g.kind) } }
             }
         }
         // The score, centred SCORE_CENTRE of the way down from the inner edge (owner's layout). On a
         // short screen it moves up and shrinks just enough to end above the point buttons.
-        // Tapping it takes one point off (the middle bar then offers to undo it).
+        // Tapping it takes one point off (the undo arrow puts it back).
         // It rolls like a wheel: up when scoring, down when a point comes off.
         BoxWithConstraints(Modifier.matchParentSize()) {
             val density = LocalDensity.current
@@ -447,7 +554,7 @@ private fun PlayerHalf(
                 Text(
                     "$shown",
                     style = TextStyle(
-                        fontSize = fontSize, fontWeight = FontWeight.Black, color = Color.White, letterSpacing = (-6).sp,
+                        fontSize = fontSize, fontWeight = FontWeight.ExtraBold, color = Color.White, letterSpacing = (-6).sp,
                         shadow = Shadow(Color.Black.copy(alpha = 0.5f), blurRadius = 28f),
                         // Only the digits' own height, so the bigger number keeps clear of the panel handle.
                         lineHeight = fontSize * 0.82f,
@@ -466,13 +573,25 @@ private fun PlayerHalf(
         )
         // XP at a glance when the panel is closed.
         val xp = game?.xpOf(side) ?: 0
-        if (xp > 0 && !panelOpen) {
+        var lastXp by remember { mutableIntStateOf(xp) }
+        if (xp > 0) lastXp = xp
+        AnimatedVisibility(xp > 0 && !panelOpen, Modifier.align(Alignment.TopStart), enter = fadeIn(tween(160)), exit = fadeOut(tween(120))) {
             Text(
-                "XP $xp", style = Caps, color = Color.White,
-                modifier = Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 38.dp).clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = 0.5f))
-                    .padding(horizontal = 10.dp, vertical = 5.dp).semantics { contentDescription = "${match.nameOf(side)} XP $xp" },
+                "XP $lastXp", style = Label, color = Color.White,
+                modifier = Modifier.padding(start = 16.dp, top = 38.dp).clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = 0.5f))
+                    .padding(horizontal = 10.dp, vertical = 5.dp).semantics { contentDescription = "${match.nameOf(side)} XP $lastXp" },
             )
         }
+        // The game is lost: the whole half steps back.
+        if (shade > 0f) Box(Modifier.matchParentSize().drawBehind { drawRect(Color.Black, alpha = shade) })
+        // The match is decided: saving it takes the point buttons' place.
+        var save by remember { mutableStateOf(onSave) }
+        if (onSave != null) save = onSave
+        AnimatedVisibility(
+            onSave != null, Modifier.align(Alignment.BottomCenter).padding(bottom = BUTTON_EDGE_MARGIN + 28.dp),
+            enter = fadeIn(tween(200, WIN_PAUSE_MS + 160)) + slideInVertically(tween(300, WIN_PAUSE_MS + 160, MotionEase)) { it / 3 },
+            exit = fadeOut(tween(140)) + slideOutVertically(tween(140)) { it / 4 },
+        ) { BigButton("Save match", Color.White, C.Black, Modifier.padding(horizontal = 48.dp)) { if (onSave != null) save?.invoke() } }
         PullDownPanel(
             open = panelOpen, onOpenChange = onPanelChange, color = c1, name = match.nameOf(side),
             modifier = Modifier.align(Alignment.TopCenter),
@@ -554,10 +673,10 @@ private fun PullDownPanel(open: Boolean, onOpenChange: (Boolean) -> Unit, color:
 @Composable
 private fun CounterRow(label: String, value: Int, description: String, enabled: Boolean, onChange: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = Caps.copy(fontSize = 15.sp), color = Color.White, modifier = Modifier.weight(1f))
+        Text(label, style = Label.copy(fontSize = 15.sp), color = Color.White, modifier = Modifier.weight(1f))
         RoundStep("−", "$description minus", enabled && value > 0) { onChange(-1) }
         Text(
-            "$value", color = Color.White, fontWeight = FontWeight.Black, fontSize = 34.sp, textAlign = TextAlign.Center,
+            "$value", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 34.sp, textAlign = TextAlign.Center,
             modifier = Modifier.width(72.dp).semantics { contentDescription = "$description $value" },
         )
         RoundStep("+", "$description plus", enabled) { onChange(+1) }
@@ -570,28 +689,66 @@ private fun RoundStep(text: String, description: String, enabled: Boolean, onCli
         Modifier.size(48.dp).clip(CircleShape).background(Color.White.copy(alpha = if (enabled) 0.16f else 0.06f))
             .clickable(enabled = enabled, onClick = onClick).semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
-    ) { Text(text, color = Color.White.copy(alpha = if (enabled) 1f else 0.4f), fontWeight = FontWeight.Black, fontSize = 24.sp) }
+    ) { Text(text, color = Color.White.copy(alpha = if (enabled) 1f else 0.4f), fontWeight = FontWeight.Bold, fontSize = 24.sp) }
 }
 
-/** Round icon button tinted with the player's colour. */
+/**
+ * A round button (owner's pick "C", Dec 2026): dark glass over the art blurred behind it, a ring in the player's colour
+ * and the icon in a brighter tint of it, so the icon reads on any picture.
+ */
 @Composable
-private fun PointButton(icon: ImageVector, label: String, description: String, color: Color, enabled: Boolean, onClick: () -> Unit) {
-    val source = remember { MutableInteractionSource() }
+private fun PointButton(g: PointGlass, description: String, color: Color, enabled: Boolean, waiting: Boolean, place: Modifier, onClick: () -> Unit) {
+    // Before a game starts the buttons wait, dimmed; after it they leave as they are.
+    val lit by animateFloatAsState(if (waiting) 0.45f else 1f, tween(160), label = "button lit")
+    val away = Modifier.graphicsLayer { alpha = 1f - g.gone.value; translationY = g.gone.value * BUTTON_DROP.toPx() }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-    Box(
-        Modifier.size(POINT_BUTTON_SIZE).squishWhenPressed(source).clip(CircleShape).background(color.copy(alpha = if (enabled) 0.9f else 0.35f))
-            .border(1.5.dp, Color.White.copy(alpha = 0.25f), CircleShape)
-            .clickable(interactionSource = source, indication = ripple(), enabled = enabled, onClick = onClick)
-            .semantics { contentDescription = description },
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(43.dp)) }
-    // What the button scores, under it (white with a soft shadow, readable on any art).
-    Text(
-        label, color = Color.White.copy(alpha = if (enabled) 0.92f else 0.45f),
-        style = Caps.copy(fontSize = 11.sp, shadow = Shadow(Color.Black.copy(alpha = 0.8f), blurRadius = 8f)),
-        modifier = Modifier.padding(top = 7.dp).clearAndSetSemantics { },
-    )
+        Box(
+            place.size(POINT_BUTTON_SIZE).then(away).graphicsLayer { scaleX = g.scale.value; scaleY = g.scale.value }.clip(CircleShape).background(Color(0x8F0C0C0E))
+                .border(3.dp, color.copy(alpha = lit), CircleShape)
+                .clickable(interactionSource = g.source, indication = ripple(color = color), enabled = enabled, onClick = onClick)
+                .semantics { contentDescription = description },
+            contentAlignment = Alignment.Center,
+        ) { Icon(g.icon, null, tint = lerp(color, Color.White, 0.45f).copy(alpha = lit), modifier = Modifier.size(43.dp)) }
+        // What the button scores, under it.
+        Text(
+            g.label, color = Color.White.copy(alpha = lit), fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 16.sp,
+            modifier = Modifier.padding(top = 7.dp).then(away).clearAndSetSemantics { },
+        )
     }
+}
+
+/** How far the point buttons sink as they fade away after a game. */
+private val BUTTON_DROP = 14.dp
+
+/** A point button and what the blurred art under it has to follow: where it is, how pressed ([scale]) and how far [gone]. */
+private class PointGlass(
+    val icon: ImageVector, val kind: PointKind, val label: String, val source: MutableInteractionSource,
+    val scale: State<Float>, val gone: State<Float>, val centre: MutableState<Offset?>,
+)
+
+/** Darkens the outer edge behind the buttons' labels, gone a little way up the buttons. */
+private fun DrawScope.labelShade() {
+    val solid = BUTTON_EDGE_MARGIN.toPx(); val reach = 72.dp.toPx(); val top = size.height - solid - reach
+    val stops = Array(17) { i -> val t = i / 16f; t to Color.Black.copy(alpha = 0.78f * t * t * t * (t * (6 * t - 15) + 10)) }
+    drawRect(Brush.verticalGradient(*stops, startY = top, endY = top + reach), topLeft = Offset(0f, top), size = Size(size.width, solid + reach))
+}
+
+/** The art about 7 dp blurred: made small, then smoothed three times each way (the phone's own blur needs Android 12). */
+private fun softened(art: ImageBitmap): ImageBitmap {
+    val w = 160; val h = (w * art.height / art.width).coerceAtLeast(1)
+    val small = Bitmap.createScaledBitmap(art.asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, false), w, h, true)
+    var from = IntArray(w * h).also { small.getPixels(it, 0, w, 0, 0, w, h) }
+    fun pass(n: Int, lines: Int, step: Int, line: Int) {
+        val to = IntArray(from.size)
+        for (l in 0 until lines) for (i in 0 until n) {
+            var r = 0; var g = 0; var b = 0
+            for (k in -2..2) { val p = from[l * line + (i + k).coerceIn(0, n - 1) * step]; r += p shr 16 and 255; g += p shr 8 and 255; b += p and 255 }
+            to[l * line + i * step] = (255 shl 24) or (r / 5 shl 16) or (g / 5 shl 8) or b / 5
+        }
+        from = to
+    }
+    repeat(3) { pass(w, h, 1, w); pass(h, w, w, 1) }
+    return Bitmap.createBitmap(from, w, h, Bitmap.Config.ARGB_8888).asImageBitmap()
 }
 
 /** How long the burst ring around a newly scored point lasts. */
@@ -600,7 +757,7 @@ private const val POP_RING_MS = 420
 /**
  * The progress track down the outer edge (design "C"): a slim glowing bar that fills smoothly from
  * the bottom in the legend's two domain colours, with each point's icon floating beside it at its
- * place on the bar. Tapping an icon takes that point off (the middle bar offers to undo it).
+ * place on the bar. Tapping an icon takes that point off (the undo arrow puts it back).
  * A newly scored point's icon pops in (springs from nothing, overshoots) with a burst ring.
  */
 @Composable
@@ -618,29 +775,32 @@ private fun SideTrack(kinds: List<PointKind>, colors: Pair<Color, Color>, modifi
         Box(Modifier.align(Alignment.BottomEnd).padding(end = 7.dp).size(width = 8.dp, height = h).clip(RoundedCornerShape(4.dp)).background(Color.White.copy(alpha = 0.16f)))
         if (fill > 0f) {
             Box(
-                Modifier.align(Alignment.BottomEnd).padding(end = 4.dp).size(width = 14.dp, height = h * fill)
-                    .clip(RoundedCornerShape(7.dp)).background(Brush.verticalGradient(listOf(c2, c1))),
+                Modifier.align(Alignment.BottomEnd).padding(end = 3.dp).size(width = 16.dp, height = h * fill)
+                    .clip(RoundedCornerShape(8.dp)).background(Brush.verticalGradient(listOf(c2, c1))),
             )
         }
         // The points: an icon beside the bar at each point's place, oldest at the bottom. A point
-        // scored while the track is on screen pops in (icons already there when it opens don't).
-        val shown = remember { mutableIntStateOf(kinds.size) }
-        kinds.forEachIndexed { i, kind ->
-            val icon = when (kind) { PointKind.CONQUER -> RiftIcons.Conquer; PointKind.HOLD -> RiftIcons.Hold; else -> RiftIcons.Ability }
-            val y = h * (1f - (i + 0.5f) / n) - 13.dp
-            key(i) {
-                val isNew = i >= shown.intValue
-                val pop = remember { Animatable(if (isNew) 0f else 1f) }
-                val ring = remember { Animatable(if (isNew) 0f else 1f) }
-                LaunchedEffect(Unit) {
-                    if (pop.value < 1f) {
+        // scored while the track is on screen pops in (icons already there when it opens don't); one taken off shrinks away.
+        val track = remember { TrackPoints(kinds) }
+        track.update(kinds)
+        track.points.forEach { p ->
+            val icon = when (p.kind) { PointKind.CONQUER -> RiftIcons.Conquer; PointKind.HOLD -> RiftIcons.Hold; else -> RiftIcons.Ability }
+            key(p) {
+                val at by animateFloatAsState(p.at.toFloat(), tween(300, easing = MotionEase), label = "point place")
+                val pop = remember { Animatable(if (p.scored) 0f else 1f) }
+                val ring = remember { Animatable(if (p.scored) 0f else 1f) }
+                LaunchedEffect(p.leaving) {
+                    if (p.leaving) {
+                        pop.animateTo(0f, tween(160))
+                        track.points.remove(p)
+                    } else if (pop.value < 1f) {
                         launch { ring.animateTo(1f, tween(POP_RING_MS)) }
                         pop.animateTo(1f, spring(dampingRatio = 0.42f, stiffness = 520f))
                     }
                 }
-                Box(Modifier.offset(y = y).align(Alignment.TopStart).padding(start = 2.dp).size(26.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.offset(y = h * (1f - (at + 0.5f) / n) - 13.dp).align(Alignment.TopStart).padding(start = 2.dp).size(26.dp), contentAlignment = Alignment.Center) {
                     // A ring that bursts outward and fades as the icon lands.
-                    if (ring.value < 1f) {
+                    if (ring.value < 1f && !p.leaving) {
                         Box(
                             Modifier.size(26.dp).graphicsLayer {
                                 val r = ring.value; scaleX = 1f + 0.9f * r; scaleY = scaleX; alpha = (1f - r) * 0.9f
@@ -652,21 +812,46 @@ private fun SideTrack(kinds: List<PointKind>, colors: Pair<Color, Color>, modifi
                             .graphicsLayer { scaleX = pop.value; scaleY = pop.value; alpha = pop.value.coerceIn(0f, 1f) }
                             .clip(CircleShape)
                             .background(Color.Black.copy(alpha = 0.6f)).border(1.dp, c1.copy(alpha = 0.7f), CircleShape)
-                            .clickable(enabled = enabled, onClickLabel = "remove this point") { onRemove(i) }
-                            .semantics { contentDescription = "$name point ${i + 1}" },
+                            .then(
+                                if (p.leaving) Modifier
+                                else Modifier.clickable(enabled = enabled, onClickLabel = "remove this point") { onRemove(p.at) }.semantics { contentDescription = "$name point ${p.at + 1}" },
+                            ),
                         contentAlignment = Alignment.Center,
                     ) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(14.dp)) }
                 }
             }
         }
-        SideEffect { shown.intValue = kinds.size }
+    }
+}
+
+/** One icon on the side track: its place [at] (0 = the oldest point), and whether it was [scored] while the track was on screen. */
+private class TrackPoint(val kind: PointKind, at: Int, val scored: Boolean) {
+    var at by mutableIntStateOf(at)
+    var leaving by mutableStateOf(false)
+}
+
+/** The side track's icons as points come and go: the ones that stay keep theirs, also when one below them is taken off. */
+private class TrackPoints(kinds: List<PointKind>) {
+    val points = mutableStateListOf<TrackPoint>().apply { kinds.forEachIndexed { i, k -> add(TrackPoint(k, i, scored = false)) } }
+    private var shown = kinds
+
+    fun update(kinds: List<PointKind>) {
+        if (kinds == shown) return
+        val same = shown.zip(kinds).takeWhile { (a, b) -> a == b }.size
+        val tail = shown.drop(same).reversed().zip(kinds.drop(same).reversed()).takeWhile { (a, b) -> a == b }.size
+        val staying = points.filter { !it.leaving }
+        staying.forEach { p ->
+            if (p.at >= shown.size - tail) p.at += kinds.size - shown.size
+            else if (p.at >= same) p.leaving = true
+        }
+        for (i in same until kinds.size - tail) points += TrackPoint(kinds[i], i, scored = true)
+        shown = kinds
     }
 }
 
 /**
  * The middle of the table (owner's pick "A"): no box, just a thin line on the seam with each player's
- * time and game dots (best of 3) facing them, undo and the match menu as bare icons beside it. After
- * a tap on a score took a point off, both sides offer to undo it for a few seconds.
+ * time and game dots (best of 3) facing them, undo and the match menu as bare icons beside it.
  */
 @Composable
 private fun MiddleSeam(vm: MainViewModel, match: Match, game: Game?, modifier: Modifier) {
@@ -680,30 +865,20 @@ private fun MiddleSeam(vm: MainViewModel, match: Match, game: Game?, modifier: M
         while (running) { delay(1000); now = AppGraph.clock() }
     }
     val tick = maxOf(now, AppGraph.clock())
-    val removed by vm.lastRemoved.collectAsState()
-    val removedSide = removed?.takeIf { tick - it.second.at < 4000 }?.first
-    val correction = GameRules.recentCorrection(game, tick)?.side ?: removedSide
     val time = formatDuration(game?.durationMs(tick) ?: 0)
     Box(modifier, contentAlignment = Alignment.Center) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            SeamButton(Icons.AutoMirrored.Filled.Undo, "Undo", enabled = game != null, onClick = vm::undo)
-            Box(
-                Modifier.width(116.dp).clip(RoundedCornerShape(12.dp))
-                    .clickable(enabled = correction != null, onClickLabel = correction?.let { "Undo −1 ${match.nameOf(it)}" }) { vm.undo() },
-                contentAlignment = Alignment.Center,
-            ) {
+            UndoButton(enabled = game != null, onClick = vm::undo)
+            Box(Modifier.width(116.dp), contentAlignment = Alignment.Center) {
                 Column {
                     for (side in listOf(Side.OPP, Side.ME)) {
-                        SeamSide(
-                            match, side, time, correction != null,
-                            Modifier.let { if (side == Side.OPP) it.rotate(180f).clearAndSetSemantics { } else it },
-                        )
+                        SeamSide(match, side, time, Modifier.let { if (side == Side.OPP) it.rotate(180f).clearAndSetSemantics { } else it })
                     }
                 }
                 Box(Modifier.size(width = 105.dp, height = 1.5.dp).background(Color.White.copy(alpha = 0.4f)))
             }
             Box {
-                SeamButton(Icons.Default.MoreVert, "Match options", enabled = true) { menu = true }
+                SeamButton("Match options", enabled = true, onClick = { menu = true }) { Icon(Icons.Default.MoreVert, null, tint = Color.White, modifier = Modifier.size(24.dp)) }
                 if (menu) MatchMenu(
                     running = running,
                     onDismiss = { menu = false },
@@ -740,8 +915,8 @@ private fun MatchMenu(running: Boolean, onDismiss: () -> Unit, onDraw: () -> Uni
 @Composable
 private fun AbandonPrompt(played: Int, onSave: () -> Unit, onDiscard: () -> Unit, onCancel: () -> Unit) {
     Prompt("Abandon match?", onCancel, detail = if (played == 0) "No games finished" else "$played game${if (played == 1) "" else "s"} finished") {
-        BigButton("SAVE MATCH", C.Solid, C.OnSolid, onClick = onSave)
-        BigButton("DISCARD", C.Red, C.Black, onClick = onDiscard)
+        BigButton("Save match", C.Solid, C.OnSolid, onClick = onSave)
+        BigButton("Discard", C.outcomeBadge(Outcome.LOSS), Color.White, onClick = onDiscard)
     }
 }
 
@@ -761,28 +936,25 @@ private fun DrawScope.seamShade(seam: Float, towards: Int) {
     )
 }
 
-/** One player's side of the seam: the time and their game dots (best of 3), or the undo offer. */
+/** One player's side of the seam: the time and their game dots (best of 3). */
 @Composable
-private fun SeamSide(match: Match, side: Side, time: String, undo: Boolean, modifier: Modifier) {
+private fun SeamSide(match: Match, side: Side, time: String, modifier: Modifier) {
     val color = playerColors(if (side == Side.ME) match.myLegend else match.oppLegend, side).first
     Row(
         modifier.fillMaxWidth().height(28.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally),
     ) {
-        if (undo) {
-            Text("−1 · UNDO", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
-        } else {
-            Text(time, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1,
-                modifier = Modifier.semantics { contentDescription = "Game time" })
-            if (match.format == Format.BO3) {
-                val won = if (side == Side.ME) MatchRules.wins(match) else MatchRules.losses(match)
-                Row(
-                    Modifier.semantics { contentDescription = "${match.nameOf(side)} games $won" },
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    repeat(2) { i ->
-                        Box(Modifier.size(10.dp).clip(CircleShape).background(if (i < won) color else Color.Transparent).border(2.dp, color, CircleShape))
-                    }
+        Text(time, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1,
+            modifier = Modifier.semantics { contentDescription = "Game time" })
+        if (match.format == Format.BO3) {
+            val won = if (side == Side.ME) MatchRules.wins(match) else MatchRules.losses(match)
+            Row(
+                Modifier.semantics { contentDescription = "${match.nameOf(side)} games $won" },
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                repeat(2) { i ->
+                    val fill by animateFloatAsState(if (i < won) 1f else 0f, tween(200), label = "game dot")
+                    Box(Modifier.size(10.dp).clip(CircleShape).background(color.copy(alpha = fill)).border(2.dp, color, CircleShape))
                 }
             }
         }
@@ -790,12 +962,57 @@ private fun SeamSide(match: Match, side: Side, time: String, undo: Boolean, modi
 }
 
 @Composable
-private fun SeamButton(icon: ImageVector, description: String, enabled: Boolean, onClick: () -> Unit) {
+private fun SeamButton(description: String, enabled: Boolean, onClick: () -> Unit, icon: @Composable () -> Unit) {
     Box(
         Modifier.size(44.dp).clip(CircleShape).clickable(enabled = enabled, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, tint = Color.White.copy(alpha = if (enabled) 1f else 0.4f), modifier = Modifier.size(24.dp)) }
+    ) { icon() }
+}
+
+/**
+ * Undo. Tapped, the arrow follows itself (owner): it runs from its tail round the bend, a little past its place, and back.
+ */
+@Composable
+private fun UndoButton(enabled: Boolean, onClick: () -> Unit) {
+    val run = remember { Animatable(UNDO_RUN_MS) }
+    val scope = rememberCoroutineScope()
+    val lit by animateFloatAsState(if (enabled) 1f else 0.4f, tween(160), label = "undo lit")
+    SeamButton("Undo", enabled, onClick = { onClick(); scope.launch { run.snapTo(0f); run.animateTo(UNDO_RUN_MS, tween(UNDO_RUN_MS.toInt(), easing = LinearEasing)) } }) {
+        Canvas(Modifier.size(24.dp)) { undoArrow(run.value, Color.White.copy(alpha = lit)) }
+    }
+}
+
+private const val UNDO_AHEAD_MS = 400f
+private const val UNDO_RUN_MS = 600f
+
+/** The undo arrow [t] ms after a tap (drawn on a 24-unit grid): there the whole time at [UNDO_RUN_MS]. */
+private fun DrawScope.undoArrow(t: Float, color: Color) = scale(size.width / 24f, Offset.Zero) {
+    val pen = Stroke(2f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    // From the tail to the tip and on past it, the way the arrow points.
+    val line = Path().apply { moveTo(11f, 20f); lineTo(14f, 20f); arcTo(Rect(Offset(14.5f, 14.5f), 5.5f), 90f, -180f, false); lineTo(-2f, 9f) }
+    val measure = PathMeasure().apply { setPath(line, false) }
+    val rest = measure.length - 6f
+    val ahead = 3.5f
+    fun inOut(x: Float) = if (x < 0.5f) 2 * x * x else 1 - (1 - x) * (1 - x) * 2
+    fun arrow(from: Float, tip: Float, head: Float, color: Color) {
+        drawPath(Path().also { measure.getSegment(from, maxOf(tip, from + 0.01f), it, true) }, color, style = pen)
+        val p = measure.getPosition(tip)
+        val back = measure.getPosition(maxOf(0f, tip - 0.6f))
+        val angle = Math.toDegrees(kotlin.math.atan2((p.y - back.y).toDouble(), (p.x - back.x).toDouble())).toFloat() + 180f
+        withTransform({ translate(p.x, p.y); rotate(angle, Offset.Zero); scale(head, head, Offset.Zero) }) {
+            drawPath(Path().apply { moveTo(4f, -4f); lineTo(0f, 0f); lineTo(4f, 4f) }, color, style = pen)
+        }
+    }
+    if (t >= UNDO_RUN_MS) return@scale arrow(0f, rest, 1f, color)
+    // The arrow that was there slips away as the new one sets off.
+    val old = t / 90f
+    if (old < 1f) translate(left = -2f * old) { arrow(0f, rest, 1f, color.copy(alpha = color.alpha * (1f - old))) }
+    val out = (t / UNDO_AHEAD_MS).coerceAtMost(1f)
+    val home = ((t - UNDO_AHEAD_MS) / (UNDO_RUN_MS - UNDO_AHEAD_MS)).coerceAtLeast(0f)
+    val tip = if (home > 0f) rest + ahead * (1f - inOut(home)) else (rest + ahead) * inOut(out.pow(0.85f))
+    // Past its place the tail comes along, so the arrow keeps its length.
+    arrow(maxOf(0f, tip - rest), tip, 0.4f + 0.6f * (out * 3f).coerceAtMost(1f), color)
 }
 
 /** White card over the table, between games. */
@@ -813,47 +1030,41 @@ private fun Overlay(content: @Composable () -> Unit) {
 private fun FirstChooser(match: Match, onChoose: (Side) -> Unit, onRoll: () -> Unit, battlefieldSlots: @Composable () -> Unit) {
     val suggested = MatchRules.suggestedFirst(match)
     Overlay {
-        Text(if (match.games.isEmpty()) "WHO GOES FIRST?" else "GAME ${match.games.size + 1} · WHO GOES FIRST?", style = Caps.copy(fontSize = 14.sp), color = C.Ink)
+        Text(if (match.games.isEmpty()) "Who goes first?" else "Game ${match.games.size + 1} · Who goes first?", style = Label.copy(fontSize = 14.sp), color = C.Ink)
         battlefieldSlots()
         Spacer(Modifier.height(16.dp))
-        BigButton("YOU" + if (suggested == Side.ME) " ★" else "", playerColors(match.myLegend, Side.ME).first, inkOn(playerColors(match.myLegend, Side.ME).first)) { onChoose(Side.ME) }
+        BigButton("You" + if (suggested == Side.ME) " ★" else "", playerColors(match.myLegend, Side.ME).first, inkOn(playerColors(match.myLegend, Side.ME).first)) { onChoose(Side.ME) }
         Spacer(Modifier.height(10.dp))
-        BigButton(match.nameOf(Side.OPP).uppercase() + if (suggested == Side.OPP) " ★" else "", playerColors(match.oppLegend, Side.OPP).first, inkOn(playerColors(match.oppLegend, Side.OPP).first)) { onChoose(Side.OPP) }
+        BigButton(match.nameOf(Side.OPP) + if (suggested == Side.OPP) " ★" else "", playerColors(match.oppLegend, Side.OPP).first, inkOn(playerColors(match.oppLegend, Side.OPP).first)) { onChoose(Side.OPP) }
         Spacer(Modifier.height(10.dp))
-        BigButton("ROLL", C.Solid, C.OnSolid, onClick = onRoll)
+        BigButton("Roll", C.Solid, C.OnSolid, onClick = onRoll)
     }
 }
 
+/** Between two games of a best of 3: the result so far, and who goes first in the next. */
 @Composable
-private fun GameOverCard(match: Match, game: Game, decided: Boolean, onUndo: () -> Unit, onNext: () -> Unit, onNextGame: (Side) -> Unit, battlefieldSlots: @Composable () -> Unit) {
+private fun GameOverCard(match: Match, game: Game, onUndo: () -> Unit, onNextGame: (Side) -> Unit, battlefieldSlots: @Composable () -> Unit) {
     val n = match.games.size
     val title = when (game.outcome) {
-        Outcome.WIN -> "YOU WIN" + if (match.format == Format.BO3) " GAME $n" else ""
-        Outcome.LOSS -> "${match.nameOf(Side.OPP).uppercase()} WINS" + if (match.format == Format.BO3) " GAME $n" else ""
-        else -> "DRAW" + if (match.format == Format.BO3) " IN GAME $n" else ""
+        Outcome.WIN -> "You win game $n"
+        Outcome.LOSS -> "${match.nameOf(Side.OPP)} wins game $n"
+        else -> "Draw in game $n"
     }
+    val suggested = MatchRules.suggestedFirst(match)
     Overlay {
-        Text(title, fontWeight = FontWeight.Black, fontSize = 24.sp, color = C.Ink, textAlign = TextAlign.Center)
+        Text(title, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = C.Ink, textAlign = TextAlign.Center)
         Text(
             "${game.score(Side.ME)}–${game.score(Side.OPP)} · ${formatDuration(game.durationMs(game.endedAt ?: 0))}",
             color = C.Muted, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp),
         )
-        if (match.format == Format.BO3) {
-            val r = MatchRules.result(match)
-            val line = if (decided) "Match ${if (r == Outcome.WIN) "won" else if (r == Outcome.LOSS) "lost" else "drawn"} ${MatchRules.scoreLine(match)}" else "Match ${MatchRules.scoreLine(match)}"
-            Text(line, fontWeight = FontWeight.ExtraBold, color = C.Ink, modifier = Modifier.padding(top = 10.dp))
-        }
+        Text("Match ${MatchRules.scoreLine(match)}", fontWeight = FontWeight.SemiBold, color = C.Ink, modifier = Modifier.padding(top = 10.dp))
         Spacer(Modifier.height(18.dp))
-        if (decided) BigButton("SAVE MATCH", C.Solid, C.OnSolid, onClick = onNext)
-        else Text("Who goes first?", style = Caps, color = C.Muted)
-        if (!decided) {
-            val suggested = MatchRules.suggestedFirst(match)
-            battlefieldSlots()
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BigButton("YOU" + if (suggested == Side.ME) " ★" else "", playerColors(match.myLegend, Side.ME).first, inkOn(playerColors(match.myLegend, Side.ME).first), Modifier.weight(1f)) { onNextGame(Side.ME) }
-                BigButton(match.nameOf(Side.OPP).uppercase() + if (suggested == Side.OPP) " ★" else "", playerColors(match.oppLegend, Side.OPP).first, inkOn(playerColors(match.oppLegend, Side.OPP).first), Modifier.weight(1f)) { onNextGame(Side.OPP) }
-            }
+        Text("Who goes first?", style = Label, color = C.Muted)
+        battlefieldSlots()
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BigButton("You" + if (suggested == Side.ME) " ★" else "", playerColors(match.myLegend, Side.ME).first, inkOn(playerColors(match.myLegend, Side.ME).first), Modifier.weight(1f)) { onNextGame(Side.ME) }
+            BigButton(match.nameOf(Side.OPP) + if (suggested == Side.OPP) " ★" else "", playerColors(match.oppLegend, Side.OPP).first, inkOn(playerColors(match.oppLegend, Side.OPP).first), Modifier.weight(1f)) { onNextGame(Side.OPP) }
         }
         TextButton(onClick = onUndo, modifier = Modifier.padding(top = 6.dp)) { Text("Undo", color = C.Muted) }
     }

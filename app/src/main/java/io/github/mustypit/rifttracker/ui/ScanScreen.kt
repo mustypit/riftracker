@@ -1,5 +1,6 @@
 package io.github.mustypit.rifttracker.ui
 
+import io.github.mustypit.rifttracker.game.Outcome
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -109,18 +110,19 @@ fun ScanScreen(vm: MainViewModel) {
     var leaving by remember { mutableStateOf(false) }
     fun leave() { if (scanned.copies > 0) leaving = true else vm.back() }
     OnBack { leave() }
+    StatusIcons.Wish(white = true)
 
     Column(Modifier.fillMaxSize().background(C.Stage).statusBarsPadding()) {
         Box(Modifier.fillMaxWidth().aspectRatio(3f / 4f)) {
             if (allowed) Finder(vm, torch)
             else if (refused) Column(Modifier.align(Alignment.Center).padding(32.dp)) {
-                BigButton("ALLOW CAMERA", C.Accent, C.OnAccent) {
+                BigButton("Allow camera", C.Accent, C.OnAccent) {
                     context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
                 }
             }
             RoundIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back", Modifier.align(Alignment.TopStart)) { leave() }
             Text(
-                "BETA", style = Caps, color = C.OnAccent,
+                "Beta", style = Label, color = C.OnAccent,
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 20.dp).clip(RoundedCornerShape(8.dp)).background(C.Accent).padding(horizontal = 9.dp, vertical = 3.dp),
             )
             if (allowed) RoundIcon(if (torch) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff, if (torch) "Light off" else "Light on", Modifier.align(Alignment.TopEnd)) { torch = !torch }
@@ -128,8 +130,8 @@ fun ScanScreen(vm: MainViewModel) {
         ScannedCards(vm, scanned, Modifier.weight(1f).fillMaxWidth())
     }
     if (leaving) Prompt("Add ${cards(scanned.copies)}?", onCancel = { leaving = false }) {
-        BigButton("ADD", C.Accent, C.OnAccent) { leaving = false; vm.addScanned() }
-        BigButton("DISCARD", C.Red, Color.White) { leaving = false; vm.discardScanned() }
+        BigButton("Add", C.Accent, C.OnAccent) { leaving = false; vm.addScanned() }
+        BigButton("Discard", C.outcomeBadge(Outcome.LOSS), Color.White) { leaving = false; vm.discardScanned() }
     }
 }
 
@@ -186,7 +188,7 @@ private fun ScannedCards(vm: MainViewModel, scanned: ScanList, modifier: Modifie
                             Modifier.weight(1f).clickable(enabled = others) { picking = if (picking == r.printing.key) null else r.printing.key }
                                 .semantics(mergeDescendants = true) { if (others) contentDescription = "Printings of ${r.card.name}" },
                         ) {
-                            Text(r.card.name, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(r.card.name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(r.printing.code + if (others) " ▾" else "", color = Color.White.copy(alpha = 0.6f), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         }
                         CountStepper(r.count, r.card.name, Color.White) { by -> vm.changeScanned { it.change(r.printing, by) } }
@@ -197,7 +199,7 @@ private fun ScannedCards(vm: MainViewModel, scanned: ScanList, modifier: Modifie
                 }
             }
         }
-        if (scanned.copies > 0) BigButton("ADD ${cards(scanned.copies).uppercase()}", C.Accent, C.OnAccent, Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 14.dp)) { vm.addScanned() }
+        if (scanned.copies > 0) BigButton("Add ${cards(scanned.copies)}", C.Accent, C.OnAccent, Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 14.dp)) { vm.addScanned() }
     }
 }
 
@@ -209,10 +211,10 @@ internal fun CountStepper(n: Int, name: String, ink: Color, onChange: (Int) -> U
             Modifier.size(40.dp).clip(CircleShape).background(ink.copy(alpha = if (enabled) 0.12f else 0.05f)).clickable(enabled = enabled) { onChange(by) }
                 .semantics { contentDescription = "$label $name" },
             contentAlignment = Alignment.Center,
-        ) { Text(sign, color = ink.copy(alpha = if (enabled) 1f else 0.35f), fontWeight = FontWeight.Black, fontSize = 20.sp) }
+        ) { Text(sign, color = ink.copy(alpha = if (enabled) 1f else 0.35f), fontWeight = FontWeight.Bold, fontSize = 20.sp) }
         key("−", "One less", n > 0, -1)
         Box(Modifier.size(width = 38.dp, height = 40.dp), contentAlignment = Alignment.Center) {
-            Text("$n", color = ink, fontWeight = FontWeight.Black, fontSize = 17.sp, modifier = Modifier.semantics { contentDescription = "$n of $name" })
+            Text("$n", color = ink, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.semantics { contentDescription = "$n of $name" })
         }
         key("+", "One more", true, 1)
     }

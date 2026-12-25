@@ -87,6 +87,7 @@ fun SampleHandScreen(vm: MainViewModel, id: Long) {
         val target = if (shown) h.hand.getOrNull(i)?.let { Dealt(h.round, it) } else null
         HandPlace(i, target, h, m) { c -> vm.changeHand { it.toggle(c) } }
     }
+    StatusIcons.Wish(white = true)
     Box(Modifier.fillMaxSize().background(C.Stage)) {
         // On its side: the whole hand in one row, as large as fits above the buttons.
         if (sideways) {
@@ -116,9 +117,9 @@ fun SampleHandScreen(vm: MainViewModel, id: Long) {
                 vm.changeHand { it.again(AppGraph.random) }
             }
             val label = when {
-                h.kept -> "PLAY ›"
-                h.picked.isEmpty() -> "KEEP HAND"
-                else -> "MULLIGAN ${h.picked.size}"
+                h.kept -> "Play ›"
+                h.picked.isEmpty() -> "Keep hand"
+                else -> "Mulligan ${h.picked.size}"
             }
             HandButton(label, C.Accent, C.OnAccent, modifier = Modifier.weight(1f)) {
                 if (h.kept) vm.playHand(id) else vm.changeHand { it.mulligan() }
@@ -188,8 +189,8 @@ private fun HandButton(text: String, color: Color, ink: Color, modifier: Modifie
             label = "button",
         ) { t ->
             Text(
-                t, color = ink, fontWeight = if (caps) FontWeight.Black else FontWeight.ExtraBold, fontSize = if (caps) 15.sp else 14.sp,
-                letterSpacing = if (caps) 0.6.sp else 0.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 8.dp),
+                t, color = ink, fontWeight = if (caps) FontWeight.Bold else FontWeight.SemiBold, fontSize = if (caps) 15.sp else 14.sp,
+                textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 8.dp),
             )
         }
     }

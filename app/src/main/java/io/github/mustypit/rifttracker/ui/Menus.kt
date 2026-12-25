@@ -98,7 +98,7 @@ fun Prompt(title: String, onCancel: () -> Unit, detail: String? = null, cancel: 
             Modifier.padding(horizontal = 24.dp).widthIn(max = 420.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(C.Card).padding(22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(title, fontWeight = FontWeight.Black, fontSize = 22.sp, color = C.Ink, textAlign = TextAlign.Center)
+            Text(title, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = C.Ink, textAlign = TextAlign.Center)
             if (detail != null) Text(detail, color = C.Muted, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
             Spacer(Modifier.height(18.dp))
             Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally, content = actions)

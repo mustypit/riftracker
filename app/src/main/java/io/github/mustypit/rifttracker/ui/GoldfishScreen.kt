@@ -375,6 +375,7 @@ private fun GoldfishBoard(vm: MainViewModel, id: Long) {
         take(c) { it.recycle(c) }
         if (at != null && pile != null) flip.ghosts += Ghost(Cards.bySlug(g.slug(c)), at, pile, down = true, face = 1f, turn = 0f)
     }
+    StatusIcons.Wish(white = true)
     OnBack {
         when {
             picking != null -> picking = null
@@ -465,7 +466,7 @@ private fun GoldfishBoard(vm: MainViewModel, id: Long) {
             Box(m.fillMaxHeight().background(Lane, LaneShape).then(if (target != null) Modifier.target(target) else Modifier)
                 .semantics { contentDescription = when (zone) { Zone.LEGEND -> "Legend zone"; Zone.CHAMPION -> "Champion zone"; else -> "Base" } }) {
                 val named by animateFloatAsState(if (g.of(zone).isEmpty()) 1f else 0f, tween(120), label = "label")
-                Text(label, style = Caps.copy(fontSize = 9.sp, letterSpacing = 0.8.sp), color = ZoneLabel, maxLines = 1,
+                Text(label, style = Label.copy(fontSize = 9.sp, letterSpacing = 0.8.sp), color = ZoneLabel, maxLines = 1,
                     modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp).alpha(named))
                 ZoneRow(g, zone, lifted, handlers, onTap = { c -> change { it.tap(c) } }, onHold = hold,
                     modifier = Modifier.fillMaxSize().padding(horizontal = if (zone == Zone.BASE) 8.dp else 5.dp), cardWidth = card, target = target?.takeIf { it == Target.BASE })
@@ -475,12 +476,12 @@ private fun GoldfishBoard(vm: MainViewModel, id: Long) {
         val runeRow: @Composable (Modifier) -> Unit = { m ->
             Row(m.height(fit.runes)) {
                 if (g.legend != null) {
-                    zoneBox(Zone.LEGEND, "LEGEND", fit.legend, Modifier.width(fit.legend + 10.dp))
+                    zoneBox(Zone.LEGEND, "Legend", fit.legend, Modifier.width(fit.legend + 10.dp))
                     Spacer(Modifier.width(6.dp))
                 }
                 val champion = g.champion != null && (g.of(Zone.CHAMPION).isNotEmpty() || lifted?.key == g.champion)
                 if (champion) {
-                    zoneBox(Zone.CHAMPION, "CHAMPION", fit.legend, Modifier.width(fit.legend + 10.dp))
+                    zoneBox(Zone.CHAMPION, "Champion", fit.legend, Modifier.width(fit.legend + 10.dp))
                     Spacer(Modifier.width(6.dp))
                 }
                 // The runes glide over when the champion's zone comes or goes; their lane's edge goes with them.
@@ -513,8 +514,8 @@ private fun GoldfishBoard(vm: MainViewModel, id: Long) {
         }
         val buttons: @Composable (Modifier) -> Unit = { m ->
             Column(m, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                BarButton("DRAW", Color(0xFF262626), Color.White, 44.dp, enabled = g.of(Zone.DECK).isNotEmpty(), onClick = { change { it.draw() } })
-                BarButton("NEXT TURN", C.Accent, C.OnAccent, 54.dp, onClick = ::nextTurn)
+                BarButton("Draw", Color(0xFF262626), Color.White, 44.dp, enabled = g.of(Zone.DECK).isNotEmpty(), onClick = { change { it.draw() } })
+                BarButton("Next turn", C.Accent, C.OnAccent, 54.dp, onClick = ::nextTurn)
             }
         }
         if (fit.wide) Row(Modifier.fillMaxSize()) {
@@ -522,7 +523,7 @@ private fun GoldfishBoard(vm: MainViewModel, id: Long) {
             Column(Modifier.weight(1f).fillMaxHeight().padding(top = 8.dp)) {
                 Row(Modifier.height(fit.field).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     field(0, Modifier.weight(0.315f).fillMaxHeight()); field(1, Modifier.weight(0.315f).fillMaxHeight())
-                    zoneBox(Zone.BASE, "BASE", fit.baseCard, Modifier.weight(0.5f))
+                    zoneBox(Zone.BASE, "Base", fit.baseCard, Modifier.weight(0.5f))
                 }
                 runeRow(Modifier.padding(top = 6.dp).fillMaxWidth())
                 hand(Modifier.fillMaxWidth().weight(1f))
@@ -539,7 +540,7 @@ private fun GoldfishBoard(vm: MainViewModel, id: Long) {
             Row(Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp).height(fit.field).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 field(0, Modifier.weight(1f).fillMaxHeight()); field(1, Modifier.weight(1f).fillMaxHeight())
             }
-            Row(Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp).height(fit.base)) { zoneBox(Zone.BASE, "BASE", fit.baseCard, Modifier.fillMaxWidth()) }
+            Row(Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp).height(fit.base)) { zoneBox(Zone.BASE, "Base", fit.baseCard, Modifier.fillMaxWidth()) }
             runeRow(Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp).fillMaxWidth())
             hand(Modifier.fillMaxWidth().weight(1f).padding(bottom = 8.dp))
             Row(Modifier.fillMaxWidth().height(BAR).background(Color.Black).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -581,7 +582,7 @@ private fun GoldfishBoard(vm: MainViewModel, id: Long) {
                     if (zone in Goldfish.BOARD) add(MenuItem(Icons.Default.Add, if (c in g.buffed) "Remove buff" else "Buff", done { it.buff(c) }))
                     if (zone != Zone.LEGEND) add(MenuItem(Icons.Default.Recycling, "Recycle", done { it.recycle(c) }))
                     if (zone != Zone.EXILE && zone != Zone.LEGEND) add(exile)
-                    if (pile) add(toHand) else add(MenuItem(Icons.Default.Search, "Inspect") { menu = null; vm.push(Screen.CardDetail(g.slug(c))) })
+                    if (pile) add(toHand) else add(MenuItem(Icons.Default.Search, "Inspect") { menu = null; vm.openCard(g.slug(c)) })
                 }
             }
             CardMenu(g, c, r, origin, beside = !pile || fit.wide, down = zone == Zone.DECK && open == null, onDismiss = { menu = null }, rows = rows)
@@ -597,8 +598,8 @@ private fun GoldfishBoard(vm: MainViewModel, id: Long) {
     }
     ending?.let { newHand ->
         Prompt("End this game?", onCancel = { ending = null }, cancel = null) {
-            BigButton("END GAME", C.Accent, C.OnAccent) { ending = null; vm.endGoldfish(newHand) }
-            BigButton("KEEP PLAYING", C.Solid, C.OnSolid) { ending = null }
+            BigButton("End game", C.Accent, C.OnAccent) { ending = null; vm.endGoldfish(newHand) }
+            BigButton("Keep playing", C.Solid, C.OnSolid) { ending = null }
         }
     }
 }
@@ -609,11 +610,11 @@ private class Handlers(val lift: (Piece, Offset) -> Unit, val move: (Offset, Lon
 private fun TopBar(g: Goldfish, canUndo: Boolean, onBack: () -> Unit, onUndo: () -> Unit, onMore: () -> Unit, onPoints: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth().height(TOP).background(Color.Black).padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
-        RollingText("Turn ${g.turn}", Modifier.weight(1f)) { Text(it, color = Color.White, fontWeight = FontWeight.Black, fontSize = 19.sp) }
+        RollingText("Turn ${g.turn}", Modifier.weight(1f)) { Text(it, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp) }
         Row(Modifier.height(32.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF1D1E20)), verticalAlignment = Alignment.CenterVertically) {
             Text("−", color = Color(0xFFBBBBBB), fontSize = 18.sp, modifier = Modifier.clickable { onPoints(-1) }.semantics { contentDescription = "Fewer points" }.padding(horizontal = 10.dp))
             Row(Modifier.semantics(mergeDescendants = true) { contentDescription = "Points ${g.points}" }) {
-                RollingNumber(g.points) { Text("$it", color = Color.White, fontWeight = FontWeight.Black, fontSize = 15.sp) }
+                RollingNumber(g.points) { Text("$it", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp) }
                 Text("/${Goldfish.WIN}", color = Color(0xFF777777), fontWeight = FontWeight.Bold, fontSize = 15.sp)
             }
             Text("+", color = Color(0xFFBBBBBB), fontSize = 18.sp, modifier = Modifier.clickable { onPoints(1) }.semantics { contentDescription = "More points" }.padding(horizontal = 10.dp))
@@ -628,11 +629,11 @@ private fun TopBar(g: Goldfish, canUndo: Boolean, onBack: () -> Unit, onUndo: ()
 private fun Rail(g: Goldfish, canUndo: Boolean, onBack: () -> Unit, onUndo: () -> Unit, onMore: () -> Unit, onPoints: (Int) -> Unit) {
     Column(Modifier.width(RAIL).fillMaxHeight().padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) {
         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
-        RollingText("Turn ${g.turn}", Modifier) { Text(it, color = Color.White, fontWeight = FontWeight.Black, fontSize = 14.sp, maxLines = 1) }
+        RollingText("Turn ${g.turn}", Modifier) { Text(it, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1) }
         Column(Modifier.width(46.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF1D1E20)), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("+", color = Color(0xFFBBBBBB), fontSize = 18.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().clickable { onPoints(1) }.semantics { contentDescription = "More points" }.padding(vertical = 5.dp))
             Row(Modifier.semantics(mergeDescendants = true) { contentDescription = "Points ${g.points}" }) {
-                RollingNumber(g.points) { Text("$it", color = Color.White, fontWeight = FontWeight.Black, fontSize = 15.sp) }
+                RollingNumber(g.points) { Text("$it", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp) }
                 Text("/${Goldfish.WIN}", color = Color(0xFF777777), fontWeight = FontWeight.Bold, fontSize = 15.sp)
             }
             Text("−", color = Color(0xFFBBBBBB), fontSize = 18.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().clickable { onPoints(-1) }.semantics { contentDescription = "Fewer points" }.padding(vertical = 5.dp))
@@ -663,7 +664,7 @@ private fun FieldBand(name: String?, side: Int, height: Dp, onClick: () -> Unit)
         } else {
             BattlefieldThumb(name, Modifier.fillMaxSize(), corner = 0)
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.3f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.75f))))
-            Text(name, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            Text(name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, end = 8.dp, bottom = 5.dp))
         }
     }
@@ -752,7 +753,7 @@ private fun BoardCard(g: Goldfish, c: Int, where: String, width: Dp, narrow: Boo
             val side = (height * 0.9f - width).toPx() / 2 * turn; val down = (height - width * 0.9f).toPx() / 2 * turn
             IntOffset((6.dp.toPx() + side).roundToInt(), (-6.dp.toPx() + down).roundToInt())
         }, enter = scaleIn(tween(110)) + fadeIn(tween(60)), exit = scaleOut(tween(90)) + fadeOut(tween(90))) {
-            Text("+1", color = Color.White, fontWeight = FontWeight.Black, fontSize = 11.sp,
+            Text("+1", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp,
                 modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(C.Green).padding(horizontal = 6.dp, vertical = 1.dp))
         }
     }
@@ -941,7 +942,7 @@ private fun BarButton(text: String, color: Color, ink: Color, height: Dp, enable
         Modifier.fillMaxWidth().height(height).squishWhenPressed(source, 0.95f).clip(RoundedCornerShape(14.dp)).background(color)
             .clickable(enabled = enabled, interactionSource = source, indication = ripple(), onClick = onClick).semantics { contentDescription = text },
         contentAlignment = Alignment.Center,
-    ) { Text(text, color = ink.copy(alpha = if (enabled) 1f else 0.4f), fontWeight = FontWeight.Black, fontSize = 13.sp, letterSpacing = 0.6.sp, maxLines = 1) }
+    ) { Text(text, color = ink.copy(alpha = if (enabled) 1f else 0.4f), fontWeight = FontWeight.Bold, fontSize = 13.sp, letterSpacing = 0.6.sp, maxLines = 1) }
 }
 
 /** A pile with its count in a badge under it (the number rolls); its top card ([faceKey]) glides in and out. */
@@ -956,7 +957,7 @@ private fun Pile(count: Int, w: Dp, h: Dp, modifier: Modifier = Modifier, faceKe
         }
         RollingNumber(count, Modifier.align(Alignment.BottomCenter).clip(RoundedCornerShape(9.dp)).background(Color.Black)
             .border(1.5.dp, Color(0xFF333333), RoundedCornerShape(9.dp)).padding(horizontal = 8.dp)) {
-            Text("$it", color = Color.White, fontWeight = FontWeight.Black, fontSize = 13.sp, lineHeight = 17.sp)
+            Text("$it", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 17.sp)
         }
     }
 }
@@ -1070,7 +1071,7 @@ private fun FieldSheet(side: Int, current: String?, deckFields: List<String>, on
                 if (none) item("none") {
                     Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF24252A)).clickable { onPick(null) }
                         .semantics { contentDescription = "No battlefield" }, contentAlignment = Alignment.Center) {
-                        Text("None", color = Color(0xFFCCCCCC), fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                        Text("None", color = Color(0xFFCCCCCC), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                     }
                 }
                 items(first, key = { "d$it" }) { FieldRow(it, it == current) { onPick(it) } }
@@ -1089,7 +1090,7 @@ private fun FieldRow(name: String, chosen: Boolean, onClick: () -> Unit) {
         .clickable(onClick = onClick).semantics { contentDescription = "Battlefield $name" + if (chosen) ", chosen" else "" }) {
         BattlefieldThumb(name, Modifier.fillMaxSize(), corner = 0)
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.75f), 0.7f to Color.Transparent)))
-        Text(name, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        Text(name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.align(Alignment.CenterStart).padding(horizontal = 14.dp))
     }
 }

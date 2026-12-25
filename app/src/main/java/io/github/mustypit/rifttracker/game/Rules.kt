@@ -122,12 +122,6 @@ object GameRules {
         }
         return best
     }
-
-    /** The last press if it was a correction made less than [withinMs] ago (for the "−1 · UNDO" note). */
-    fun recentCorrection(game: Game?, now: Long, withinMs: Long = 4000): PointEvent? {
-        val e = game?.events?.lastOrNull() ?: return null
-        return e.takeIf { it.kind == PointKind.CORRECTION && now - (game.startedAt + it.atMs) < withinMs }
-    }
 }
 
 /** Best-of-1 / best-of-3 bookkeeping. */

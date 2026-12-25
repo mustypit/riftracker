@@ -3,8 +3,8 @@ Run: pip install shapely; python3 design/icon/play_swords.py  (prints the path d
 import math
 from shapely.geometry import Polygon, Point
 from shapely.ops import unary_union
-PIV = (12, 8.6)  # where the blades cross: high, so the guards stay apart
-A = math.radians(45)
+PIV = (12, 9.9)  # where the blades cross: just above the middle (owner, Dec 2026)
+A = math.radians(40.5)
 def raw(pts, a):
     c, s = math.cos(a), math.sin(a); px, py = PIV
     return [(px + (x - px) * c - (y - py) * s, py + (x - px) * s + (y - py) * c) for x, y in pts]

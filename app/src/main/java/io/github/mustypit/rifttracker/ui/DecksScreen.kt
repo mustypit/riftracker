@@ -1,6 +1,11 @@
 package io.github.mustypit.rifttracker.ui
 
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.draw.drawBehind
 import android.content.ClipData
 import java.util.Locale
 import androidx.compose.animation.AnimatedVisibility
@@ -108,7 +113,6 @@ import io.github.mustypit.rifttracker.game.DeckRules
 import io.github.mustypit.rifttracker.game.Domain
 import io.github.mustypit.rifttracker.game.Legends
 import kotlin.math.roundToInt
-import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ripple
@@ -144,21 +148,21 @@ fun DecksScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize()) {
         // Two decks across with the phone on its side.
         LazyVerticalGrid(GridCells.Fixed(if (isSideways()) 2 else 1), Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
-            item(span = { GridItemSpan(maxLineSpan) }) { HeaderBlock { Text("Decks", color = Color.White, fontWeight = FontWeight.Black, fontSize = 30.sp) } }
+            item(span = { GridItemSpan(maxLineSpan) }) { HeaderBlock { Text("Decks", color = C.OnHeader, fontWeight = FontWeight.Bold, fontSize = 30.sp) } }
             items(shown, key = { it.id }) { d ->
                 val ms = remember(history, d.id) { Stats.deckMatches(history, d.id) }
                 DeckRow(d, ms) { vm.push(Screen.DeckDetail(d.id)) }
             }
             item {
                 Text(
-                    "+ New deck", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, color = C.Muted, textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                        .border(1.5.dp, C.Line, RoundedCornerShape(16.dp)).clickable { vm.push(Screen.NewDeck) }.padding(18.dp),
+                    "+ New deck", fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = C.Ink, textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                        .background(C.Track).clickable { vm.push(Screen.NewDeck) }.padding(18.dp),
                 )
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(
-                    "Import", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = C.Muted, textAlign = TextAlign.Center,
+                    "Import", fontWeight = FontWeight.Medium, fontSize = 14.sp, color = C.Muted, textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().clickable { pasting = true }.padding(16.dp),
                 )
             }
@@ -169,40 +173,31 @@ fun DecksScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
 
 @Composable
 private fun DeckRow(d: Deck, matches: List<Match>, onClick: () -> Unit) {
-    val art = legendArt(d)
     val problem = remember(d, LocalCardData.current) { DeckRules.problems(d).firstOrNull() }
-    Box(
-        Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth().height(80.dp).clip(RoundedCornerShape(16.dp)).background(C.Card)
-            .clickable(onClick = onClick).semantics(mergeDescendants = true) { contentDescription = "Deck ${d.name}" },
-    ) {
-        art?.let {
-            Image(it, null, contentScale = ContentScale.Crop, alignment = BiasAlignment(0f, -0.4f), modifier = Modifier.fillMaxHeight().fillMaxWidth(0.62f).align(Alignment.CenterEnd))
-        }
-        Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0.35f to C.Card, 1f to C.Card.copy(alpha = 0.15f))))
-        Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).semantics(mergeDescendants = true) { contentDescription = "Deck ${d.name}" }.padding(horizontal = 16.dp)) {
+        Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            LegendAvatar(DeckRules.legendOf(d)?.let { DeckRules.championTag(it) }.orEmpty(), 72.dp, corner = 14.dp)
             Column(Modifier.weight(1f)) {
-                Text(d.name, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, color = C.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(d.name, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, color = C.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 3.dp)) {
-                    DomainIcons(DeckRules.domains(d), 14.dp)
-                    Text("${d.mainSize} · ${d.runeCount} · ${d.battlefields.size}", color = C.Muted, fontSize = 12.sp)
+                    DomainIcons(DeckRules.domains(d), 15.dp)
+                    Text("${d.mainSize} · ${d.runeCount} · ${d.battlefields.size}", color = C.Muted, fontSize = 14.sp)
                 }
             }
             // Record and form when it's been played; an unfinished/illegal deck also shows its label.
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 if (matches.isNotEmpty()) {
                     val rec = Stats.record(matches)
-                    Text(rec.line, fontWeight = FontWeight.Black, fontSize = 18.sp, color = Color.White, style = TextStyle(shadow = Shadow(Color.Black, blurRadius = 8f)))
+                    Text(rec.line, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = C.Ink)
                     if (problem == null) {
-                        Text(Stats.rateOrHint(rec), fontSize = 11.sp, color = Color.White.copy(alpha = 0.85f))
+                        Text(Stats.rateOrHint(rec), fontSize = 12.sp, color = C.Muted)
                         FormDots(Stats.form(matches))
                     }
                 }
-                if (problem != null) Text(
-                    problem, color = C.Red, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Color(0xFF2A1513)).padding(horizontal = 8.dp, vertical = 3.dp),
-                )
+                if (problem != null) Text(problem, color = C.Bad, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             }
         }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(C.Line))
     }
 }
 
@@ -218,9 +213,9 @@ private fun DeckRecord(matches: List<Match>) {
     val legend = matches.first().myLegend
     val detail = remember(matches) { Stats.legendDetail(matches, legend, latestCount = 3) }
     val rec = detail.record
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.Card).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().block(14.dp).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(rec.line, fontWeight = FontWeight.Black, fontSize = 26.sp, color = C.Ink, modifier = Modifier.semantics { contentDescription = "Deck record ${rec.line}" })
+            Text(rec.line, fontWeight = FontWeight.Bold, fontSize = 26.sp, color = C.Ink, modifier = Modifier.semantics { contentDescription = "Deck record ${rec.line}" })
             Text("  " + listOfNotNull(rec.winRate?.takeIf { rec.total >= Stats.MIN_MATCHES_FOR_RATE }?.let { Stats.percent(it) }, "${rec.total} ${if (rec.total == 1) "match" else "matches"}").joinToString(" · "), color = C.Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 5.dp))
         }
         Row(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -234,19 +229,19 @@ private fun DeckRecord(matches: List<Match>) {
             "Going first" to Stats.percent(detail.goingFirst.winRate),
             "Going second" to Stats.percent(detail.goingSecond.winRate),
         ).forEach { (label, v) ->
-            Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(C.Card).padding(horizontal = 10.dp, vertical = 8.dp)) {
+            Column(Modifier.weight(1f).block(12.dp).padding(horizontal = 10.dp, vertical = 8.dp)) {
                 Text(label, color = C.Muted, fontSize = 11.sp)
-                Text(v, fontWeight = FontWeight.Black, fontSize = 16.sp, color = C.Ink)
+                Text(v, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = C.Ink)
             }
         }
     }
     if (detail.against.isNotEmpty()) {
-        Text("BY OPPONENT", style = Caps, color = C.Muted, modifier = Modifier.padding(top = 4.dp))
+        Text("By opponent", style = Label, color = C.Muted, modifier = Modifier.padding(top = 4.dp))
         detail.against.take(4).forEach { a ->
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.Card).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().block(12.dp).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 LegendAvatar(a.legend, 30.dp)
-                Text(if (a.legend.isBlank()) "No legend" else "vs ${a.legend}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = C.Ink, modifier = Modifier.weight(1f).padding(start = 10.dp))
-                Text(a.record.line, fontWeight = FontWeight.Black, color = C.Ink)
+                Text(if (a.legend.isBlank()) "No legend" else a.legend, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = C.Ink, modifier = Modifier.weight(1f).padding(start = 10.dp))
+                Text(a.record.line, fontWeight = FontWeight.Bold, color = C.Ink)
             }
         }
     }
@@ -268,8 +263,8 @@ fun NewDeckScreen(vm: MainViewModel) {
     OnBack(enabled = legend != null) { toLegends() }
     Column(Modifier.fillMaxSize()) {
     HeaderBlock(onBack = { if (legend != null) toLegends() else vm.back() }) {
-        val title = @Composable { Text("New deck", color = Color.White, fontWeight = FontWeight.Black, fontSize = 30.sp) }
-        val search = @Composable { m: Modifier -> if (legend == null) RiftTextField("Search legends", query, { query = it }, m, onHeader = true) }
+        val title = @Composable { Text("New deck", color = C.OnHeader, fontWeight = FontWeight.Bold, fontSize = 30.sp) }
+        val search = @Composable { m: Modifier -> if (legend == null) RiftTextField("Search legends", query, { query = it }, m) }
         if (isSideways()) Row(verticalAlignment = Alignment.CenterVertically) { title(); search(Modifier.weight(1f).padding(start = 20.dp)) }
         else { title(); search(Modifier.padding(top = 8.dp)) }
     }
@@ -279,7 +274,7 @@ fun NewDeckScreen(vm: MainViewModel) {
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (legend == null) {
-            item(span = { GridItemSpan(maxLineSpan) }) { Text("LEGEND", style = Caps, color = C.Muted, modifier = Modifier.padding(top = 8.dp)) }
+            item(span = { GridItemSpan(maxLineSpan) }) { Text("Legend", style = Label, color = C.Muted, modifier = Modifier.padding(top = 8.dp)) }
             items(legends, key = { it.slug }) { l ->
                 CardImage(l, Modifier.shadow(2.dp, RoundedCornerShape(7.dp)).clickable { legendSlug = l.slug; championSlug = DeckRules.champions(l).singleOrNull()?.slug }
                     .semantics { contentDescription = "Legend ${l.name}" })
@@ -287,33 +282,33 @@ fun NewDeckScreen(vm: MainViewModel) {
         } else {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Row(
-                    Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.Card).padding(start = 10.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+                    Modifier.padding(top = 12.dp).fillMaxWidth().block(14.dp).padding(start = 10.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     CardImage(legend, Modifier.width(46.dp), corner = 5.dp, showBanned = false)
                     Column(Modifier.weight(1f)) {
-                        Text(legend.name, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, color = C.Ink)
+                        Text(legend.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = C.Ink)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             DomainIcons(legend.domainList, 14.dp)
                             Text(DeckRules.championTag(legend).orEmpty(), color = C.Muted, fontSize = 12.sp)
                         }
                     }
-                    Text("Change", fontWeight = FontWeight.ExtraBold, fontSize = 12.sp, color = C.Ink,
+                    Text("Change", fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = C.Ink,
                         modifier = Modifier.clip(RoundedCornerShape(9.dp)).border(1.5.dp, C.Line, RoundedCornerShape(9.dp)).clickable { toLegends() }.padding(horizontal = 10.dp, vertical = 5.dp))
                 }
             }
-            item(span = { GridItemSpan(maxLineSpan) }) { Text("CHOSEN CHAMPION", style = Caps, color = C.Muted, modifier = Modifier.padding(top = 8.dp)) }
+            item(span = { GridItemSpan(maxLineSpan) }) { Text("Chosen champion", style = Label, color = C.Muted, modifier = Modifier.padding(top = 8.dp)) }
             items(DeckRules.champions(legend), key = { it.slug }) { c ->
                 val on = c.slug == championSlug
                 CardImage(
-                    c, Modifier.then(if (on) Modifier.border(3.dp, C.Accent, RoundedCornerShape(9.dp)).padding(5.dp) else Modifier)
+                    c, Modifier.then(if (on) Modifier.border(3.dp, C.Solid, RoundedCornerShape(10.dp)).padding(5.dp) else Modifier)
                         .clickable { championSlug = c.slug }.semantics { contentDescription = "Champion ${c.name}" + if (on) " on" else "" },
                 )
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 val champion = championSlug?.let(Cards::bySlug)
                 Box(Modifier.padding(top = 12.dp)) {
-                    BigButton("START BUILDING", if (champion != null) C.Solid else C.Track, if (champion != null) C.OnSolid else C.Muted) {
+                    BigButton("Start building", if (champion != null) C.Solid else C.Track, if (champion != null) C.OnSolid else C.Muted) {
                         if (champion != null) vm.createDeck(DeckRules.newDeck(legend, champion))
                     }
                 }
@@ -336,6 +331,7 @@ private enum class DeckTab(val label: String) { Deck("Deck"), Stats("Stats"), Ma
  * tabs Deck · Stats · Matches. The Deck tab: List / Grid (+ Stacked in Grid) and a group-and-sort
  * menu, then Legend · Main deck · Battlefields · Runes · Sideboard · Maybe · Stats. A round + adds cards.
  */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun DeckScreen(vm: MainViewModel, id: Long) {
     val drafts by vm.deckDrafts.collectAsState()
@@ -370,56 +366,26 @@ fun DeckScreen(vm: MainViewModel, id: Long) {
                 DeckTab.Deck -> {
                     if (!sideways) toolbar()
                     if (deck.main.size <= 1) EmptyState("Add cards", "Tap +.", Modifier.fillMaxWidth())
-                    val open = { c: Card -> vm.push(Screen.CardDetail(c.slug)) }
-                    @Composable fun cards(list: List<Pair<Card, Int>>, board: Board, section: String) {
-                        val chosen = section == CHAMPION
-                        // Maybe cards are faded, in every view.
-                        if (view == DeckView.Grid) Column(
-                            Modifier.graphicsLayer { alpha = if (board == Board.MAYBE) 0.7f else 1f },
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) { CardGrid(list, stacked, chosen, open, deck::printingOf) }
-                        else list.forEach { (c, n) ->
-                            val k = "${board.name}/$section/${c.slug}"
-                            key(k) {
-                                CardRow(
-                                    deck, c, n, board, chosen, expanded = openRow == k, onToggle = { openRow = if (openRow == k) null else k },
-                                    onOpen = { open(c) }, onAdd = { edit { DeckRules.add(it, board, c) } }, onRemove = { edit { DeckRules.remove(it, board, c) } },
-                                    onMove = { moving = c.slug to board },
-                                )
-                            }
+                    val flight by vm.cardFlight.collectAsState()
+                    // Another view, group or order: the cards and sections glide from their old places to their new ones.
+                    SharedTransitionLayout {
+                        AnimatedContent(
+                            DeckLook(view, stacked, group, sort), label = "deck view", contentAlignment = Alignment.TopStart,
+                            transitionSpec = { fadeIn(tween(180, 60)) togetherWith fadeOut(tween(140)) using SizeTransform(clip = false) { _, _ -> tween(Motion.GLIDE_MS, easing = MotionEase) } },
+                        ) { look ->
+                            DeckCards(
+                                deck, look, flight, openRow, onOpenRow = { openRow = it }, onOpen = vm::openCard, edit = ::edit,
+                                onMove = { slug, board -> moving = slug to board }, onField = { pickingField = it },
+                                glide = { key, i ->
+                                    Modifier.sharedBounds(
+                                        rememberSharedContentState(key), this@AnimatedContent, enter = fadeIn(tween(120)), exit = fadeOut(tween(220)),
+                                        boundsTransform = { _, _ -> tween(Motion.GLIDE_MS, (i * 5).coerceAtMost(90), MotionEase) },
+                                    )
+                                },
+                            )
                         }
                     }
-                    DeckRules.legendOf(deck)?.let { legend ->
-                        SectionHead("LEGEND")
-                        if (view == DeckView.Grid) CardGrid(listOf(legend to 1), stacked = true, chosen = false, onOpen = open, art = deck::printingOf)
-                        else LegendRow(legend, deck.printingOf(legend)) { open(legend) }
-                    }
-                    SectionHead("MAIN DECK", deck.mainSize, DeckRules.MAIN_SIZE, description = "Main ${deck.mainSize} of ${DeckRules.MAIN_SIZE}")
-                    Crossfade(Triple(view, stacked, group to sort), animationSpec = tween(220), label = "deck view") { (_, _, gs) ->
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            sections(deck, gs.first, gs.second).forEach { (name, list) ->
-                                SubHead(name, list.sumOf { it.second })
-                                cards(list, Board.MAIN, name)
-                            }
-                        }
-                    }
-                    val fields = deck.battlefields.distinctBy { it.lowercase() }.size
-                    SectionHead("BATTLEFIELDS", fields, DeckRules.BATTLEFIELDS, description = "Fields $fields of ${DeckRules.BATTLEFIELDS}")
-                    FieldSlots(deck) { pickingField = it }
-                    SectionHead("RUNES", deck.runeCount, DeckRules.RUNES, description = "Runes ${deck.runeCount} of ${DeckRules.RUNES}")
-                    RuneSplit(deck, ::edit)
-                    // The sideboard after battlefields and runes (owner: right under the main deck it read as more main deck).
-                    val side = DeckRules.entries(deck, Board.SIDE)
-                    if (side.isNotEmpty()) {
-                        SectionHead("SIDEBOARD", deck.sideSize, DeckRules.SIDEBOARD, exact = false, description = "Side ${deck.sideSize} of ${DeckRules.SIDEBOARD}")
-                        cards(side, Board.SIDE, "side")
-                    }
-                    val maybe = DeckRules.entries(deck, Board.MAYBE)
-                    if (maybe.isNotEmpty()) {
-                        SectionHead("MAYBEBOARD", deck.maybeSize)
-                        cards(maybe, Board.MAYBE, "maybe")
-                    }
-                    SectionHead("STATS")
+                    SectionHead("Stats")
                     DeckStats(deck, ::edit)
                 }
                 DeckTab.Stats -> {
@@ -428,7 +394,7 @@ fun DeckScreen(vm: MainViewModel, id: Long) {
                 }
                 DeckTab.Matches -> if (matches.isEmpty()) EmptyState("No matches yet", "Pick this deck when you start a match.", Modifier.fillMaxWidth()) else {
                     Column(Modifier.fullBleed(16.dp)) {
-                        matches.forEach { m -> MatchRow(m, onClick = { vm.push(Screen.MatchDetail(m.id)) }, showMyLegend = false) }
+                        matches.forEachIndexed { i, m -> MatchRow(m, onClick = { vm.push(Screen.MatchDetail(m.id)) }, showMyLegend = false, line = i > 0) }
                     }
                 }
             }
@@ -445,19 +411,19 @@ fun DeckScreen(vm: MainViewModel, id: Long) {
             }
             Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(scroll).padding(bottom = 96.dp)) { page() }
         } else Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = 96.dp)) {
-            header(Modifier.height(190.dp))
+            header(Modifier.height(216.dp))
             DeckTabs(tab, matchCount = matches.size) { tab = it }
             page()
         }
         // Add cards: a round button in the corner.
         val source = remember { MutableInteractionSource() }
         Box(
-            Modifier.align(Alignment.BottomEnd).padding(20.dp).size(58.dp).squishWhenPressed(source).shadow(8.dp, CircleShape).clip(CircleShape).background(C.Accent)
+            Modifier.align(Alignment.BottomEnd).padding(20.dp).size(58.dp).squishWhenPressed(source).shadow(8.dp, CircleShape).clip(CircleShape).background(C.Solid)
                 .clickable(interactionSource = source, indication = ripple()) { vm.push(Screen.DeckAddCards(id)) }
                 .semantics { contentDescription = "Add cards" },
             contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Default.Add, null, tint = C.OnAccent, modifier = Modifier.size(30.dp)) }
-        pickingField?.let { i ->
+        ) { Icon(Icons.Default.Add, null, tint = C.OnSolid, modifier = Modifier.size(28.dp)) }
+        Sheet(pickingField) { i ->
             BattlefieldPicker(
                 "Battlefield ${i + 1}", deck.battlefields, deck.battlefields.getOrNull(i),
                 onPick = { name ->
@@ -472,18 +438,90 @@ fun DeckScreen(vm: MainViewModel, id: Long) {
             )
         }
         // A newer version from a deck site replaces this one (same deck, name and maybeboard kept).
-        if (importing) PasteOverlay(button = "REPLACE DECK", onClose = { importing = false }) { d -> importing = false; edit { DeckRules.replaceWith(it, d) } }
+        if (importing) PasteOverlay(button = "Replace deck", onClose = { importing = false }) { d -> importing = false; edit { DeckRules.replaceWith(it, d) } }
         if (renaming) RenameOverlay(deck.name, onClose = { renaming = false }) { n -> edit { it.copy(name = n) }; renaming = false }
         moving?.let { (slug, from) ->
             val c = Cards.bySlug(slug)
             if (c == null || deck.count(from, slug) == 0) moving = null
             else MoveSheet(deck, c, from, onMove = { to, all -> edit { DeckRules.move(it, c, from, to, all) }; moving = null },
-                onOpen = { moving = null; vm.push(Screen.CardDetail(slug)) }, onClose = { moving = null })
+                onOpen = { moving = null; vm.openCard(slug) }, onClose = { moving = null })
         }
     }
 }
 
-/** Deck · Stats · Matches, with counts. An accent underline glides to the open tab. */
+/** How the deck's cards are shown. */
+private data class DeckLook(val view: DeckView, val stacked: Boolean, val group: DeckGroup, val sort: DeckSort)
+
+/**
+ * The deck from its legend to the maybeboard, as [look] says. [glide] marks a piece (its key and how many come before it)
+ * that goes from its place in one look to its place in the next.
+ */
+@Composable
+private fun DeckCards(
+    deck: Deck, look: DeckLook, flight: CardFlight?, openRow: String?, onOpenRow: (String?) -> Unit, onOpen: (String, CardFlight?) -> Unit,
+    edit: ((Deck) -> Deck) -> Unit, onMove: (String, Board) -> Unit, onField: (Int) -> Unit, glide: @Composable (String, Int) -> Modifier,
+) {
+    val grid = look.view == DeckView.Grid
+    @Composable fun cards(list: List<Pair<Card, Int>>, board: Board, section: String, before: Int = 0) {
+        val chosen = section == CHAMPION
+        // Maybe cards are faded, in every view (and so don't glide: that happens over the page, solid).
+        val still = board == Board.MAYBE
+        val piece: @Composable (Card, Int, Int) -> Modifier = { c, copy, i -> if (still) Modifier else glide("${board.name}/$chosen/${c.slug}/$copy", before + i) }
+        if (grid) Column(
+            Modifier.graphicsLayer { alpha = if (still) 0.7f else 1f },
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) { CardGrid(list, look.stacked, chosen, "deck/${board.name}/$chosen", flight, onOpen, piece, deck::printingOf) }
+        else list.forEachIndexed { i, (c, n) ->
+            val k = "${board.name}/$section/${c.slug}"
+            key(k) {
+                CardRow(
+                    deck, c, n, board, chosen, expanded = openRow == k, onToggle = { onOpenRow(if (openRow == k) null else k) },
+                    onOpen = { onOpen(c.slug, null) }, onAdd = { edit { DeckRules.add(it, board, c) } }, onRemove = { edit { DeckRules.remove(it, board, c) } },
+                    onMove = { onMove(c.slug, board) }, art = piece(c, 0, i),
+                )
+            }
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        DeckRules.legendOf(deck)?.let { legend ->
+            SectionHead("Legend")
+            val piece: @Composable (Card, Int, Int) -> Modifier = { _, _, _ -> glide("legend", 0) }
+            if (grid) CardGrid(listOf(legend to 1), stacked = true, chosen = false, from = "deck/legend", flight, onOpen, piece, art = deck::printingOf)
+            else LegendRow(legend, deck.printingOf(legend), glide("legend", 0)) { onOpen(legend.slug, null) }
+        }
+        SectionHead("Main deck", deck.mainSize, DeckRules.MAIN_SIZE, description = "Main ${deck.mainSize} of ${DeckRules.MAIN_SIZE}")
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            var before = 1
+            sections(deck, look.group, look.sort).forEach { (name, list) ->
+                SubHead(name, list.sumOf { it.second })
+                cards(list, Board.MAIN, name, before)
+                before += list.size
+            }
+        }
+        Column(glide("fields", 18), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val fields = deck.battlefields.distinctBy { it.lowercase() }.size
+            SectionHead("Battlefields", fields, DeckRules.BATTLEFIELDS, description = "Fields $fields of ${DeckRules.BATTLEFIELDS}")
+            FieldSlots(deck, onField)
+        }
+        Column(glide("runes", 18), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionHead("Runes", deck.runeCount, DeckRules.RUNES, description = "Runes ${deck.runeCount} of ${DeckRules.RUNES}")
+            RuneSplit(deck, edit)
+        }
+        // The sideboard after battlefields and runes (owner: right under the main deck it read as more main deck).
+        val side = DeckRules.entries(deck, Board.SIDE)
+        if (side.isNotEmpty()) {
+            SectionHead("Sideboard", deck.sideSize, DeckRules.SIDEBOARD, exact = false, description = "Side ${deck.sideSize} of ${DeckRules.SIDEBOARD}")
+            cards(side, Board.SIDE, "side", 18)
+        }
+        val maybe = DeckRules.entries(deck, Board.MAYBE)
+        if (maybe.isNotEmpty()) {
+            SectionHead("Maybeboard", deck.maybeSize)
+            cards(maybe, Board.MAYBE, "maybe")
+        }
+    }
+}
+
+/** Deck · Stats · Matches, with counts. An underline glides to the open tab. */
 @Composable
 private fun DeckTabs(tab: DeckTab, matchCount: Int, onTab: (DeckTab) -> Unit) {
     val density = LocalDensity.current
@@ -501,7 +539,7 @@ private fun DeckTabs(tab: DeckTab, matchCount: Int, onTab: (DeckTab) -> Unit) {
                 val l = edge(false); val r = edge(true)
                 Box(
                     Modifier.align(Alignment.BottomStart).offset { IntOffset(l.roundToInt(), 0) }
-                        .size(with(density) { (r - l).toDp() }, 3.dp).clip(RoundedCornerShape(1.5.dp)).background(C.Accent),
+                        .size(with(density) { (r - l).toDp() }, 2.dp).background(C.Solid),
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
@@ -515,7 +553,7 @@ private fun DeckTabs(tab: DeckTab, matchCount: Int, onTab: (DeckTab) -> Unit) {
                             .onGloballyPositioned { spans[t.ordinal] = it.positionInParent().x to it.size.width.toFloat() },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(t.label, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = ink)
+                        Text(t.label, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = ink)
                         val n = if (t == DeckTab.Matches) matchCount else 0
                         if (n > 0) Text(
                             "$n", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = C.Ink,
@@ -552,7 +590,7 @@ private fun DeckToolbar(
 
 @Composable
 private fun ViewButton(icon: ImageVector, label: String, on: Boolean, onClick: () -> Unit) {
-    val bg by animateColorAsState(if (on) C.Track else Color.Transparent, tween(180), label = "view button")
+    val bg by animateColorAsState(if (on) C.Track else C.Track.copy(alpha = 0f), tween(180), label = "view button")
     Box(
         Modifier.size(width = 42.dp, height = 36.dp).clip(RoundedCornerShape(9.dp)).background(bg).clickable(onClick = onClick)
             .semantics { contentDescription = label + if (on) ", on" else "" },
@@ -573,15 +611,15 @@ private fun GroupSortMenu(group: DeckGroup, sort: DeckSort, onGroup: (DeckGroup)
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Icon(RiftIcons.Sort, null, tint = C.Muted, modifier = Modifier.size(20.dp))
-            Text(if (group == DeckGroup.None) sort.label else group.label, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = C.Ink)
+            Text(if (group == DeckGroup.None) sort.label else group.label, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = C.Ink)
         }
         PickerMenu(open, { open = false }) {
             Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("GROUP", style = Caps.copy(fontSize = 10.sp), color = C.Muted)
+                Text("Group", style = Label.copy(fontSize = 13.sp), color = C.Muted)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     DeckGroup.entries.forEach { g -> MenuChip(g.label, g == group) { open = false; onGroup(g) } }
                 }
-                Text("SORT", style = Caps.copy(fontSize = 10.sp), color = C.Muted, modifier = Modifier.padding(top = 4.dp))
+                Text("Sort", style = Label.copy(fontSize = 13.sp), color = C.Muted, modifier = Modifier.padding(top = 4.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     DeckSort.entries.forEach { o -> MenuChip(o.label, o == sort) { open = false; onSort(o) } }
                 }
@@ -592,31 +630,31 @@ private fun GroupSortMenu(group: DeckGroup, sort: DeckSort, onGroup: (DeckGroup)
 
 @Composable
 private fun MenuChip(label: String, on: Boolean, onClick: () -> Unit) = Text(
-    label, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = if (on) C.OnAccent else C.Ink,
-    modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(if (on) C.Accent else C.Track).clickable(onClick = onClick)
+    label, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = if (on) C.OnSolid else C.Ink,
+    modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(if (on) C.Solid else C.Track).clickable(onClick = onClick)
         .semantics { contentDescription = label + if (on) ", on" else "" }.padding(horizontal = 14.dp, vertical = 8.dp),
 )
 
-/** "MAIN DECK 40/40": the count green when complete (or within the limit), red when not. */
+/** "Main deck 40/40": the count green when complete (or within the limit), red when not. */
 @Composable
 private fun SectionHead(title: String, n: Int? = null, full: Int? = null, exact: Boolean = true, description: String? = null) {
     Row(
         Modifier.padding(top = 12.dp).then(if (description != null) Modifier.semantics(mergeDescendants = true) { contentDescription = description } else Modifier),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, fontWeight = FontWeight.Black, fontSize = 15.sp, letterSpacing = 0.8.sp, color = C.Ink)
+        Text(title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = C.Ink)
         if (n != null) {
             val ok = full == null || (if (exact) n == full else n <= full)
-            val color = when { full == null -> C.Muted; !ok -> C.Red; exact -> C.Green; else -> C.Muted }
-            RollingNumber(n, Modifier.padding(start = 8.dp)) { Text("$it", fontWeight = FontWeight.Black, fontSize = 15.sp, color = color) }
-            if (full != null) Text("/$full", fontWeight = FontWeight.Black, fontSize = 15.sp, color = color)
+            val color = when { full == null -> C.Muted; !ok -> C.Bad; exact -> C.Good; else -> C.Muted }
+            RollingNumber(n, Modifier.padding(start = 8.dp)) { Text("$it", fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = color) }
+            if (full != null) Text("/$full", fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = color)
         }
     }
 }
 
 @Composable
 private fun SubHead(name: String, n: Int) =
-    Text("${name.uppercase()} · $n", style = Caps.copy(fontSize = 10.sp), color = C.Muted, modifier = Modifier.padding(top = 4.dp))
+    Text("$name · $n", style = Label, color = C.Muted, modifier = Modifier.padding(top = 4.dp))
 
 private const val CHAMPION = "Champion"
 private val typeOrder = listOf(CHAMPION, "Units", "Spells", "Gear", "Other")
@@ -645,20 +683,28 @@ private fun sections(deck: Deck, group: DeckGroup, sort: DeckSort): List<Pair<St
 
 /** Card pictures, three across (more with the phone on its side). Every copy is its own card unless [stacked] (then one with its count). */
 @Composable
-private fun CardGrid(list: List<Pair<Card, Int>>, stacked: Boolean, chosen: Boolean, onOpen: (Card) -> Unit, art: (Card) -> Printing? = { null }) {
-    val tiles = if (stacked) list else list.flatMap { (c, n) -> List(n) { c to 1 } }
+private fun CardGrid(
+    list: List<Pair<Card, Int>>, stacked: Boolean, chosen: Boolean, from: String, flight: CardFlight?, onOpen: (String, CardFlight?) -> Unit,
+    piece: @Composable (Card, Int, Int) -> Modifier, art: (Card) -> Printing? = { null },
+) {
+    // Each card with its count, or one tile per copy (the copy's number tells them apart).
+    val tiles = if (stacked) list.map { (c, n) -> Triple(c, n, 0) } else list.flatMap { (c, n) -> List(n) { Triple(c, 1, it) } }
     val across = if (isSideways()) ((LocalConfiguration.current.screenWidthDp - SIDE_PANE.value) / 112).toInt().coerceAtLeast(3) else 3
-    tiles.chunked(across).forEach { rowCards ->
+    tiles.chunked(across).forEachIndexed { row, rowCards ->
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            rowCards.forEach { (c, n) ->
-                Box(Modifier.weight(1f)) {
-                    CardImage(
-                        c, Modifier.fillMaxWidth()
-                            .then(if (chosen) Modifier.border(2.5.dp, C.Accent, RoundedCornerShape(8.dp)).padding(3.dp) else Modifier)
-                            .shadow(2.dp, RoundedCornerShape(7.dp)).clickable { onOpen(c) }.semantics { contentDescription = "Deck card ${c.name}" },
-                        printing = art(c),
-                    )
-                    if (stacked) CopyBadge(n, Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp), large = true)
+            rowCards.forEachIndexed { i, (c, n, copy) ->
+                key(c.slug, copy) {
+                    val spot = rememberCardSpot(c.slug, "$from/${c.slug}/$copy")
+                    Box(Modifier.weight(1f).then(piece(c, copy, row * across + i))) {
+                        CardImage(
+                            c, Modifier.fillMaxWidth()
+                                .then(if (chosen) Modifier.border(2.dp, C.Solid, RoundedCornerShape(10.dp)).padding(4.dp) else Modifier)
+                                .then(spot.modifier(flight))
+                                .shadow(2.dp, RoundedCornerShape(7.dp)).clickable { onOpen(c.slug, spot.flight()) }.semantics { contentDescription = "Deck card ${c.name}" },
+                            printing = art(c),
+                        )
+                        if (stacked) CopyBadge(n, Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp), large = true)
+                    }
                 }
             }
             repeat(across - rowCards.size) { Spacer(Modifier.weight(1f)) }
@@ -667,13 +713,13 @@ private fun CardGrid(list: List<Pair<Card, Int>>, stacked: Boolean, chosen: Bool
 }
 
 @Composable
-private fun LegendRow(legend: Card, printing: Printing?, onOpen: () -> Unit) {
+private fun LegendRow(legend: Card, printing: Printing?, art: Modifier, onOpen: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.Card).border(1.dp, C.Line, RoundedCornerShape(12.dp))
             .clickable(onClick = onOpen).padding(start = 46.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        CardArtThumb(legend, printing = printing)
+        Box(art) { CardArtThumb(legend, printing = printing) }
         Text(DeckRules.championTag(legend)?.let { "$it, ${legend.name}" } ?: legend.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = C.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -685,7 +731,7 @@ private fun LegendRow(legend: Card, printing: Printing?, onOpen: () -> Unit) {
 @Composable
 private fun CardRow(
     deck: Deck, c: Card, n: Int, board: Board, chosen: Boolean, expanded: Boolean,
-    onToggle: () -> Unit, onOpen: () -> Unit, onAdd: () -> Unit, onRemove: () -> Unit, onMove: () -> Unit,
+    onToggle: () -> Unit, onOpen: () -> Unit, onAdd: () -> Unit, onRemove: () -> Unit, onMove: () -> Unit, art: Modifier,
 ) {
     val maybe = board == Board.MAYBE
     val where = if (board == Board.MAIN) "" else " ${board.label.lowercase()}"
@@ -693,7 +739,7 @@ private fun CardRow(
     Column(
         Modifier.fillMaxWidth().clip(shape)
             .then(if (maybe) Modifier else Modifier.background(if (expanded) C.Track else C.Card))
-            .border(if (chosen) 1.5.dp else 1.dp, if (chosen) C.Accent else C.Line, shape)
+            .border(if (chosen) 1.5.dp else 1.dp, if (chosen) C.Solid else C.Line, shape)
             .graphicsLayer { alpha = if (maybe) 0.7f else 1f },
     ) {
         Row(
@@ -707,26 +753,26 @@ private fun CardRow(
                 val p = c.power ?: 0
                 if (p > 0) Row { val ds = c.domainList.ifEmpty { listOf<Domain?>(null) }; repeat(p) { i -> RuneSymbol(ds[i % ds.size], 11.dp) } }
             }
-            CardArtThumb(c, printing = deck.printingOf(c))
+            Box(art) { CardArtThumb(c, printing = deck.printingOf(c)) }
             Text(c.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = C.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             val tag = when {
                 c.banned -> null
-                chosen -> "CHOSEN"
-                DeckRules.isSignature(c) -> "SIGNATURE"
-                !maybe && !DeckRules.allowed(deck, c) -> "OFF-DOMAIN"
+                chosen -> "Chosen"
+                DeckRules.isSignature(c) -> "Signature"
+                !maybe && !DeckRules.allowed(deck, c) -> "Off-domain"
                 else -> null
             }
             if (c.banned) BannedTag()
             else if (tag != null) Text(
-                tag, fontWeight = FontWeight.Black, fontSize = 9.sp, letterSpacing = 0.3.sp,
-                color = when (tag) { "CHOSEN" -> C.OnAccent; "OFF-DOMAIN" -> C.Red; else -> C.Ink },
-                modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(when (tag) { "CHOSEN" -> C.Accent; "OFF-DOMAIN" -> C.Red.copy(alpha = 0.18f); else -> C.Line })
+                tag, fontWeight = FontWeight.SemiBold, fontSize = 11.sp,
+                color = when (tag) { "Chosen" -> C.OnSolid; "Off-domain" -> C.Bad; else -> C.Ink },
+                modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(when (tag) { "Chosen" -> C.Solid; "Off-domain" -> C.Red.copy(alpha = 0.18f); else -> C.Line })
                     .padding(horizontal = 6.dp, vertical = 2.dp),
             )
             // The count on the right, as a solid pill; nothing for one copy.
             Box(Modifier.widthIn(min = 30.dp), contentAlignment = Alignment.CenterEnd) {
                 if (n > 1) RollingNumber(n, Modifier.clip(RoundedCornerShape(8.dp)).background(if (expanded) C.Card else C.Track).padding(horizontal = 7.dp, vertical = 3.dp)) {
-                    Text("×$it", fontWeight = FontWeight.Black, fontSize = 14.sp, color = C.Ink)
+                    Text("×$it", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = C.Ink)
                 }
             }
         }
@@ -737,9 +783,9 @@ private fun CardRow(
             ) {
                 val canAdd = DeckRules.canAdd(deck, board, c)
                 Row(Modifier.clip(RoundedCornerShape(10.dp)).background(C.Card), verticalAlignment = Alignment.CenterVertically) {
-                    Text("−", color = C.Ink, fontWeight = FontWeight.Black, fontSize = 16.sp, modifier = Modifier.clickable(onClick = onRemove).semantics { contentDescription = "Remove ${c.name}$where" }.padding(horizontal = 12.dp, vertical = 5.dp))
-                    RollingNumber(n) { Text("$it", color = C.Ink, fontWeight = FontWeight.Black, fontSize = 15.sp) }
-                    Text("+", color = if (canAdd) C.Ink else C.Line, fontWeight = FontWeight.Black, fontSize = 16.sp,
+                    Text("−", color = C.Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.clickable(onClick = onRemove).semantics { contentDescription = "Remove ${c.name}$where" }.padding(horizontal = 12.dp, vertical = 5.dp))
+                    RollingNumber(n) { Text("$it", color = C.Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp) }
+                    Text("+", color = if (canAdd) C.Ink else C.Line, fontWeight = FontWeight.Bold, fontSize = 16.sp,
                         modifier = Modifier.clickable(enabled = canAdd, onClick = onAdd).semantics { contentDescription = "Add ${c.name}$where" }.padding(horizontal = 12.dp, vertical = 5.dp))
                 }
                 RowChip("⇄ Move", "Move ${c.name}$where", onMove)
@@ -769,7 +815,7 @@ private fun MoveSheet(deck: Deck, c: Card, from: Board, onMove: (Board, Boolean)
             Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 CardThumb(c, 44.dp)
                 Column {
-                    Text(c.name, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, color = C.Ink)
+                    Text(c.name, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = C.Ink)
                     Text("${deck.count(from, c.slug)} in ${from.label.lowercase()}", color = C.Muted, fontSize = 13.sp)
                 }
             }
@@ -779,7 +825,7 @@ private fun MoveSheet(deck: Deck, c: Card, from: Board, onMove: (Board, Boolean)
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("To ${when (to) { Board.MAIN -> "main deck"; Board.SIDE -> "sideboard"; Board.MAYBE -> "maybeboard" }}", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = if (possible) C.Ink else C.Muted, modifier = Modifier.weight(1f))
                     listOf(false, true).forEach { all ->
-                        Text(if (all) "All" else "1", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = if (possible) C.Ink else C.Muted,
+                        Text(if (all) "All" else "1", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = if (possible) C.Ink else C.Muted,
                             modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(9.dp)).background(C.Track)
                                 .clickable(enabled = possible) { onMove(to, all) }
                                 .semantics { contentDescription = "Move ${if (all) "all" else "one"} to ${to.label.lowercase()}" }
@@ -798,14 +844,19 @@ private fun DeckHeader(deck: Deck, modifier: Modifier, onBack: () -> Unit, onRen
     val legend = DeckRules.legendOf(deck)
     var menu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
-    Box(modifier.fillMaxWidth().background(C.Black)) {
+    // The clock sits on the art (on its side it has a strip of its own).
+    if (!isSideways()) StatusIcons.Wish(white = true)
+    Box(modifier.fillMaxWidth()) {
         art?.let { Image(it, null, contentScale = ContentScale.Crop, alignment = BiasAlignment(0f, -0.5f), modifier = Modifier.matchParentSize()) }
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.35f), 1f to Color.Black.copy(alpha = 0.9f))))
-        Row(Modifier.statusBarsPadding().fillMaxWidth().padding(horizontal = 4.dp)) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
+        Box(Modifier.matchParentSize().drawBehind {
+            drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.3f), Color.Transparent), endY = 48.dp.toPx()))
+            drawRect(fadeTo(C.Paper, size.height * 0.11f, size.height * 0.76f))
+        })
+        Row(Modifier.statusBarsPadding().fillMaxWidth().padding(horizontal = 12.dp)) {
+            RoundOnArt(Icons.AutoMirrored.Filled.ArrowBack, "Back", onBack)
             Spacer(Modifier.weight(1f))
             Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Deck options", tint = Color.White) }
+                RoundOnArt(Icons.Default.MoreVert, "Deck options") { menu = true }
                 if (menu) DarkMenu({ menu = false }, below = 44.dp) {
                     MenuRow(Icons.Default.Edit, "Rename") { menu = false; onRename() }
                     MenuRow(Icons.Default.ContentCopy, "Duplicate") { menu = false; onDuplicate() }
@@ -817,33 +868,49 @@ private fun DeckHeader(deck: Deck, modifier: Modifier, onBack: () -> Unit, onRen
                 }
             }
         }
-        Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
-            Text(deck.name, color = Color.White, fontWeight = FontWeight.Black, fontSize = 26.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = 16.dp, bottom = 10.dp)) {
+            Text(deck.name, color = C.Ink, fontWeight = FontWeight.Bold, fontSize = 26.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // Domain chips, then "✓ Legal" or what's wrong, like Piltover Archive.
             val problem = remember(deck, LocalCardData.current) { DeckRules.problems(deck).firstOrNull() }
             Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 legend?.domainList.orEmpty().forEach { d ->
-                    HeaderChip(d.name.lowercase().replaceFirstChar { it.uppercase() }, Color.White, Color.White.copy(alpha = 0.3f)) { RuneSymbol(d, 14.dp) }
+                    HeaderChip(d.name.lowercase().replaceFirstChar { it.uppercase() }, C.Ink) { RuneSymbol(d, 15.dp) }
                 }
-                if (problem == null) HeaderChip("✓ Legal", Color(0xFF4ADE80), Color(0xFF4ADE80).copy(alpha = 0.5f))
-                else HeaderChip(problem, Color(0xFFFF8A80), Color(0xFFFF8A80).copy(alpha = 0.5f))
+                if (problem == null) HeaderChip("✓ Legal", C.Good)
+                else HeaderChip(problem, C.Bad)
             }
         }
     }
     if (confirmDelete) Prompt("Delete this deck?", onCancel = { confirmDelete = false }) {
-        BigButton("DELETE", C.Red, C.Black) { confirmDelete = false; onDelete() }
+        BigButton("Delete", C.outcomeBadge(Outcome.LOSS), Color.White) { confirmDelete = false; onDelete() }
     }
 }
 
+/** From nothing at [from] to all of [color] at [to]: one eased curve, so no band shows (owner: a clean transition). */
+private fun fadeTo(color: Color, from: Float, to: Float): Brush {
+    val steps = 20
+    return Brush.verticalGradient(
+        *Array(steps + 1) { i -> val t = i / steps.toFloat(); t to color.copy(alpha = t * t * t * (t * (6 * t - 15) + 10)) }, startY = from, endY = to,
+    )
+}
+
+/** A round button on the art: dark and slightly see-through, so it reads on any picture. */
 @Composable
-private fun HeaderChip(text: String, ink: Color, border: Color, icon: (@Composable () -> Unit)? = null) {
+private fun RoundOnArt(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(44.dp).clip(CircleShape).background(C.Black.copy(alpha = 0.55f)).clickable(onClick = onClick).semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(23.dp)) }
+}
+
+@Composable
+private fun HeaderChip(text: String, ink: Color, icon: (@Composable () -> Unit)? = null) {
     Row(
-        Modifier.clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = 0.4f)).border(1.dp, border, RoundedCornerShape(14.dp))
-            .padding(horizontal = 9.dp, vertical = 3.dp),
+        Modifier.height(28.dp).clip(RoundedCornerShape(8.dp)).background(C.Paper).border(1.dp, C.Line, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         icon?.invoke()
-        Text(text, color = ink, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        Text(text, color = ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
     }
 }
 
@@ -851,12 +918,12 @@ private fun HeaderChip(text: String, ink: Color, border: Color, icon: (@Composab
 private fun EnergyCurve(deck: Deck, height: Dp = 64.dp, showAverage: Boolean = false) {
     val curve = DeckRules.energyCurve(deck)
     val max = (curve.maxOrNull() ?: 0).coerceAtLeast(1)
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.Card).padding(horizontal = 12.dp, vertical = 10.dp)) {
+    Column(Modifier.fillMaxWidth().block(14.dp).padding(horizontal = 12.dp, vertical = 10.dp)) {
         if (showAverage) Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("ENERGY", style = Caps, color = C.Muted, modifier = Modifier.weight(1f))
-            Text("avg ", style = Caps, color = C.Muted)
+            Text("Energy", style = Label, color = C.Muted, modifier = Modifier.weight(1f))
+            Text("avg ", style = Label, color = C.Muted)
             val avg by animateFloatAsState(DeckRules.averageEnergy(deck).toFloat(), tween(400), label = "avg")
-            Text("%.1f".format(Locale.ENGLISH, avg), fontWeight = FontWeight.Black, fontSize = 14.sp, color = C.Ink)
+            Text("%.1f".format(Locale.ENGLISH, avg), fontWeight = FontWeight.Bold, fontSize = 14.sp, color = C.Ink)
         }
         Row(Modifier.fillMaxWidth().height(height).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
             curve.forEachIndexed { i, n ->
@@ -864,7 +931,7 @@ private fun EnergyCurve(deck: Deck, height: Dp = 64.dp, showAverage: Boolean = f
                 val f by animateFloatAsState(n.toFloat() / max, spring(dampingRatio = 0.7f, stiffness = 300f), label = "bar")
                 Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
-                        if (n > 0) Text("$n", color = C.Ink, fontSize = 12.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(bottom = 3.dp))
+                        if (n > 0) Text("$n", color = C.Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 3.dp))
                         Box(Modifier.fillMaxWidth().weight(1f, fill = false)) {
                             if (f > 0.005f) Box(Modifier.fillMaxWidth().fillMaxHeight(f.coerceIn(0f, 1f)).align(Alignment.BottomCenter).clip(RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp)).background(C.Accent))
                         }
@@ -881,7 +948,7 @@ private fun EnergyCurve(deck: Deck, height: Dp = 64.dp, showAverage: Boolean = f
 @Composable
 private fun CopyBadge(n: Int, modifier: Modifier = Modifier, large: Boolean = false) {
     if (n > 1) Text(
-        "×$n", color = Color.White, fontWeight = FontWeight.Black, fontSize = if (large) 11.sp else 9.sp, lineHeight = if (large) 13.sp else 11.sp,
+        "×$n", color = Color.White, fontWeight = FontWeight.Bold, fontSize = if (large) 11.sp else 9.sp, lineHeight = if (large) 13.sp else 11.sp,
         modifier = modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.72f))
             .padding(horizontal = if (large) 7.dp else 5.dp, vertical = if (large) 2.dp else 1.dp)
             .semantics { contentDescription = "$n copies" },
@@ -896,15 +963,15 @@ private fun RuneSplit(deck: Deck, edit: ((Deck) -> Deck) -> Unit) {
     val (a, b) = ds
     val na = deck.runesOf(a); val nb = deck.runesOf(b)
     val split by animateFloatAsState(na / DeckRules.RUNES.toFloat(), spring(dampingRatio = 0.6f, stiffness = 400f), label = "rune split")
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.Card).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth().block(14.dp).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             RuneSymbol(a, 24.dp)
             RollingNumber(na, Modifier.padding(start = 6.dp).semantics(mergeDescendants = true) { contentDescription = "${a.name.lowercase()} runes $na" }) {
-                Text("$it", fontWeight = FontWeight.Black, fontSize = 24.sp, color = C.Ink)
+                Text("$it", fontWeight = FontWeight.Bold, fontSize = 24.sp, color = C.Ink)
             }
             Spacer(Modifier.weight(1f))
             RollingNumber(nb, Modifier.padding(end = 6.dp).semantics(mergeDescendants = true) { contentDescription = "${b.name.lowercase()} runes $nb" }) {
-                Text("$it", fontWeight = FontWeight.Black, fontSize = 24.sp, color = C.Ink)
+                Text("$it", fontWeight = FontWeight.Bold, fontSize = 24.sp, color = C.Ink)
             }
             RuneSymbol(b, 24.dp)
         }
@@ -933,7 +1000,7 @@ private fun RuneSplit(deck: Deck, edit: ((Deck) -> Deck) -> Unit) {
 @Composable
 private fun PlusButton(description: String, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
-    Text("+", fontWeight = FontWeight.Black, fontSize = 20.sp, color = C.Ink, textAlign = TextAlign.Center,
+    Text("+", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = C.Ink, textAlign = TextAlign.Center,
         modifier = Modifier.width(44.dp).squishWhenPressed(source).clip(RoundedCornerShape(10.dp)).background(C.Track)
             .clickable(interactionSource = source, indication = ripple(), onClick = onClick).semantics { contentDescription = description }.padding(vertical = 4.dp))
 }
@@ -943,7 +1010,7 @@ private fun PlusButton(description: String, onClick: () -> Unit) {
 private fun FieldSlots(deck: Deck, onPick: (Int) -> Unit) {
     deck.battlefields.forEachIndexed { i, name -> BattlefieldCard(name) { onPick(i) } }
     if (deck.battlefields.size < DeckRules.BATTLEFIELDS) {
-        Text("+ Battlefield", fontWeight = FontWeight.ExtraBold, color = C.Muted, textAlign = TextAlign.Center,
+        Text("+ Battlefield", fontWeight = FontWeight.SemiBold, color = C.Muted, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).border(1.5.dp, C.Line, RoundedCornerShape(12.dp)).clickable { onPick(deck.battlefields.size) }.padding(20.dp))
     }
 }
@@ -956,24 +1023,24 @@ private fun DeckStats(deck: Deck, edit: ((Deck) -> Deck) -> Unit) {
         val p = DeckRules.powerByDomain(deck)
         val pa = (p[ds[0]] ?: 0.0).roundToInt(); val pb = (p[ds[1]] ?: 0.0).roundToInt()
         val share by animateFloatAsState(if (pa + pb == 0) 0.5f else pa / (pa + pb).toFloat(), tween(400), label = "power")
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.Card).padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth().block(14.dp).padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row {
-                Text("POWER", style = Caps, color = C.Muted, modifier = Modifier.weight(1f))
-                Text("${pa + pb}", fontWeight = FontWeight.Black, fontSize = 14.sp, color = C.Ink)
+                Text("Power", style = Label, color = C.Muted, modifier = Modifier.weight(1f))
+                Text("${pa + pb}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = C.Ink)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 RuneSymbol(ds[0], 20.dp)
-                Text("$pa", fontWeight = FontWeight.Black, color = C.Ink)
+                Text("$pa", fontWeight = FontWeight.Bold, color = C.Ink)
                 Row(Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(5.dp)).background(C.Track), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     if (pa + pb > 0 && share > 0.001f) Box(Modifier.weight(share).fillMaxHeight().background(Color(ds[0].argb)))
                     if (pa + pb > 0 && share < 0.999f) Box(Modifier.weight(1f - share).fillMaxHeight().background(Color(ds[1].argb)))
                 }
-                Text("$pb", fontWeight = FontWeight.Black, color = C.Ink)
+                Text("$pb", fontWeight = FontWeight.Bold, color = C.Ink)
                 RuneSymbol(ds[1], 20.dp)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Runes ${deck.runesOf(ds[0])} · ${deck.runesOf(ds[1])}", color = C.Muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                Text("Match", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = C.Ink,
+                Text("Match", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = C.Ink,
                     modifier = Modifier.clip(RoundedCornerShape(9.dp)).border(1.5.dp, C.Line, RoundedCornerShape(9.dp)).clickable { edit { DeckRules.matchRunes(it) } }.padding(horizontal = 12.dp, vertical = 5.dp))
             }
         }
@@ -984,7 +1051,7 @@ private fun DeckStats(deck: Deck, edit: ((Deck) -> Deck) -> Unit) {
     val code = remember(deck, LocalCardData.current) { runCatching { DeckCodes.fromDeck(deck) }.getOrNull() }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOfNotNull(("Copy deck code" to code).takeIf { code != null }, "Copy as text" to DeckRules.toText(deck)).forEach { (label, value) ->
-            Text(if (copied == label) "Copied" else label, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = C.Ink, textAlign = TextAlign.Center,
+            Text(if (copied == label) "Copied" else label, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = C.Ink, textAlign = TextAlign.Center,
                 modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).border(1.5.dp, C.Line, RoundedCornerShape(12.dp))
                     .clickable { val text = value!!; scope.launch { clipboard.setClipEntry(ClipData.newPlainText(label, text).toClipEntry()) }; copied = label }.padding(12.dp))
         }
@@ -995,8 +1062,9 @@ private fun DeckStats(deck: Deck, edit: ((Deck) -> Deck) -> Unit) {
 @Composable
 private fun Overlay(title: String, onClose: () -> Unit, content: @Composable () -> Unit) {
     OnBack(onBack = onClose)
+    StatusIcons.Wish(white = C.dark)
     Column(Modifier.fillMaxSize().background(C.Paper).pointerInput(Unit) { detectTapGestures { } }) {
-        HeaderBlock(onBack = onClose) { Text(title, color = Color.White, fontWeight = FontWeight.Black, fontSize = 26.sp) }
+        HeaderBlock(onBack = onClose) { Text(title, color = C.OnHeader, fontWeight = FontWeight.Bold, fontSize = 26.sp) }
         // The button stays above the keyboard, or can be scrolled to.
         Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
     }
@@ -1007,12 +1075,12 @@ private fun RenameOverlay(current: String, onClose: () -> Unit, onSave: (String)
     var name by rememberSaveable { mutableStateOf(current) }
     Overlay("Rename", onClose) {
         RiftTextField("Deck name", name, { name = it })
-        BigButton("SAVE", C.Solid, C.OnSolid) { if (name.isNotBlank()) onSave(name.trim()) }
+        BigButton("Save", C.Solid, C.OnSolid) { if (name.isNotBlank()) onSave(name.trim()) }
     }
 }
 
 @Composable
-private fun PasteOverlay(button: String = "IMPORT", onClose: () -> Unit, onImport: (Deck) -> Unit) {
+private fun PasteOverlay(button: String = "Import", onClose: () -> Unit, onImport: (Deck) -> Unit) {
     var text by rememberSaveable { mutableStateOf("") }
     val parsed = remember(text) {
         when {
@@ -1025,7 +1093,7 @@ private fun PasteOverlay(button: String = "IMPORT", onClose: () -> Unit, onImpor
     Overlay("Import", onClose) {
         OutlinedTextField(
             text, { text = it }, label = { Text("Deck code or list") }, minLines = 5, maxLines = 5,
-            shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
         )
         parsed?.second?.takeIf { it.isNotEmpty() }?.let { Text("${it.size} not found", color = C.Muted, fontSize = 13.sp) }
         val deck = parsed?.first
@@ -1048,12 +1116,12 @@ fun DeckArtsScreen(vm: MainViewModel, id: Long) {
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         HeaderBlock(onBack = { vm.back() }) {
-            Text("Card arts", color = Color.White, fontWeight = FontWeight.Black, fontSize = 30.sp)
-            Text(deck.name, color = Color.White.copy(alpha = 0.7f), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text("Card arts", color = C.OnHeader, fontWeight = FontWeight.Bold, fontSize = 30.sp)
+            Text(deck.name, color = C.Muted, fontWeight = FontWeight.Medium, fontSize = 14.sp)
         }
         if (cards.isEmpty()) EmptyState("One art each", "", Modifier.fillMaxWidth())
         cards.forEach { c ->
-            Text(c.name, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = C.Ink, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp))
+            Text(c.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = C.Ink, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp))
             PrintingCarousel(c, selected = deck.printingOf(c), check = true) { p ->
                 vm.editDeck(id) { d -> d.copy(arts = if (p == c.printings.first()) d.arts - c.slug else d.arts + (c.slug to p.code)) }
             }
@@ -1068,22 +1136,22 @@ private fun DeckValue(deck: Deck) {
     val value = remember(deck, Prices.byPrinting) { Prices.deckValue(deck) } ?: return
     val (total, rows) = value
     var all by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.Card).padding(horizontal = 14.dp, vertical = 12.dp)) {
+    Column(Modifier.fillMaxWidth().block(14.dp).padding(horizontal = 14.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("DECK VALUE", style = Caps, color = C.Muted, modifier = Modifier.weight(1f))
+            Text("Deck value", style = Label, color = C.Muted, modifier = Modifier.weight(1f))
             Icon(RiftIcons.Cardmarket, "Cardmarket", tint = C.Muted, modifier = Modifier.size(14.dp))
         }
-        Text(Prices.format(total), fontWeight = FontWeight.Black, fontSize = 30.sp, color = C.Ink, modifier = Modifier.padding(top = 2.dp, bottom = 6.dp).semantics { contentDescription = "Deck value ${Prices.format(total)}" })
+        Text(Prices.format(total), fontWeight = FontWeight.Bold, fontSize = 30.sp, color = C.Ink, modifier = Modifier.padding(top = 2.dp, bottom = 6.dp).semantics { contentDescription = "Deck value ${Prices.format(total)}" })
         (if (all) rows else rows.take(4)).forEach { (c, n, p) ->
             Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 CardArtThumb(c, 44.dp, 30.dp, printing = deck.printingOf(c))
                 Text(c.name, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = C.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 if (n > 1) Text("×$n", fontSize = 12.sp, color = C.Muted)
-                Text(Prices.format(n * p.eur), fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = C.Ink)
+                Text(Prices.format(n * p.eur), fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = C.Ink)
             }
         }
         if (rows.size > 4) Text(
-            if (all) "Fewer" else "All cards", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = C.Ink, textAlign = TextAlign.Center,
+            if (all) "Fewer" else "All cards", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = C.Ink, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { all = !all }.padding(vertical = 8.dp),
         )
     }

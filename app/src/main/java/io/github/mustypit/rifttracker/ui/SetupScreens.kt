@@ -1,6 +1,8 @@
 package io.github.mustypit.rifttracker.ui
 
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -62,51 +64,29 @@ private fun MatchFields(
     format: Format, onFormat: (Format) -> Unit, my: String, deck: Deck?, hasDecks: Boolean,
     onDeck: () -> Unit, opp: String, onPick: (Pick) -> Unit, onClear: (Pick) -> Unit,
 ) {
-    FormatField(format, onFormat)
     PlayerFields(my, deck, hasDecks, onDeck, opp, onPick, onClear)
+    FormatField(format, onFormat)
 }
 
 @Composable
 private fun FormatField(format: Format, onFormat: (Format) -> Unit) {
-    SectionLabel("Format")
-    Segmented(Format.entries, format, { it.label }, onFormat, Modifier.padding(horizontal = 20.dp))
+    Segmented(Format.entries, format, { it.label }, onFormat, Modifier.padding(horizontal = 16.dp))
 }
 
 @Composable
 private fun PlayerFields(my: String, deck: Deck?, hasDecks: Boolean, onDeck: () -> Unit, opp: String, onPick: (Pick) -> Unit, onClear: (Pick) -> Unit) {
-    SectionLabel("You")
     // With saved decks, you pick a deck (which sets the legend); "Just a legend" is in the picker.
     // Both are optional: a match can be played without legends.
-    if (hasDecks) DeckSlot(deck, my, onDeck, onClear = { onClear(Pick.MINE) })
-    else LegendSlot("Your legend", my, onClick = { onPick(Pick.MINE) }, onClear = { onClear(Pick.MINE) })
-    SectionLabel("Opponent")
-    LegendSlot("Their legend", opp, onClick = { onPick(Pick.THEIRS) }, onClear = { onClear(Pick.THEIRS) })
+    if (hasDecks) PlayerSlot("Your deck", my, "You", onDeck, { onClear(Pick.MINE) }, name = deck?.name ?: my, detail = deck?.let { my })
+    else PlayerSlot("Your legend", my, "You", { onPick(Pick.MINE) }, { onClear(Pick.MINE) })
+    Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(C.Line))
+    PlayerSlot("Their legend", opp, "Opponent", { onPick(Pick.THEIRS) }, { onClear(Pick.THEIRS) })
 }
 
 /** The legend name the match stores for a deck: the legend library's name for its champion. */
 fun legendNameOf(d: Deck): String =
     DeckRules.legendOf(d)?.let { DeckRules.championTag(it) }
         ?.let { tag -> Legends.byName(tag)?.name ?: tag }.orEmpty()
-
-@Composable
-private fun DeckSlot(deck: Deck?, legend: String, onClick: () -> Unit, onClear: () -> Unit) {
-    val context = LocalContext.current
-    val art = legend.takeIf { it.isNotBlank() }?.let { l -> remember(l, LocalCardData.current) { LegendArt.get(context, Legends.idOf(l)) } }
-    Box(
-        Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(72.dp).clip(RoundedCornerShape(16.dp)).background(C.Card)
-            .border(1.5.dp, if (deck == null && legend.isBlank()) C.Line else C.Ink, RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick).semantics(mergeDescendants = true) { contentDescription = "Your deck" },
-    ) {
-        art?.let { Image(it, null, contentScale = ContentScale.Crop, alignment = BiasAlignment(0f, -0.4f), modifier = Modifier.fillMaxHeight().fillMaxWidth(0.6f).align(Alignment.CenterEnd)) }
-        Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0.35f to C.Card, 1f to C.Card.copy(alpha = 0.1f))))
-        Column(Modifier.align(Alignment.CenterStart).padding(horizontal = 14.dp)) {
-            Text(if (deck != null) "YOUR DECK" else "YOUR DECK OR LEGEND", style = Caps.copy(fontSize = 11.sp), color = C.Muted)
-            Text(deck?.name ?: legend.ifBlank { "Choose" }, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, color = C.Ink, maxLines = 1)
-            if (deck != null) Text(legend, color = C.Muted, fontSize = 12.sp)
-        }
-        if (deck != null || legend.isNotBlank()) Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)) { ClearButton("Clear your deck", onClear) }
-    }
-}
 
 /** Choose a deck: recently played first, then the rest; "Just a legend" for playing without one. */
 @Composable
@@ -118,21 +98,21 @@ private fun DeckPicker(vm: MainViewModel, onDeck: (Deck) -> Unit, onJustLegend: 
     val recent = recentIds.mapNotNull { id -> decks.firstOrNull { it.id == id } }
     val rest = decks.filter { it.id !in recentIds }
     Column(Modifier.fillMaxSize().background(C.Paper).verticalScroll(rememberScrollState())) {
-        HeaderBlock(onBack = onClose) { Text("Your deck", color = Color.White, fontWeight = FontWeight.Black, fontSize = 26.sp) }
+        HeaderBlock(onBack = onClose) { Text("Your deck", color = C.OnHeader, fontWeight = FontWeight.Bold, fontSize = 26.sp) }
         @Composable fun row(d: Deck) {
             val ms = remember(history, d.id) { Stats.deckMatches(history, d.id) }
             val problem = remember(d, LocalCardData.current) { DeckRules.problems(d).firstOrNull() }
             Row(
-                Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.Card)
+                Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().block(14.dp)
                     .clickable { onDeck(d) }.semantics(mergeDescendants = true) { contentDescription = "Pick deck ${d.name}" }.padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 LegendAvatar(legendNameOf(d), 40.dp)
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text(d.name, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, color = C.Ink)
+                    Text(d.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = C.Ink)
                     Text(if (ms.isEmpty()) legendNameOf(d) else "${legendNameOf(d)} · ${Stats.record(ms).line}", color = C.Muted, fontSize = 12.sp)
                 }
-                if (problem != null) Text(problem, color = C.Red, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                if (problem != null) Text(problem, color = C.Bad, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
             }
         }
         // Two across with the phone on its side.
@@ -143,7 +123,7 @@ private fun DeckPicker(vm: MainViewModel, onDeck: (Deck) -> Unit, onJustLegend: 
         if (recent.isNotEmpty()) { SectionLabel("Recent"); rows(recent) }
         if (rest.isNotEmpty()) { SectionLabel(if (recent.isEmpty()) "Decks" else "All decks"); rows(rest) }
         Text(
-            "Just a legend", fontWeight = FontWeight.ExtraBold, color = C.Muted, textAlign = TextAlign.Center,
+            "Just a legend", fontWeight = FontWeight.SemiBold, color = C.Muted, textAlign = TextAlign.Center,
             modifier = Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.5.dp, C.Line, RoundedCornerShape(14.dp)).clickable(onClick = onJustLegend).padding(16.dp),
         )
     }
@@ -152,16 +132,17 @@ private fun DeckPicker(vm: MainViewModel, onDeck: (Deck) -> Unit, onJustLegend: 
 /** The legend grid over a setup screen while choosing. */
 @Composable
 private fun PickerOverlay(vm: MainViewModel, pick: Pick?, my: String, opp: String, onPicked: (Pick, String) -> Unit, onClose: () -> Unit) {
-    if (pick == null) return
-    val history by vm.history.collectAsState()
-    val recent = remember(history, pick) { history.map { if (pick == Pick.MINE) it.myLegend else it.oppLegend } }
-    LegendPicker(
-        title = if (pick == Pick.MINE) "Your legend" else "Their legend",
-        recentNames = recent,
-        selected = if (pick == Pick.MINE) my else opp,
-        onPick = { onPicked(pick, it); onClose() },
-        onClose = onClose,
-    )
+    Sheet(pick) { p ->
+        val history by vm.history.collectAsState()
+        val recent = remember(history, p) { history.map { if (p == Pick.MINE) it.myLegend else it.oppLegend } }
+        LegendPicker(
+            title = if (p == Pick.MINE) "Your legend" else "Their legend",
+            recentNames = recent,
+            selected = if (p == Pick.MINE) my else opp,
+            onPick = { onPicked(p, it); onClose() },
+            onClose = onClose,
+        )
+    }
 }
 
 /** Play tab when no match is running. Fields are screens, not dialogs (text-field dialogs never idle in Robolectric). */
@@ -178,37 +159,34 @@ fun NewMatchScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val deck = deckId?.let { id -> decks.firstOrNull { it.id == id } }
 
     Box(modifier.fillMaxSize()) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding()) {
-        HeaderBlock {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Play", color = Color.White, fontWeight = FontWeight.Black, fontSize = 30.sp)
-                }
-            }
-        }
-        val clear = { p: Pick -> if (p == Pick.MINE) { my = ""; deckId = null } else opp = "" }
-        val start: @Composable ColumnScope.() -> Unit = {
-            Spacer(Modifier.height(20.dp))
-            Box(Modifier.padding(horizontal = 20.dp)) {
-                BigButton("START", C.Solid, C.OnSolid) { vm.startMatch(MatchSetup(format, my, opp, deck?.id)) }
-            }
+    BoxWithConstraints {
+    val clear = { p: Pick -> if (p == Pick.MINE) { my = ""; deckId = null } else opp = "" }
+    val players: @Composable () -> Unit = { PlayerFields(my, deck, decks.isNotEmpty(), { pickingDeck = true }, opp, { pick = it }, clear) }
+    // Within the thumb's reach, at the bottom of the screen.
+    val start: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            FormatField(format) { format = it }
+            BigButton("Start", C.Solid, C.OnSolid, Modifier.padding(horizontal = 16.dp)) { vm.startMatch(MatchSetup(format, my, opp, deck?.id)) }
             Text(
-                "Log a past match",
-                color = C.Muted, fontWeight = FontWeight.Bold, fontSize = 14.sp,
-                modifier = Modifier.align(Alignment.CenterHorizontally).clickable { vm.push(Screen.LogMatch) }.padding(16.dp),
+                "Log a past match", color = C.Muted, fontWeight = FontWeight.Medium, fontSize = 14.sp,
+                modifier = Modifier.clickable { vm.push(Screen.LogMatch) }.padding(horizontal = 16.dp, vertical = 12.dp),
             )
         }
-        // On its side: who plays on the left; format and START on the right.
-        if (isSideways()) Row {
-            Column(Modifier.weight(1f)) { PlayerFields(my, deck, decks.isNotEmpty(), { pickingDeck = true }, opp, { pick = it }, clear) }
-            Column(Modifier.weight(1f)) { FormatField(format) { format = it }; start() }
-        } else {
-            MatchFields(format, { format = it }, my, deck, decks.isNotEmpty(), { pickingDeck = true }, opp, { pick = it }, clear)
-            start()
+    }
+    // The whole height, or as much more as it takes on a short phone.
+    Column(Modifier.verticalScroll(rememberScrollState()).heightIn(min = maxHeight), verticalArrangement = Arrangement.SpaceBetween) {
+        Column {
+            HeaderBlock { Text("Play", color = C.OnHeader, fontWeight = FontWeight.Bold, fontSize = 30.sp) }
+            // On its side: who plays on the left; format and Start on the right.
+            if (isSideways()) Row { Column(Modifier.weight(1f)) { players() }; Column(Modifier.weight(1f).padding(top = 8.dp)) { start() } } else players()
         }
+        if (!isSideways()) Box(Modifier.padding(top = 16.dp, bottom = 8.dp)) { start() }
+    }
     }
     PickerOverlay(vm, pick, my, opp, onPicked = { p, l -> if (p == Pick.MINE) { my = l; deckId = null } else opp = l }, onClose = { pick = null })
-    if (pickingDeck) DeckPicker(vm, onDeck = { d -> deckId = d.id; my = legendNameOf(d); pickingDeck = false }, onJustLegend = { pickingDeck = false; pick = Pick.MINE }, onClose = { pickingDeck = false })
+    Sheet(pickingDeck.takeIf { it }) {
+        DeckPicker(vm, onDeck = { d -> deckId = d.id; my = legendNameOf(d); pickingDeck = false }, onJustLegend = { pickingDeck = false; pick = Pick.MINE }, onClose = { pickingDeck = false })
+    }
     }
 }
 
@@ -234,7 +212,7 @@ fun LogMatchScreen(vm: MainViewModel) {
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding()) {
         HeaderBlock(onBack = { vm.back() }) {
-            Text("Log a match", color = Color.White, fontWeight = FontWeight.Black, fontSize = 30.sp)
+            Text("Log a match", color = C.OnHeader, fontWeight = FontWeight.Bold, fontSize = 30.sp)
         }
         val fields: @Composable ColumnScope.() -> Unit = {
             MatchFields(format, { format = it }, my, deck, decks.isNotEmpty(), { pickingDeck = true }, opp, { pick = it }) { p ->
@@ -247,11 +225,11 @@ fun LogMatchScreen(vm: MainViewModel) {
             val rows = (1..format.maxGames).filter { n -> n == 1 || (chosen.size >= n - 1 && !MatchRules.validLog(format, chosen.take(n - 1))) }
             rows.forEach { n ->
                 val i = n - 1
-                Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.Card).padding(12.dp)) {
-                    Text("GAME $n", style = Caps, color = C.Ink)
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().block(14.dp).padding(12.dp)) {
+                    Text("Game $n", style = Label, color = C.Ink)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
                         listOf(Outcome.WIN to "Won", Outcome.LOSS to "Lost", Outcome.DRAW to "Draw").forEach { (o, label) ->
-                            ResultPick(label, C.outcome(o), results[i] == o, Modifier.weight(1f)) {
+                            ResultPick(label, o, results[i] == o, Modifier.weight(1f)) {
                                 results[i] = o
                                 for (j in i + 1 until 3) if (MatchRules.validLog(format, results.take(i + 1).filterNotNull())) results[j] = null
                             }
@@ -265,8 +243,8 @@ fun LogMatchScreen(vm: MainViewModel) {
                 }
             }
             Spacer(Modifier.height(16.dp))
-            Box(Modifier.padding(horizontal = 20.dp)) {
-                BigButton("SAVE", if (valid) C.Solid else C.Track, if (valid) C.OnSolid else C.Muted) {
+            Box(Modifier.padding(horizontal = 16.dp)) {
+                BigButton("Save", if (valid) C.Solid else C.Track, if (valid) C.OnSolid else C.Muted) {
                     if (valid) vm.logMatch(MatchSetup(format, my, opp, deck?.id), chosen, firsts.take(chosen.size))
                 }
             }
@@ -276,14 +254,16 @@ fun LogMatchScreen(vm: MainViewModel) {
         else { fields(); games() }
     }
     PickerOverlay(vm, pick, my, opp, onPicked = { p, l -> if (p == Pick.MINE) { my = l; deckId = null } else opp = l }, onClose = { pick = null })
-    if (pickingDeck) DeckPicker(vm, onDeck = { d -> deckId = d.id; my = legendNameOf(d); pickingDeck = false }, onJustLegend = { pickingDeck = false; pick = Pick.MINE }, onClose = { pickingDeck = false })
+    Sheet(pickingDeck.takeIf { it }) {
+        DeckPicker(vm, onDeck = { d -> deckId = d.id; my = legendNameOf(d); pickingDeck = false }, onJustLegend = { pickingDeck = false; pick = Pick.MINE }, onClose = { pickingDeck = false })
+    }
     }
 }
 
 @Composable
-private fun ResultPick(label: String, color: Color, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun ResultPick(label: String, outcome: Outcome, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Box(
-        modifier.height(40.dp).clip(RoundedCornerShape(12.dp)).background(if (selected) color else C.Soft).clickable(onClick = onClick),
+        modifier.height(40.dp).clip(RoundedCornerShape(12.dp)).background(if (selected) C.outcomeBadge(outcome) else C.Soft).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Text(label, fontWeight = FontWeight.ExtraBold, color = if (selected) C.Black else C.Ink) }
+    ) { Text(label, fontWeight = FontWeight.SemiBold, color = if (selected) Color.White else C.Ink) }
 }

@@ -74,11 +74,11 @@ fun PriceChart(history: PriceHistory, range: PriceRange, onRange: (PriceRange) -
                         (if (d > 0) C.Green else if (d < 0) C.Red else C.Muted)
                 }
             }
-            Text(text, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = color, modifier = Modifier.weight(1f).semantics { contentDescription = "Price change $text" })
+            Text(text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = color, modifier = Modifier.weight(1f).semantics { contentDescription = "Price change $text" })
             PriceRange.entries.forEach { r ->
                 val on = r == range
                 Text(
-                    r.label, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp, color = if (on) C.OnSolid else C.Muted,
+                    r.label, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = if (on) C.OnSolid else C.Muted,
                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (on) C.Solid else Color.Transparent)
                         .clickable { onRange(r) }.semantics { contentDescription = "Range ${r.label}"; selected = on }
                         .padding(horizontal = 9.dp, vertical = 5.dp),

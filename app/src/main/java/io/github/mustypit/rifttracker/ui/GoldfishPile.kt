@@ -67,7 +67,7 @@ import io.github.mustypit.rifttracker.game.Zone
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-/** The "+ 1 MORE" tile's key among the pieces. */
+/** The "+ 1 more" tile's key among the pieces. */
 internal const val MORE = "more"
 private val PILE_PANEL = Color(0xFF242629)
 
@@ -75,7 +75,7 @@ private val PILE_PANEL = Color(0xFF242629)
  * The trash or exile, [open] to look through (owner-approved mockup): a panel over the board and the hand, everything
  * else dimmed but the pile it came from, with the pile's cards three across, the newest first. They fly out of the
  * pile and back. Tap a card to see it large, hold it for its menu; it stays open until a tap outside, or the pile is empty.
- * The deck opens the same way to predict: the [predicted] cards on top of it, in order, and "+ 1 MORE" for the next.
+ * The deck opens the same way to predict: the [predicted] cards on top of it, in order, and "+ 1 more" for the next.
  */
 @Composable
 internal fun PileView(
@@ -105,7 +105,7 @@ internal fun PileView(
                     else Box(Modifier.fillMaxSize().padding(bottom = 6.dp).border(1.5.dp, ZoneLabel, RoundedCornerShape(6.dp)))
                     RollingNumber(g.of(open).size, Modifier.align(Alignment.BottomCenter).clip(RoundedCornerShape(9.dp)).background(Color.Black)
                         .border(1.5.dp, Color(0xFF333333), RoundedCornerShape(9.dp)).padding(horizontal = 8.dp)) {
-                        Text("$it", color = Color.White, fontWeight = FontWeight.Black, fontSize = 13.sp, lineHeight = 17.sp)
+                        Text("$it", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 17.sp)
                     }
                 }
             }
@@ -120,7 +120,7 @@ internal fun PileView(
         val shape = RoundedCornerShape(16.dp)
         Box(Modifier.align(Alignment.BottomStart).padding(start = frame.left, bottom = frame.bottom).size(width, height).graphicsLayer { alpha = dim }
             .shadow(18.dp, shape).background(PILE_PANEL, shape).pointerInput(Unit) { detectTapGestures { } }) {
-            Text(name.uppercase(), style = Caps.copy(fontSize = 10.sp, letterSpacing = 0.8.sp), color = Color(0xFFA9AEB3), modifier = Modifier.align(Alignment.TopCenter).padding(top = 7.dp))
+            Text(name, style = Label.copy(fontSize = 10.sp, letterSpacing = 0.8.sp), color = Color(0xFFA9AEB3), modifier = Modifier.align(Alignment.TopCenter).padding(top = 7.dp))
         }
         if (open != null) key(open) {
             val scroll = rememberScrollState()
@@ -145,7 +145,7 @@ internal fun PileView(
                             .clip(RoundedCornerShape(7.dp)).background(Color(0xFF34373B)).clickable(interactionSource = source, indication = null, onClick = onMore)
                             .semantics { contentDescription = "1 more" }, verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(Icons.Default.Add, null, tint = Color.White, modifier = Modifier.size(30.dp))
-                            Text("1 MORE", color = Color.White, fontWeight = FontWeight.Black, fontSize = 12.sp, letterSpacing = 0.6.sp)
+                            Text("1 more", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 0.6.sp)
                         }
                     }
                 }, Modifier.fillMaxWidth()) { ms, c ->

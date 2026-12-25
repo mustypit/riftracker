@@ -1,5 +1,13 @@
 package io.github.mustypit.rifttracker.ui
 
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -33,25 +41,31 @@ data class Palette(
     /** Strong fill for primary buttons and selected segments/chips, and the text on it. */
     val solid: Color,
     val onSolid: Color,
-    /** Header blocks at the top of screens, and their text. */
+    /** The top of screens (the same as the paper: no header blocks), and its text. */
     val header: Color,
     val onHeader: Color,
     val drawGrey: Color,
+    /** Green and red as text: complete counts, wins, problems. */
+    val good: Color,
+    val bad: Color,
+    /** The selected part of a segmented control. */
+    val selected: Color,
 )
 
 private val LightPalette = Palette(
-    paper = Color(0xFFF6F4F0), card = Color.White, ink = Color(0xFF111111), muted = Color(0xFF6B6B6B),
-    line = Color(0xFFE4E0DA), track = Color(0xFFE6E1DA), soft = Color(0xFFF0ECE6),
-    solid = Color(0xFF111111), onSolid = Color.White, header = Color(0xFF111111), onHeader = Color.White,
-    drawGrey = Color(0xFFBDB8B0),
+    paper = Color.White, card = Color.White, ink = Color(0xFF111111), muted = Color(0xFF666666),
+    line = Color(0xFFE6E6E6), track = Color(0xFFF0F0F0), soft = Color(0xFFF0F0F0),
+    solid = Color(0xFF111111), onSolid = Color.White, header = Color.White, onHeader = Color(0xFF111111),
+    drawGrey = Color(0xFFB4B6BA), good = Color(0xFF1F7A40), bad = Color(0xFFC2352A), selected = Color.White,
 )
 
 /** Graphite: neutral dark grey, no tint (the owner's pick; the first warm dark felt yellowish). */
 private val DarkPalette = Palette(
-    paper = Color(0xFF121314), card = Color(0xFF1D1E20), ink = Color(0xFFEEEFF1), muted = Color(0xFF9C9EA3),
-    line = Color(0xFF2F3134), track = Color(0xFF26282B), soft = Color(0xFF242629),
-    solid = Color(0xFFEEEFF1), onSolid = Color(0xFF111111), header = Color(0xFF000000), onHeader = Color.White,
-    drawGrey = Color(0xFF6F7277),
+    paper = Color(0xFF121314), card = Color(0xFF1D1E20), ink = Color(0xFFF2F2F2), muted = Color(0xFFA6A8AC),
+    line = Color(0xFF303236), track = Color(0xFF2A2C2F), soft = Color(0xFF2A2C2F),
+    // The strong fill is the owner's accent in the dark (see [C.use]).
+    solid = Color(0xFFF2F2F2), onSolid = Color(0xFF111111), header = Color(0xFF121314), onHeader = Color(0xFFF2F2F2),
+    drawGrey = Color(0xFF6F7277), good = Color(0xFF5CC67E), bad = Color(0xFFFF7F71), selected = Color(0xFF3A3C40),
 )
 
 /**
@@ -89,8 +103,27 @@ object Accents {
     fun inkOn(c: Color): Color = Color(0xFF111111).let { dark -> if (contrast(c, dark) >= contrast(c, Color.White)) dark else Color.White }
 }
 
+/** The role colours together with the accent: everything that changes with the theme. */
+data class AppLook(val palette: Palette, val accent: Color)
+
+private fun lookOf(dark: Boolean, accent: Color) =
+    AppLook(if (dark) DarkPalette.copy(solid = accent, onSolid = Accents.inkOn(accent)) else LightPalette, accent)
+
+private fun lerp(a: AppLook, b: AppLook, t: Float): AppLook {
+    val p = a.palette; val q = b.palette
+    return AppLook(
+        Palette(
+            lerp(p.paper, q.paper, t), lerp(p.card, q.card, t), lerp(p.ink, q.ink, t), lerp(p.muted, q.muted, t), lerp(p.line, q.line, t),
+            lerp(p.track, q.track, t), lerp(p.soft, q.soft, t), lerp(p.solid, q.solid, t), lerp(p.onSolid, q.onSolid, t), lerp(p.header, q.header, t),
+            lerp(p.onHeader, q.onHeader, t), lerp(p.drawGrey, q.drawGrey, t), lerp(p.good, q.good, t), lerp(p.bad, q.bad, t), lerp(p.selected, q.selected, t),
+        ),
+        lerp(a.accent, b.accent, t),
+    )
+}
+
 /**
- * "Bold blocks": two loud player colours, black bars, accent highlights (yellow by default), heavy type.
+ * "Light" (owner's pick, Dec 2026): white paper (graphite in the dark), hairlines instead of blocks, medium weights, sentence
+ * case; the legends' and cards' art brings the colour. The accent marks filters and counts, and in the dark every strong fill.
  * Role colours follow the current palette (set by [RiftTheme]); the fixed colours never change.
  */
 object C {
@@ -124,14 +157,23 @@ object C {
     val Header get() = palette.header
     val OnHeader get() = palette.onHeader
     val DrawGrey get() = palette.drawGrey
+    val Good get() = palette.good
+    val Bad get() = palette.bad
+    val Selected get() = palette.selected
+    var dark = false
+        private set
 
-    fun use(dark: Boolean, accent: Color = accentColor) {
-        palette = if (dark) DarkPalette else LightPalette
-        accentColor = accent
+    fun use(dark: Boolean, look: AppLook) {
+        this.dark = dark
+        palette = look.palette
+        accentColor = look.accent
     }
 
     fun side(s: Side) = if (s == Side.ME) Green else Red
     fun outcome(o: Outcome) = when (o) { Outcome.WIN -> Green; Outcome.LOSS -> Red; Outcome.DRAW -> DrawGrey }
+
+    /** Behind a white W, L or D, and behind white text on the buttons that delete something. */
+    fun outcomeBadge(o: Outcome?) = when (o) { Outcome.WIN -> Color(0xFF2B8A4B); Outcome.LOSS -> Color(0xFFCC3B2F); else -> Color(0xFF73767D) }
 }
 
 private fun scheme(p: Palette, dark: Boolean) = (if (dark) darkColorScheme() else lightColorScheme()).copy(
@@ -149,21 +191,24 @@ private fun scheme(p: Palette, dark: Boolean) = (if (dark) darkColorScheme() els
 
 private val base = Typography()
 private val type = Typography(
-    displayLarge = base.displayLarge.copy(fontWeight = FontWeight.Black),
-    headlineLarge = base.headlineLarge.copy(fontWeight = FontWeight.Black),
-    headlineMedium = base.headlineMedium.copy(fontWeight = FontWeight.Black),
-    titleLarge = base.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+    displayLarge = base.displayLarge.copy(fontWeight = FontWeight.Bold),
+    headlineLarge = base.headlineLarge.copy(fontWeight = FontWeight.Bold),
+    headlineMedium = base.headlineMedium.copy(fontWeight = FontWeight.Bold),
+    titleLarge = base.titleLarge.copy(fontWeight = FontWeight.SemiBold),
     titleMedium = base.titleMedium.copy(fontWeight = FontWeight.Bold),
-    labelLarge = base.labelLarge.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = 0.6.sp),
+    labelLarge = base.labelLarge.copy(fontWeight = FontWeight.SemiBold),
 )
 
-/** Small all-caps label used across screens. */
-val Caps = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp)
+/** The small label over a group of things. */
+val Label = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium)
 
-/** Follows the phone's light/dark setting. */
+/** Follows the phone's light/dark setting. A new theme or accent fades in over the old colours. */
 @Composable
 fun RiftTheme(dark: Boolean = isSystemInDarkTheme(), accent: Color = Accents.DEFAULT, content: @Composable () -> Unit) {
-    C.use(dark, accent)
+    val target = lookOf(dark, accent)
+    var look by remember { mutableStateOf(target) }
+    LaunchedEffect(target) { val from = look; if (from != target) animate(0f, 1f, animationSpec = tween(280)) { t, _ -> look = lerp(from, target, t) } }
+    C.use(dark, look)
     MaterialTheme(colorScheme = scheme(C.palette, dark), typography = type) {
         // Text and icons without their own colour use the theme's ink (no Scaffold/Surface sets it).
         CompositionLocalProvider(LocalContentColor provides C.Ink, content = content)

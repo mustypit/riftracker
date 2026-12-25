@@ -156,7 +156,7 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   allowed ones when adding). `RulesText.parse` splits OpenRift markup `[Keyword]`, `_(reminder)_`, `:rb_…:` into
   words and symbols. Data: `assets/cards/cards.json` + `assets/cards/<slug>.webp` (whole card, 400 px,
   ~31 MB for ~1,100 cards; the importer writes them, each card's newest standard printing).
-  `ui/CardsScreen.kt` (owner-approved mockups): search field in the black header, no count header and
+  `ui/CardsScreen.kt` (owner-approved mockups): search field in the header, no count header and
   no set dividers; domain and type chips; active filters as yellow removable tokens + "+ Filters";
   "N cards" + sort (Energy/Name/Set); one flat 3-column grid (battlefields full width). Filter sheet is
   an in-screen overlay (not a dialog: Robolectric quirk with text fields): a **row of numbers** for
@@ -335,7 +335,7 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
 - **Sideways** (every screen but the counter has a layout for the phone on its side, Dec 2026; the choices marked *guess* are Claude's, not the
   owner's): `ui/Sideways.kt`: `isSideways()` (the configuration's orientation) picks the layout inside each screen, built from
   the same pieces as upright. `Modifier.sidewaysRoom()` in `AppShell` keeps the screens clear of the camera and side navigation
-  buttons (black beside the camera, `C.Paper` under the buttons) and puts a black strip behind the white clock, so panes don't deal with insets.
+  buttons (black beside the camera, `C.Paper` under the buttons) and puts a strip behind the clock, so panes don't deal with insets.
   Tabs: a rail down the left (`TabRail`). `HeaderBlock` is low, back beside the title; `pane = true` keeps its upright form as
   a `SIDE_PANE` (300 dp) down the left. *Guess*: what stays put is on the left, what scrolls on the right: Matches (record, tabs,
   period), match and legend pages, Cards (search and filters), deck page (art, tabs, views), card page (whole card). Adding
@@ -379,16 +379,20 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   confirmation (abandon match, delete match, delete deck); `ui/CardViews.kt`: card pictures (`CardImage`,
   thumbs, `CardArt` cache), printed symbols, rules text, `BannedTag`, `PrintingCarousel`. Fixed colours
   live in `C` (`Theme.kt`): `C.Panel` for dark floating panels (menus, deck tray), `C.Stage` behind legend art.
-- `ui/`: Compose, look "bold blocks" (`Theme.kt`: black bars, the owner's accent colour for highlights; green `C.Green` #3FAE63 = you and wins,
-  red `C.Red` #E2483A = opponent and losses: the Calm/Fury card colours, chosen by the owner). The counter uses design **B** (chosen from measured mockups): each half
+- `ui/`: Compose, look **"Light"** (owner's pick after three rounds of mockups, Dec 2026; replaced the "bold blocks" with black bars):
+  white paper (Graphite in the dark), no header blocks, hairlines instead of blocks, medium weights, sentence case, 16 dp margins; the
+  legends' and cards' art brings the colour. Shared: `Modifier.block()` (a hairline card), `Label` (small text over a group). In the
+  dark every strong fill (`C.Solid`) is the accent. Green `C.Green` #3FAE63 = you and wins, red `C.Red` #E2483A = opponent and losses
+  (`C.Good/Bad` as text, `C.outcomeBadge` behind white letters). The counter (owner's pick "C", Dec 2026): each half
   shows the legend's art with a dark radial veil, strongest behind the score, white digits, no name
-  label, and three round icon-only point buttons (flag = conquer, shield = hold, spark = ability;
-  `RiftIcons.kt`) filled with the legend's first domain colour. No −1 button and no pips under the
-  score: a **side track** on the outer edge (design "C": slim glowing bar in the legend's two domain
+  label, and three round point buttons (flag = conquer, shield = hold, spark = ability; `RiftIcons.kt`): dark glass over the art
+  **blurred** behind them (`softened`, drawn only inside the circles and following each button as it's pressed or fades: `PointGlass`),
+  a 3 dp ring in the legend's first domain colour and the icon in a brighter tint of it, labels on a soft dark gradient. No −1 button and no pips under the
+  score: a **side track** on the outer edge (design "C": slim bar in the legend's two domain
   colours, filling smoothly, with each point's icon floating beside it) shows how each point was
   scored (`GameRules.scoredKinds`); **tapping a filled cell removes that point** (`GameRules.removePoint`,
-  undo via the middle or the Undo button: `restorePoint`), and **tapping a score takes a point off**, after which the middle
-  reads "−1 · UNDO" for 4 s (`GameRules.recentCorrection`). Without art: dark background washed with the two
+  undo: `restorePoint`), and **tapping a score takes a point off**. Nothing is written about it in the middle (owner removed
+  "−1 · UNDO"); the undo arrow puts it back. Without art: dark background washed with the two
   domain colours; without domains: the seat colour. Text on coloured buttons picks dark/white by
   luminance. Raw art behind the score failed the readability check (32% of pixels under 3:1); keep
   the veil. `MainViewModel` holds navigation (tab + screen stack), the running match and actions.
@@ -418,8 +422,10 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   100,000 rolls) and that every throw ends flat with the drawn number up; `AppTest.highRollFrames`
   records `anim/roll_*`. Rejected: tumbling digits with a glow (owner didn't like it), flat 2D d6.
 - No rules nagging: the owner removed the "winning point by conquering?" check (players know the
-  rules). After a match, SAVE MATCH returns to Play (prefilled for a rematch); no review
-  screen pops up: matches are reviewed from the Matches tab.
+  rules). **End of a match**: no card; the loser's half dims, the point buttons leave and "Save match" takes their place in your half. The
+  undo arrow still works and takes the winning point back (owner: points get given by mistake), and **nothing may pop** when it does:
+  everything on the counter that comes or goes fades. Between games of a best of 3 the card stays (result, who goes first, battlefields).
+  Saving (also an abandoned match) shows Matches, where the match arrives (`MainViewModel.justSaved`); Play stays prefilled for a rematch.
 - **Tabs**: Play · Matches · Cards · Decks · Settings. Matches holds the history and the stats
   (History · Legends · Against · Fields), all filtered by the same period chips. A screen opened on
   top slides in over the one behind (which eases back and dims), over the tab bar; going back reverses
@@ -432,9 +438,10 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
 - **Middle seam** (`MiddleSeam`, Dec 2026, owner's pick "A" of three mockups; replaced the floating capsule, which got
   so wide with its undo message that it covered the XP handles): no box, a thin line on the seam with each player's
   time and game dots (best of 3, in their legend's first domain colour, filled per game won) facing them; undo and ⋮
-  as bare icons beside it (44 dp to tap). After a tap on a score, both sides read "−1 · UNDO" (same width, no name).
+  as bare icons beside it (44 dp to tap). The undo arrow, tapped, follows itself (owner):
+  from its tail round the bend, a little past its place and back (`undoArrow`).
   `seamShade` darkens the art behind it, over the dice too (the winner's half turns bright), but stays under the
-  score digits and XP handles. The dice roll under it. Point buttons carry their label underneath (CONQUER · HOLD · ABILITY).
+  score digits and XP handles. The dice roll under it. Point buttons carry their label underneath (Conquer · Hold · Ability).
 - **Match menu** (the ⋮ in the middle; owner: the stock white dropdown looked off on the table): `MatchMenu`, a dark
   panel dropping into the owner's half, icon rows Draw game · Abandon match (red) · Settings.
   **Abandon** asks (`AbandonPrompt`, title + "n games finished"): SAVE MATCH keeps it (`MatchRules.abandon`:
@@ -455,13 +462,13 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   (`assets/battlefields/<id>.jpg` + `battlefields.json`, art = the band between the upside-down text
   and the name on the landscape card); no built-in list. Points are not tagged to battlefields.
 - **Accent** (Settings → Accent, owner's pick "1", like X's display settings): a slice of the real app
-  (match row, filter tokens, tab bar) that recolours as you tap, eight pastel presets spread around
+  (match row, filter tokens) that recolours as you tap, eight pastel presets spread around
   the wheel (Butter default · Apricot · Blush · Orchid · Lavender · Periwinkle · Sky · Pearl; no red
   or green, those mean opponent/you; each tested: black text ≥ 9:1, on the black header ≥ 10:1), and
   "+" for a custom hue at the same pastel saturation/lightness (the slider shows only then). **No
   explanatory or warning text** (owner: users judge readability themselves; customisation is a last
   resort). Stored as ARGB in `SettingsStore`. `C.Accent` / `C.OnAccent` replace yellow everywhere
-  (tab pill, filter tokens, tab underlines, lead-change outlines, header accents). Rejected: a plain
+  (filter tokens, counts, tab underlines, lead-change outlines; in the dark also buttons and selections). Rejected: a plain
   row of saturated circles, named preview tiles, domain emblems, follow-my-legend, a slider with a
   readability check.
 - **Dark palette** is Graphite (neutral grey: paper #121314, cards #1D1E20), owner's pick; the
@@ -470,14 +477,15 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   Track/Soft/Solid/OnSolid/Header`), each with a light and a dark value; `C.Black`, green and red are fixed;
   the accent is the owner's pick. Use the roles in new UI, never `Color.White`/hex for surfaces or text.
   `AppDarkTest` reruns every UI flow in dark mode (screenshots `dark_*.png`).
-- **System bars** (`MainActivity`): the headers are black in both themes, so the status bar icons are always white; the
-  navigation bar follows the app's theme. The tab bar's height is consumed as an inset, so `imePadding()` on a tab's
+- **System bars** (`MainActivity`): the clock and the navigation bar follow the app's theme; a screen with art or a dark stage under the
+  clock asks for white icons with `StatusIcons.Wish` (deck page, sample hand, goldfish). The tab bar's height is consumed as an inset, so `imePadding()` on a tab's
   screen leaves the right room for the keyboard.
 - The counter and goldfishing are full screen (`ui/FullScreen.kt`): system bars hidden (swipe to show), art edge to edge. They're
   hidden again whenever the window gets the focus: Android 9 forgot it when the phone was turned (found on the emulator).
 - Play tab icon: solid crossed swords with points, guards, grips and pommels (`RiftIcons.CrossedSwords`,
   owner's pick "1" after stick swords, d20, cards, shield and text-only tabs were tried), one even-odd path
   generated by `design/icon/play_swords.py` (the back sword is cut where the front one crosses).
+  They cross low and steep (owner, Dec 2026: at 12, 9.9 and 40.5° from upright). The tab bar has no pill: the open tab is just darker.
 - Next: deck versions. Deferred: XP/levels. Not wanted: 4-player boards, a rules
   engine. A separate desktop project ("Riftbound Table", play against Claude through the owner's
   Claude Code login) was handed off to its own session; it reuses `game/` from here.
@@ -495,13 +503,19 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
   shrinks it so it never covers the buttons (`AppTest.pointButtonsOnASmallPhone`, 360×720 dp: every tap scores);
   on a Pixel 7 the owner's score position and size are unchanged. For layout changes, ask the
   owner to edit and save there, then read the doc.
-- **Motion** (`Motion.kt`, all short): the score rolls like a wheel (`RollingNumber`: up = old
-  number down and out, new from the top; down = the reverse); a scored point's icon pops onto the
-  side track with a burst ring (not on reopen); point and big buttons squish when pressed
-  (`squishWhenPressed`); screens slide in over the one behind, root tabs crossfade (`screenTransition`
-  in `AppShell`), tabs inside a screen slide (`tabSlide`); score-chart rows draw in top to bottom (`rowReveal`); win rates count up
-  (`countUpPercent`). `AppTest.pointPopAnimationFrames` / `screenAnimationFrames` record frames to
-  `app/screenshots/anim/` (paused `mainClock`, 20 ms steps): turn them into a GIF to show the owner.
+- **Motion** (`Motion.kt`, all short; settled with the owner on a playable page, Dec 2026):
+  **A match starts and leaves** (`TableMotion`): the counter is a layer over the screens; your half slides up from the bottom, the
+  opponent's down from the top, they meet, then the seam snaps in by opacity. Leaving is the reverse. Opening the app mid-match shows it at once.
+  Rejected: legend pictures growing or flying into place, icons flying to the side track.
+  **Scoring**: the score rolls like a wheel (`RollingNumber`), the point's icon pops onto the side track with a burst ring, buttons squish
+  (`squishWhenPressed`); a point taken off shrinks away and the ones above slide down (`TrackPoints`).
+  **Screens**: a deeper one slides in over the one behind, tabs move a little towards the new tab (`screenTransition`), tabs inside a screen
+  slide (`tabSlide`), pickers come up from the bottom (`Sheet`). **Cards**: a card's page grows out of the picture tapped and back into it
+  (`ui/CardFlight.kt`, drawn by hand rather than with shared elements, which would lay out the whole app twice); filtering glides cards to their places
+  (`animateItem`), a deck's views too (`DeckCards`, shared bounds). **Lists**: rows rise in when a page opens, not when it's gone back to
+  (`rise`, `LocalArriving`); numbers roll or count up. A new theme or accent fades over the old one (`AppLook`).
+  Frames to look at: `AppTest.tableAnimationFrames`, `cardAnimationFrames`, `pointPopAnimationFrames`, `screenAnimationFrames` →
+  `app/screenshots/anim/` (paused `mainClock`).
 - **App icon** (owner's pick "Royal Ruby", Nov 2026; replaced the golden rune, kept in `design/icon/rune/`):
   three fanned gold cards (owner's Houdini model: LoR-style chamfered frames, ruby in a setting at the top)
   with a glowing gold vortex on the centre card, rendered in Blender Cycles. The logo's caps are metal and only

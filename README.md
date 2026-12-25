@@ -7,7 +7,7 @@ match, browse the cards and build decks. Not affiliated with Riot Games.
 
 - **At the table:** the phone lies between you, each half facing its player with the legend's art.
   Tap Conquer, Hold or Ability to score; first to 8, best of 1 or best of 3. Tap a score to take a
-  point off, undo anything, see how each point was scored on the side track. A 3D d20 roll decides
+  point off, undo anything (the winning point too), see how each point was scored on the side track. A 3D d20 roll decides
   who goes first. The middle shows each player their games won and the time, the
   right way up for both. Battlefields and XP per game, and the screen stays on. Picking legends or a
   deck is optional: just press Start.
@@ -36,7 +36,7 @@ match, browse the cards and build decks. Not affiliated with Riot Games.
 - **Backup:** save every match, deck and the cards you own to a file (Settings → Backup) and restore them on any phone. Restoring only
   adds what's missing; a damaged file is refused and changes nothing.
 - The other screens work with the phone upright or on its side, and turning it keeps your place; scoring stays upright.
-- Light and dark themes, your choice of accent colour, smooth sliding screens.
+- Light and dark themes, your choice of accent colour, smooth animations.
 - No ads, no account, no tracking: your matches, decks and collection stay on your phone, and the camera is
   only used by the scanner, which keeps and sends no pictures. The app goes online
   only to fetch card data, pictures and prices from OpenRift. (If your phone's own Google backup is on,

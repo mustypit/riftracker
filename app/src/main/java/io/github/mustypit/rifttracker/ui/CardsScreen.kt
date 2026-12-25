@@ -138,7 +138,7 @@ private fun CountBadge(n: Int, where: String = "in deck", modifier: Modifier = M
         if (n != last) { last = n; scale.snapTo(1.45f); scale.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = 600f)) }
     }
     if (n > 0) Text(
-        "$n×", color = C.OnAccent, fontWeight = FontWeight.Black, fontSize = 13.sp,
+        "$n×", color = C.OnAccent, fontWeight = FontWeight.Bold, fontSize = 13.sp,
         modifier = modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value }.clip(RoundedCornerShape(9.dp))
             .background(C.Accent).padding(horizontal = 7.dp, vertical = 2.dp).semantics { contentDescription = "$n $where" },
     )
@@ -148,7 +148,7 @@ private fun CountBadge(n: Int, where: String = "in deck", modifier: Modifier = M
 @Composable
 private fun BoardBadge(n: Int, letter: String, name: String, color: Color) {
     if (n > 0) Text(
-        "$n $letter", color = color, fontWeight = FontWeight.Black, fontSize = 12.sp,
+        "$n $letter", color = color, fontWeight = FontWeight.Bold, fontSize = 12.sp,
         modifier = Modifier.clip(RoundedCornerShape(9.dp)).background(C.Paper).border(1.5.dp, color, RoundedCornerShape(9.dp))
             .padding(horizontal = 6.dp, vertical = 1.dp).semantics { contentDescription = "$n in $name" },
     )
@@ -231,12 +231,12 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
     val searchBlock: @Composable () -> Unit = {
         HeaderBlock(onBack = deck?.let { { vm.back() } }) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RiftTextField("Search cards", q.text, { t -> update { it.copy(text = t) } }, Modifier.weight(1f), onHeader = true, clearable = true)
+                RiftTextField("Search cards", q.text, { t -> update { it.copy(text = t) } }, Modifier.weight(1f), clearable = true)
                 if (deck == null) HeaderButton(RiftIcons.Scan, "Scan cards") { vm.push(Screen.Scan) }
             }
             FilterSuggestions(suggestions) { search.value = it }
         }
-        if (deck == null) Segmented(CardsView.entries, view, { it.name }, { vm.cardsView.value = it }, Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp))
+        if (deck == null) Segmented(CardsView.entries, view, { it.name }, { vm.cardsView.value = it }, Modifier.padding(horizontal = 16.dp))
         if (owning) CollectionSummary(collection, q.sets, onSet = { s -> update { it.copy(sets = if (s in it.sets) it.sets - s else it.sets + s) } })
     }
     val controls: @Composable () -> Unit = {
@@ -246,9 +246,9 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
                     val on = d in q.domains
                     val usable = deck == null || d in deckDomains
                     Box(
-                        Modifier.weight(1f).height(38.dp).graphicsLayer { alpha = if (usable) 1f else 0.25f }.clip(RoundedCornerShape(12.dp))
+                        Modifier.weight(1f).height(36.dp).graphicsLayer { alpha = if (usable) 1f else 0.25f }.clip(RoundedCornerShape(10.dp))
                             .background(if (on) Color(d.argb) else C.Card)
-                            .border(1.5.dp, if (on) Color(d.argb) else C.Line, RoundedCornerShape(12.dp))
+                            .border(1.dp, if (on) Color(d.argb) else C.Line, RoundedCornerShape(10.dp))
                             .clickable(enabled = usable) { update { it.copy(domains = if (on) it.domains - d else it.domains + d) } }
                             .semantics { contentDescription = "${d.name.lowercase().replaceFirstChar { it.uppercase() }} filter" + if (on) " on" else "" },
                         contentAlignment = Alignment.Center,
@@ -262,16 +262,12 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
             // Active filters, each removable, then the way in to add more.
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 q.active().forEach { f -> FilterToken(f) { search.value = f.without } }
-                Text(
-                    "+ Filters", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = C.Ink,
-                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).border(1.5.dp, C.Line, RoundedCornerShape(10.dp))
-                        .clickable { filters.value = true }.padding(horizontal = 12.dp, vertical = 7.dp),
-                )
+                Chip("+ Filters") { filters.value = true }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${results.size} ${if (results.size == 1) "card" else "cards"}".uppercase(), style = Caps, color = C.Muted, modifier = Modifier.weight(1f))
+                RollingLine("${results.size} ${if (results.size == 1) "card" else "cards"}", Modifier.weight(1f)) { Text(it, style = Label, color = C.Muted) }
                 if (owning) Text(
-                    (if (missing) "Missing" else "Owned").uppercase() + " ⇄", style = Caps, color = C.Ink,
+                    (if (missing) "Missing" else "Owned") + " ⇄", style = Label, color = C.Ink,
                     modifier = Modifier.clickable { vm.showMissing.value = !missing }.semantics { contentDescription = if (missing) "Show owned" else "Show missing" }.padding(horizontal = 12.dp, vertical = 4.dp),
                 )
                 SortMenu(q.sort) { s -> update { it.copy(sort = s) } }
@@ -283,6 +279,7 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
         val screenHeight = maxHeight
         val trayHeight = with(density) { trayBounds.height.toDp() }
         if (pane) Column(Modifier.width(SIDE_PANE).fillMaxHeight().verticalScroll(rememberScrollState())) { searchBlock(); controls(); Spacer(Modifier.height(16.dp)) }
+        val flight by vm.cardFlight.collectAsState()
         LazyVerticalGrid(
             columns = if (sideways) GridCells.Adaptive(104.dp) else GridCells.Fixed(3), state = grid,
             modifier = Modifier.fillMaxSize().padding(
@@ -301,16 +298,19 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
             }
             items(results, key = { it.slug }, span = { GridItemSpan(if (!it.landscape) 1 else if (maxLineSpan < 4) maxLineSpan else maxLineSpan / 2) }) { c ->
                 var at by remember { mutableStateOf<LayoutCoordinates?>(null) }
-                Box(Modifier.onGloballyPositioned { at = it }.graphicsLayer { alpha = if (drag?.fromTray == false && drag?.card?.slug == c.slug) 0.4f else 1f }) {
+                val spot = rememberCardSpot(c.slug, if (deck != null) "add/${c.slug}" else if (owning) "owned/${c.slug}" else "library/${c.slug}")
+                val open = { vm.openCard(c.slug, spot.flight()) }
+                // Filtering and sorting: cards glide to their new places.
+                Box(Modifier.animateItem(tween(180, 60), tween(Motion.GLIDE_MS, easing = MotionEase), tween(120)).onGloballyPositioned { at = it }.graphicsLayer { alpha = if (drag?.fromTray == false && drag?.card?.slug == c.slug) 0.4f else 1f }) {
                     CardImage(
                         c, printing = if (owning) collection.shown(c) else null,
-                        modifier = Modifier.shadow(2.dp, RoundedCornerShape(7.dp))
+                        modifier = spot.modifier(flight).shadow(2.dp, RoundedCornerShape(7.dp))
                             .let { m ->
-                                if (deck == null) m.combinedClickable(onClick = { vm.push(Screen.CardDetail(c.slug)) }, onLongClick = { vm.push(Screen.CardDetail(c.slug)) })
+                                if (deck == null) m.combinedClickable(onClick = open, onLongClick = open)
                                 // Adding to a deck: tap adds; long press lifts it to drag onto the tray.
                                 else m.dragToTray(
                                     c.slug, toRoot = { p -> at?.localToRoot(p) ?: p },
-                                    onTap = { addToDeck(c) }, onOpen = { drag = null; vm.push(Screen.CardDetail(c.slug)) },
+                                    onTap = { addToDeck(c) }, onOpen = { drag = null; open() },
                                     onLift = { p -> drag = TrayDrag(c, fromTray = false); dragAt = p }, onMove = { p -> dragAt = p },
                                     onDrop = { drop() },
                                 )
@@ -334,7 +334,7 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
             DeckTray(
                 deck, board, onBoard = { vm.addBoard.value = it },
                 onAdd = { c -> vm.editDeck(deck.id) { DeckRules.add(it, board, c) } }, onRemove = { c -> vm.editDeck(deck.id) { DeckRules.remove(it, board, c) } },
-                onChampion = { c -> vm.editDeck(deck.id) { DeckRules.changeChampion(it, c) } }, onOpen = { vm.push(Screen.CardDetail(it.slug)) },
+                onChampion = { c -> vm.editDeck(deck.id) { DeckRules.changeChampion(it, c) } }, onOpen = { vm.openCard(it.slug) },
                 drag = drag, dropping = overTray, hoverBoard = overTab?.takeIf { it != board || drag?.fromTray == false },
                 scrollTo = if (overTray) drag?.card else lastAdded,
                 onDragStart = { d, p -> drag = d; dragAt = p }, onDragMove = { dragAt = it }, onDrop = { drop() },
@@ -357,7 +357,7 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
             ) {
                 CardImage(d.card, Modifier.fillMaxWidth().graphicsLayer { shadowElevation = 22.dp.toPx(); shape = RoundedCornerShape(9.dp); clip = true; alpha = if (out) 0.8f else 1f }, corner = 9.dp)
                 if (out) Text(
-                    "−1", color = Color.White, fontWeight = FontWeight.Black, fontSize = 16.sp,
+                    "−1", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp,
                     modifier = Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-8).dp).clip(RoundedCornerShape(10.dp)).background(C.Red).padding(horizontal = 8.dp, vertical = 2.dp)
                         .semantics { contentDescription = "Drop to take one out" },
                 )
@@ -370,7 +370,7 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
             Box(Modifier.shadow(10.dp)) {
                 HeaderBlock(onBack = deck?.let { { vm.back() } }) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        RiftTextField("Search cards", q.text, { t -> update { it.copy(text = t) } }, Modifier.weight(1f), onHeader = true, clearable = true)
+                        RiftTextField("Search cards", q.text, { t -> update { it.copy(text = t) } }, Modifier.weight(1f), clearable = true)
                         HeaderButton(RiftIcons.Sort, "Filters") { filters.value = true }
                     }
                     FilterSuggestions(suggestions) { search.value = it }
@@ -381,13 +381,13 @@ fun CardsScreen(vm: MainViewModel, modifier: Modifier = Modifier, deckId: Long? 
     }
 }
 
-/** A square icon button beside the search box on the black header. */
+/** A square icon button beside the search box. */
 @Composable
 private fun HeaderButton(icon: ImageVector, label: String, onClick: () -> Unit) {
     Box(
-        Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.12f)).clickable(onClick = onClick).semantics { contentDescription = label },
+        Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(C.Track).clickable(onClick = onClick).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(22.dp)) }
+    ) { Icon(icon, null, tint = C.Ink, modifier = Modifier.size(22.dp)) }
 }
 
 /** What the collection holds: different cards, copies and value, then how far each set is (tap: only that set). */
@@ -397,7 +397,7 @@ private fun CollectionSummary(collection: Collection, picked: Set<String>, onSet
     val value = remember(collection, LocalCardData.current) { collection.value() }
     Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
-            Text("${sets.sumOf { it.owned }}", fontWeight = FontWeight.Black, fontSize = 34.sp, color = C.Ink)
+            Text("${sets.sumOf { it.owned }}", fontWeight = FontWeight.Bold, fontSize = 34.sp, color = C.Ink)
             Text(" / ${sets.sumOf { it.total }}", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = C.Muted, modifier = Modifier.padding(bottom = 5.dp).weight(1f))
             Text(
                 listOfNotNull("${collection.copies} ${if (collection.copies == 1) "copy" else "copies"}", value?.let(Prices::format)).joinToString(" · "),
@@ -410,7 +410,7 @@ private fun CollectionSummary(collection: Collection, picked: Set<String>, onSet
                 Modifier.fillMaxWidth().clickable { onSet(s.set) }.semantics(mergeDescendants = true) { contentDescription = "${s.set}, ${s.owned} of ${s.total}" + if (on) ", on" else "" }.padding(vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(s.set, fontWeight = if (on) FontWeight.Black else FontWeight.Bold, fontSize = 13.sp, color = C.Ink, maxLines = 1, modifier = Modifier.width(116.dp))
+                Text(s.set, fontWeight = if (on) FontWeight.Bold else FontWeight.Bold, fontSize = 13.sp, color = C.Ink, maxLines = 1, modifier = Modifier.width(116.dp))
                 Box(Modifier.weight(1f).height(7.dp).clip(CircleShape).background(C.Track)) {
                     // At least a dot, so the first card shows.
                     if (s.owned > 0) Box(Modifier.fillMaxHeight().fillMaxWidth((s.owned.toFloat() / s.total).coerceAtLeast(0.035f)).clip(CircleShape).background(if (on) C.Accent else C.Solid))
@@ -435,14 +435,14 @@ private fun FilterSuggestions(shown: List<FilterSuggestion>, onPick: (CardQuery)
     Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         shown.forEach { s ->
             Row(
-                Modifier.clip(RoundedCornerShape(10.dp)).background(C.OnHeader.copy(alpha = 0.12f))
+                Modifier.clip(RoundedCornerShape(10.dp)).background(C.Track)
                     .clickable { onPick(s.next) }
                     .semantics(mergeDescendants = true) { contentDescription = "Filter ${s.label}" }
                     .padding(horizontal = 10.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text("+ ${s.label}", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = C.OnHeader)
-                Text("${s.count}", fontSize = 12.sp, color = C.OnHeader.copy(alpha = 0.55f))
+                Text("+ ${s.label}", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = C.OnHeader)
+                Text("${s.count}", fontSize = 12.sp, color = C.Muted)
             }
         }
     }
@@ -459,7 +459,7 @@ private fun NoCards(q: CardQuery, pool: List<Card>, onPick: (CardQuery) -> Unit)
         )).map { it to pool.count(Cards.matcher(it.without)) }.filter { it.second > 0 }.sortedByDescending { it.second }.take(4)
     }
     Column(Modifier.fillMaxWidth().padding(vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("No cards", fontWeight = FontWeight.Black, fontSize = 18.sp, color = C.Ink)
+        Text("No cards", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = C.Ink)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             drops.forEach { (f, n) -> CountChip("Drop ${f.label}", n) { onPick(f.without) } }
         }
@@ -484,7 +484,7 @@ private fun CountChip(text: String, count: Int, selected: Boolean = false, descr
 @Composable
 private fun FilterToken(f: ActiveFilter, onRemove: () -> Unit) {
     Row(
-        Modifier.clip(RoundedCornerShape(10.dp)).background(C.Accent).clickable(onClick = onRemove)
+        Modifier.height(36.dp).clip(RoundedCornerShape(10.dp)).background(C.Accent).clickable(onClick = onRemove)
             .semantics(mergeDescendants = true) { contentDescription = "Remove ${f.label}" }
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -494,8 +494,8 @@ private fun FilterToken(f: ActiveFilter, onRemove: () -> Unit) {
             Stat.MIGHT -> Icon(RiftSymbols.Might, null, tint = C.OnAccent, modifier = Modifier.size(16.dp))
             else -> StatIcon(f.stat, 16.dp)
         }
-        Text(f.label, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = C.OnAccent)
-        Text("×", fontWeight = FontWeight.Black, fontSize = 14.sp, color = C.OnAccent.copy(alpha = 0.55f))
+        Text(f.label, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = C.OnAccent)
+        Text("×", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = C.OnAccent.copy(alpha = 0.55f))
     }
 }
 
@@ -503,7 +503,7 @@ private fun FilterToken(f: ActiveFilter, onRemove: () -> Unit) {
 private fun SortMenu(sort: CardSort, onSort: (CardSort) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        Text("Sort: ${sort.label} ▾".uppercase(), style = Caps, color = C.Muted, modifier = Modifier.clickable { open = true }.padding(4.dp))
+        Text("${sort.label} ▾", style = Label, color = C.Muted, modifier = Modifier.clickable { open = true }.padding(4.dp))
         PickerMenu(open, { open = false }) {
             CardSort.entries.forEach { s -> PickerItem({ open = false; onSort(s) }, selected = s == sort) { Text(s.label) } }
         }
@@ -547,7 +547,7 @@ private fun FilterSheet(q: CardQuery, pool: List<Card>, update: ((CardQuery) -> 
                 contentAlignment = Alignment.Center,
             ) { Box(Modifier.size(40.dp, 5.dp).clip(RoundedCornerShape(3.dp)).background(C.Line)) }
             Row(Modifier.then(drag).padding(top = 4.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Filters", fontWeight = FontWeight.Black, fontSize = 20.sp, color = C.Ink, modifier = Modifier.weight(1f))
+                Text("Filters", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = C.Ink, modifier = Modifier.weight(1f))
                 Text("Clear all", fontWeight = FontWeight.Bold, color = C.Muted, modifier = Modifier.clickable {
                     update { CardQuery(text = it.text, domains = it.domains, type = it.type, sort = it.sort) }
                 })
@@ -579,7 +579,7 @@ private fun FilterSheet(q: CardQuery, pool: List<Card>, update: ((CardQuery) -> 
                 SheetTitle("Text")
                 RiftTextField("Rules text, e.g. draw 2", q.rulesText, { t -> update { it.copy(rulesText = t) } })
             }
-            Box(Modifier.padding(top = 12.dp)) { BigButton("SHOW $count ${if (count == 1) "CARD" else "CARDS"}", C.Solid, C.OnSolid, onClick = onClose) }
+            Box(Modifier.padding(top = 12.dp)) { BigButton("Show $count ${if (count == 1) "card" else "cards"}", C.Solid, C.OnSolid, onClick = onClose) }
         }
     }
 }
@@ -588,7 +588,7 @@ private fun FilterSheet(q: CardQuery, pool: List<Card>, update: ((CardQuery) -> 
 private fun SheetTitle(text: String, stat: Stat? = null) {
     Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (stat != null) StatIcon(stat, 18.dp)
-        Text(text, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = C.Ink)
+        Text(text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = C.Ink)
     }
 }
 
@@ -631,7 +631,7 @@ private fun NumberRow(stat: Stat, range: IntRange?, left: Set<Int>, onDone: () -
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    "$v" + if (v == stat.max) "+" else "", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp,
+                    "$v" + if (v == stat.max) "+" else "", fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
                     color = if (on) C.OnSolid else C.Ink.copy(alpha = if (v in left) 1f else 0.3f),
                 )
             }
@@ -662,7 +662,7 @@ private fun TagField(q: CardQuery, pool: List<Card>, update: ((CardQuery) -> Car
             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             q.tagFilters.forEach { f ->
-                Text("${f.name}  ×", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = C.OnSolid,
+                Text("${f.name}  ×", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = C.OnSolid,
                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(C.Solid).clickable { toggle(f) }.semantics { contentDescription = "Take out ${f.name}" }.padding(horizontal = 9.dp, vertical = 6.dp))
             }
             BasicTextField(
@@ -692,16 +692,19 @@ internal fun Modifier.fullBleed(side: Dp): Modifier = layout { m, c ->
 }
 
 @Composable
-fun CardDetailScreen(vm: MainViewModel, slug: String) {
+fun CardDetailScreen(vm: MainViewModel, slug: String, flight: FlightPage? = null) {
     val card = Cards.bySlug(slug) ?: return
     // The printing on show: tapping one in the carousel swaps it in place (same page).
     var picked by rememberSaveable(slug) { mutableStateOf<String?>(null) }
     val shown = card.printings.firstOrNull { it.imageId == picked } ?: card.printings.firstOrNull()
+    // Grown out of a picture, the page's parts rise in one after the other around it.
+    val entrance = rememberEntrance()
+    fun part(i: Int) = if (flight == null) Modifier else Modifier.rise(entrance, i + 2, 35)
     val details: @Composable () -> Unit = {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column {
+            Column(part(0)) {
                 if (card.banned) BannedTag(Modifier.padding(bottom = 6.dp), large = true)
-                Text(card.name, fontWeight = FontWeight.Black, fontSize = 26.sp, color = C.Ink)
+                Text(card.name, fontWeight = FontWeight.Bold, fontSize = 26.sp, color = C.Ink)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     card.domainList.forEach { Box(Modifier.size(10.dp).clip(CircleShape).background(Color(it.argb))) }
                     val kind = (if (card.isChampion) "Champion " + typeLabel[card.type].orEmpty().lowercase() else typeLabel[card.type].orEmpty())
@@ -710,9 +713,9 @@ fun CardDetailScreen(vm: MainViewModel, slug: String) {
             }
             shown?.let { p ->
                 val collection by vm.collection.collectAsState()
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(part(1), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Owned", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = C.Ink)
+                        Text("Owned", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = C.Ink)
                         // Copies of its other printings, so 0 here isn't read as "don't have it".
                         val others = collection.count(card) - collection.count(p)
                         if (others > 0) Text("+ $others in other printings", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = C.Muted)
@@ -721,7 +724,7 @@ fun CardDetailScreen(vm: MainViewModel, slug: String) {
                 }
             }
             if (card.energy != null || card.might != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(part(2), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     // Cost as printed: energy, then one power symbol per point of power.
                     if (card.energy != null) Stat("Cost", Modifier.weight(1.6f)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -733,7 +736,7 @@ fun CardDetailScreen(vm: MainViewModel, slug: String) {
                     Stat("Might", Modifier.weight(1f)) {
                         card.might?.let {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("$it", fontWeight = FontWeight.Black, fontSize = 20.sp, color = C.Ink)
+                                Text("$it", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = C.Ink)
                                 Icon(RiftSymbols.Might, "might", tint = C.Ink, modifier = Modifier.padding(start = 3.dp).size(20.dp))
                             }
                         } ?: Dash()
@@ -741,10 +744,10 @@ fun CardDetailScreen(vm: MainViewModel, slug: String) {
                 }
             }
             if (card.text.isNotBlank()) {
-                RulesTextView(card.text, Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.Card).padding(14.dp))
+                RulesTextView(card.text, part(3).fillMaxWidth().block(14.dp).padding(14.dp))
             }
             if (card.keywords.isNotEmpty()) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(part(4), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     card.keywords.forEach { k ->
                         Text(k, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = C.Ink, modifier = Modifier.clip(RoundedCornerShape(10.dp)).border(1.5.dp, C.Line, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 5.dp))
                     }
@@ -759,34 +762,34 @@ fun CardDetailScreen(vm: MainViewModel, slug: String) {
             )
         }
         if (card.printings.size > 1) {
-            Text("PRINTINGS", style = Caps, color = C.Muted, modifier = Modifier.padding(start = 16.dp, top = 4.dp, bottom = 8.dp))
+            Text("Printings", style = Label, color = C.Muted, modifier = Modifier.padding(start = 16.dp, top = 4.dp, bottom = 8.dp))
             PrintingCarousel(card, selected = shown, onPick = { picked = it.imageId })
         }
         Spacer(Modifier.height(24.dp))
     }
     // On its side: the whole card on the left, what it says beside it.
     if (isSideways()) Row(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(if (card.landscape) 1f else 0.7f).fillMaxHeight().background(C.Black)) {
-            IconButton(onClick = { vm.back() }, modifier = Modifier.padding(start = 8.dp, top = 4.dp)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
+        Box(Modifier.zIndex(1f).weight(if (card.landscape) 1f else 0.7f).fillMaxHeight()) {
+            IconButton(onClick = { vm.back() }, modifier = Modifier.aroundFlight(flight).padding(start = 8.dp, top = 4.dp)) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = C.Ink)
             }
             Box(Modifier.fillMaxSize().padding(start = 56.dp, end = 20.dp, top = 16.dp, bottom = 16.dp), contentAlignment = Alignment.Center) {
-                CardImage(card, showBanned = false, printing = shown, modifier = Modifier.shadow(16.dp, RoundedCornerShape(12.dp)), corner = 12.dp)
+                CardImage(card, showBanned = false, printing = shown, modifier = Modifier.flying(flight).shadow(16.dp, RoundedCornerShape(12.dp)), corner = 12.dp)
             }
         }
-        Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) { details() }
+        Column(Modifier.weight(1f).fillMaxHeight().aroundFlight(flight).verticalScroll(rememberScrollState())) { details() }
     } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Box(Modifier.fillMaxWidth().background(C.Black).statusBarsPadding().padding(bottom = 20.dp)) {
-            IconButton(onClick = { vm.back() }, modifier = Modifier.padding(start = 8.dp, top = 4.dp)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
+        Box(Modifier.zIndex(1f).fillMaxWidth().statusBarsPadding().padding(bottom = 20.dp)) {
+            IconButton(onClick = { vm.back() }, modifier = Modifier.aroundFlight(flight).padding(start = 8.dp, top = 4.dp)) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = C.Ink)
             }
             CardImage(
                 card, showBanned = false, printing = shown, modifier = Modifier.align(Alignment.Center).padding(start = 28.dp, end = 28.dp, top = 52.dp).fillMaxWidth().widthIn(max = if (card.landscape) 520.dp else 420.dp)
-                    .shadow(16.dp, RoundedCornerShape(12.dp)),
+                    .flying(flight).shadow(16.dp, RoundedCornerShape(12.dp)),
                 corner = 12.dp,
             )
         }
-        details()
+        Column(Modifier.aroundFlight(flight)) { details() }
     }
 }
 
@@ -811,7 +814,7 @@ private fun CardPriceRow(vm: MainViewModel, card: Card, printing: Printing?) {
         runCatching { uri.openUri(link) }
     }
     Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(Prices.format(price.eur), fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, color = C.Ink, modifier = Modifier.semantics { contentDescription = "Price ${Prices.format(price.eur)}" })
+        Text(Prices.format(price.eur), fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = C.Ink, modifier = Modifier.semantics { contentDescription = "Price ${Prices.format(price.eur)}" })
         Spacer(Modifier.weight(1f))
         Box(
             Modifier.size(40.dp).clip(CircleShape).background(Color.White).border(1.dp, C.Line, CircleShape)
@@ -824,11 +827,11 @@ private fun CardPriceRow(vm: MainViewModel, card: Card, printing: Printing?) {
 
 @Composable
 private fun Stat(label: String, modifier: Modifier, value: @Composable () -> Unit) {
-    Column(modifier.clip(RoundedCornerShape(16.dp)).background(C.Card).padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(modifier.block(14.dp).padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, color = C.Muted, fontSize = 12.sp)
         Box(Modifier.height(28.dp), contentAlignment = Alignment.CenterStart) { value() }
     }
 }
 
 @Composable
-private fun Dash() = Text("–", fontWeight = FontWeight.Black, fontSize = 20.sp, color = C.Muted)
+private fun Dash() = Text("–", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = C.Muted)

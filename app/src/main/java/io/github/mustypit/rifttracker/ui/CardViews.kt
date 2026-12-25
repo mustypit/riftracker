@@ -160,7 +160,7 @@ fun CardArtThumb(card: Card, width: Dp = 56.dp, height: Dp = 38.dp, modifier: Mo
 @Composable
 fun BannedTag(modifier: Modifier = Modifier, large: Boolean = false) {
     Text(
-        "BANNED", color = Color.White, fontWeight = FontWeight.Black, fontSize = if (large) 12.sp else 9.sp, letterSpacing = 0.6.sp, lineHeight = 12.sp,
+        "BANNED", color = Color.White, fontWeight = FontWeight.Bold, fontSize = if (large) 12.sp else 9.sp, letterSpacing = 0.6.sp, lineHeight = 12.sp,
         modifier = modifier.shadow(3.dp, RoundedCornerShape(6.dp)).clip(RoundedCornerShape(6.dp)).background(C.Red)
             .padding(horizontal = if (large) 8.dp else 5.dp, vertical = if (large) 3.dp else 1.dp).semantics { contentDescription = "Banned" },
     )
@@ -171,7 +171,7 @@ fun BannedTag(modifier: Modifier = Modifier, large: Boolean = false) {
 fun EnergySymbol(n: Int, size: Dp, modifier: Modifier = Modifier) {
     // White disc with a dark rim, as printed, so it reads on light surfaces too.
     Box(modifier.size(size).clip(CircleShape).background(C.Black).padding((size.value * 0.07f).dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
-        Text("$n", color = C.Black, fontWeight = FontWeight.Black, fontSize = (size.value * if (n > 9) 0.46f else 0.58f).sp, lineHeight = (size.value * 0.6f).sp)
+        Text("$n", color = C.Black, fontWeight = FontWeight.Bold, fontSize = (size.value * if (n > 9) 0.46f else 0.58f).sp, lineHeight = (size.value * 0.6f).sp)
     }
 }
 
@@ -191,7 +191,7 @@ fun RulesTextView(text: String, modifier: Modifier = Modifier, fontSize: TextUni
             when (p) {
                 is RulesText.Words -> withStyle(
                     when {
-                        p.keyword -> SpanStyle(fontWeight = FontWeight.ExtraBold)
+                        p.keyword -> SpanStyle(fontWeight = FontWeight.SemiBold)
                         p.reminder -> SpanStyle(fontStyle = FontStyle.Italic, color = C.Muted)
                         else -> SpanStyle()
                     },

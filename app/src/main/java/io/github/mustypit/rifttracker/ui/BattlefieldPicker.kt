@@ -64,7 +64,7 @@ fun BattlefieldThumb(name: String, modifier: Modifier, corner: Int = 10) {
         val hues = listOf(Color(0xFF3B5B4F) to Color(0xFF7A9A6B), Color(0xFF4A3B5B) to Color(0xFF8B6BA8), Color(0xFF5B4A3B) to Color(0xFFB08A5C), Color(0xFF3B4A5B) to Color(0xFF6B8BB0))
         val (a, b) = hues[name.hashCode().absoluteValue % hues.size]
         Box(modifier.clip(shape).background(Brush.linearGradient(listOf(a, b))), contentAlignment = Alignment.Center) {
-            Text(name, color = Color.White, fontWeight = FontWeight.Black, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(6.dp))
+            Text(name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(6.dp))
         }
     }
 }
@@ -79,11 +79,11 @@ fun BattlefieldSlot(label: String, value: String?, onClick: () -> Unit, modifier
     ) {
         if (value != null) BattlefieldThumb(value, Modifier.width(72.dp).aspectRatio(2.2f), corner = 8)
         else Box(Modifier.width(72.dp).aspectRatio(2.2f).clip(RoundedCornerShape(8.dp)).background(C.Track), contentAlignment = Alignment.Center) {
-            Text("+", color = C.Muted, fontWeight = FontWeight.Black, fontSize = 18.sp)
+            Text("+", color = C.Muted, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         }
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(label.uppercase(), style = Caps.copy(fontSize = 10.sp), color = C.Muted)
-            Text(value ?: "Choose", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = if (value == null) C.Muted else C.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, style = Label.copy(fontSize = 13.sp), color = C.Muted)
+            Text(value ?: "Choose", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = if (value == null) C.Muted else C.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -92,6 +92,7 @@ fun BattlefieldSlot(label: String, value: String?, onClick: () -> Unit, modifier
 @Composable
 fun BattlefieldPicker(title: String, recentNames: List<String?>, selected: String?, onPick: (String?) -> Unit, onClose: () -> Unit) {
     OnBack(onBack = onClose)
+    StatusIcons.Wish(white = C.dark)
     val sideways = isSideways()
     var query by rememberSaveable { mutableStateOf("") }
     val groups = Battlefields.grouped(query)
@@ -99,13 +100,13 @@ fun BattlefieldPicker(title: String, recentNames: List<String?>, selected: Strin
     Column(Modifier.fillMaxSize().background(C.Paper)) {
         Column(Modifier.fillMaxWidth().background(C.Header).statusBarsPadding().padding(start = 8.dp, end = 16.dp, top = 4.dp, bottom = if (sideways) 8.dp else 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
-                Text(title, color = Color.White, fontWeight = FontWeight.Black, fontSize = 24.sp, modifier = if (sideways) Modifier else Modifier.weight(1f))
+                IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = C.OnHeader) }
+                Text(title, color = C.OnHeader, fontWeight = FontWeight.Bold, fontSize = 24.sp, modifier = if (sideways) Modifier else Modifier.weight(1f))
                 // On its side, the search box goes beside the title.
-                if (sideways) RiftTextField("Search battlefields", query, { query = it }, Modifier.weight(1f).padding(start = 20.dp), onHeader = true)
-                if (selected != null) Text("Clear", color = C.Accent, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { onPick(null) }.padding(8.dp))
+                if (sideways) RiftTextField("Search battlefields", query, { query = it }, Modifier.weight(1f).padding(start = 20.dp))
+                if (selected != null) Text("Clear", color = C.Muted, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { onPick(null) }.padding(8.dp))
             }
-            if (!sideways) RiftTextField("Search battlefields", query, { query = it }, Modifier.padding(start = 8.dp, top = 6.dp), onHeader = true)
+            if (!sideways) RiftTextField("Search battlefields", query, { query = it }, Modifier.padding(start = 8.dp, top = 6.dp))
         }
         LazyVerticalGrid(
             columns = if (sideways) GridCells.Fixed(2) else GridCells.Adaptive(340.dp),
@@ -114,11 +115,11 @@ fun BattlefieldPicker(title: String, recentNames: List<String?>, selected: Strin
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (recent.isNotEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }) { Text("RECENT", style = Caps, color = C.Muted) }
+                item(span = { GridItemSpan(maxLineSpan) }) { Text("Recent", style = Label, color = C.Muted) }
                 items(recent, key = { "r" + it.id }) { b -> BattlefieldTile(b, b.name == selected) { onPick(b.name) } }
             }
             groups.forEach { (set, list) ->
-                item(span = { GridItemSpan(maxLineSpan) }, key = "h$set") { Text(set.uppercase(), style = Caps, color = C.Muted, modifier = Modifier.padding(top = 6.dp)) }
+                item(span = { GridItemSpan(maxLineSpan) }, key = "h$set") { Text(set, style = Label, color = C.Muted, modifier = Modifier.padding(top = 6.dp)) }
                 items(list, key = { it.id }) { b -> BattlefieldTile(b, b.name == selected) { onPick(b.name) } }
             }
             if (groups.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Text("No battlefield called “$query”.", color = C.Muted) }
@@ -147,11 +148,11 @@ fun BattlefieldCard(name: String, selected: Boolean = false, onClick: () -> Unit
         Box(Modifier.fillMaxWidth().height(64.dp)) {
             BattlefieldThumb(name, Modifier.matchParentSize(), corner = 0)
             Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.65f), 1f to Color.Transparent)))
-            Text(name, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            Text(name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.align(Alignment.BottomStart).padding(12.dp))
             Row(Modifier.align(Alignment.TopEnd).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (card?.banned == true) BannedTag()
-                if (selected) Text("✓", color = C.OnAccent, fontWeight = FontWeight.Black, fontSize = 13.sp,
+                if (selected) Text("✓", color = C.OnAccent, fontWeight = FontWeight.Bold, fontSize = 13.sp,
                     modifier = Modifier.clip(RoundedCornerShape(50)).background(C.Accent).padding(horizontal = 7.dp, vertical = 1.dp))
             }
         }

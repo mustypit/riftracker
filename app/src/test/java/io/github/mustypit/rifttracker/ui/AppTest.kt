@@ -184,6 +184,9 @@ open class AppTest {
     private fun doneAdding() { rule.onAllNodes(hasContentDescription("Back")).onFirst().performClick(); rule.waitForIdle() }
     private fun click(text: String) { rule.onNode(hasText(text)).scrollIfNeeded().performClick(); rule.waitForIdle() }
 
+    /** The button of a page or prompt opened by a button of the same name, which is still behind it. */
+    private fun confirm(text: String) { rule.onAllNodes(hasText(text) and hasClickAction()).onLast().performClick(); rule.waitForIdle() }
+
     /** Taps by semantics, for things a floating button may cover on screen. */
     private fun tap(text: String) {
         rule.onNode(hasText(text)).scrollIfNeeded().performSemanticsAction(SemanticsActions.OnClick); rule.waitForIdle()
@@ -216,15 +219,15 @@ open class AppTest {
         rule.waitFor("Log a past match")
         shot("01_new_match")
         rule.onNode(hasContentDescription("Your legend")).performClick(); rule.waitForIdle()
-        rule.waitFor("RADIANCE")
+        rule.waitFor("Radiance")
         shot("01b_legend_picker")
         type("Search legends", "Riven")
         rule.onNode(hasContentDescription("Legend Riven")).performClick(); rule.waitForIdle()
         pickLegend("Their legend", "Mordekaiser")
         shot("02_new_match_filled")
-        click("START")
+        click("Start")
 
-        rule.waitFor("WHO GOES FIRST?")
+        rule.waitFor("Who goes first?")
         // Battlefields for game 1, picked from the library (optional).
         rule.onNode(hasContentDescription("Your battlefield")).performClick(); rule.waitForIdle()
         rule.waitFor("Search battlefields")
@@ -235,16 +238,16 @@ open class AppTest {
         type("Search battlefields", "Sunken")
         rule.onNode(hasContentDescription("Battlefield Sunken Temple")).performClick(); rule.waitForIdle()
         shot("03_who_goes_first")
-        click("YOU")
+        click("You")
         shot("04_counter_start")
 
         // Game 1: a back-and-forth, then the winning point by conquering (asks first).
-        press("You", "HOLD"); press("Mordekaiser", "CONQUER"); press("Mordekaiser", "HOLD")
-        press("You", "CONQUER", 2); press("Mordekaiser", "ABILITY"); press("You", "HOLD", 2)
-        // Tapping a score takes a point off; the middle offers to undo it.
+        press("You", "Hold"); press("Mordekaiser", "Conquer"); press("Mordekaiser", "Hold")
+        press("You", "Conquer", 2); press("Mordekaiser", "Ability"); press("You", "Hold", 2)
+        // Tapping a score takes a point off.
         clock.addAndGet(40_000)
         rule.onNode(hasContentDescription("Mordekaiser score 3")).performClick(); rule.waitForIdle()
-        rule.onNode(hasText("−1 · UNDO", substring = true)).assertExists()
+        rule.onNode(hasContentDescription("Mordekaiser score 2")).assertExists()
         shot("05_counter_game")
         // The hidden panel: open it from the handle, add 2 XP, close it; the XP shows as a badge.
         // Drag from the handle (at your left, by the middle) towards your edge to open it.
@@ -255,25 +258,35 @@ open class AppTest {
         shot("05b_xp_panel")
         rule.onNode(hasContentDescription("Hide You extras")).performClick(); rule.waitForIdle()
         rule.onNode(hasContentDescription("You XP 2")).assertExists() // the badge
-        press("You", "HOLD", 2)
-        press("You", "CONQUER") // the winning point, no questions asked
-        rule.waitFor("YOU WIN GAME 1")
+        press("You", "Hold", 2)
+        press("You", "Conquer") // the winning point, no questions asked
+        rule.waitFor("You win game 1")
         shot("07_game_won")
 
         // Game 2: Morgan lost, so they're suggested to go first; they win by holding.
-        click("MORDEKAISER ★")
-        press("Mordekaiser", "HOLD", 8)
-        rule.waitFor("MORDEKAISER WINS GAME 2")
+        click("Mordekaiser ★")
+        press("Mordekaiser", "Hold", 8)
+        rule.waitFor("Mordekaiser wins game 2")
 
         // Game 3: you go first and win; the match is decided.
-        click("YOU ★")
-        press("Mordekaiser", "HOLD", 3)
-        press("You", "ABILITY", 8)
-        rule.waitFor("Match won 2–1")
+        click("You ★")
+        press("Mordekaiser", "Hold", 3)
+        press("You", "Ability", 8)
+        rule.waitFor("Save match")
         shot("08_match_won")
-        click("SAVE MATCH")
+        // The winning point can still be taken back, also now the match is decided; the game goes on from 7.
+        rule.onNode(hasContentDescription("Undo")).performClick(); rule.waitForIdle()
+        rule.onNode(hasText("Save match")).assertDoesNotExist()
+        rule.onNode(hasContentDescription("You score 7")).assertExists()
+        rule.onNode(hasContentDescription("You games 1")).assertExists()
+        shot("08b_win_undone")
+        press("You", "Ability")
+        click("Save match")
 
-        // Straight back to New match, still filled in for a rematch; no review screen.
+        // The saved match arrives in Matches; Play is still filled in for a rematch.
+        rule.waitUntilAtLeastOneExists(hasContentDescription("vs Mordekaiser"), 10_000); rule.waitForIdle()
+        shot("08c_saved_in_matches")
+        click("Play")
         rule.waitFor("Log a past match")
         rule.onNode(hasText("Riven")).assertExists()
         rule.onNode(hasText("Mordekaiser")).assertExists()
@@ -292,8 +305,8 @@ open class AppTest {
 
         // The review is still there, from Matches.
         click("Matches")
-        rule.onNode(hasText("vs Mordekaiser")).performClick(); rule.waitForIdle()
-        rule.waitFor("VICTORY")
+        rule.onNode(hasContentDescription("vs Mordekaiser")).performClick(); rule.waitForIdle()
+        rule.waitFor("Victory")
         shot("09b_match_detail")
         assertEquals("Altar of Blood", m.games[0].battlefieldOf(Side.ME))
         assertEquals("Sunken Temple", m.games[0].battlefieldOf(Side.OPP))
@@ -319,24 +332,26 @@ open class AppTest {
     fun undoAndCorrections() {
         launch()
         pickLegend("Your legend", "Ahri"); pickLegend("Their legend", "Jinx")
-        click("START"); click("YOU")
-        press("You", "HOLD", 7)
+        click("Start"); click("You")
+        press("You", "Hold", 7)
         rule.onNode(hasContentDescription("You score 7")).assertExists()
-        press("Jinx", "HOLD")
+        press("Jinx", "Hold")
         rule.onNode(hasContentDescription("Undo")).performClick(); rule.waitForIdle()
         rule.onNode(hasContentDescription("Jinx score 0")).assertExists()
-        // A stray tap on a score takes a point off; tapping the pill puts it back.
+        // A stray tap on a score takes a point off; undo puts it back. Nothing is written about it in the middle.
         rule.onNode(hasContentDescription("You score 7")).performClick(); rule.waitForIdle()
         rule.onNode(hasContentDescription("You score 6")).assertExists()
-        rule.onNode(hasText("−1 · UNDO", substring = true)).performClick(); rule.waitForIdle()
+        rule.onNode(hasText("−1", substring = true)).assertDoesNotExist()
+        rule.onNode(hasContentDescription("Undo")).performClick(); rule.waitForIdle()
         rule.onNode(hasContentDescription("You score 7")).assertExists()
         rule.onNode(hasContentDescription("7 of 8 points")).assertExists()
-        // Tapping a point on the side track removes that point; the pill (or Undo) puts it back.
+        // Tapping a point on the side track removes that point; undo puts it back.
         clock.addAndGet(40_000)
         rule.onNode(hasContentDescription("You point 3")).performClick(); rule.waitForIdle()
         rule.onNode(hasContentDescription("You score 6")).assertExists()
         rule.onNode(hasContentDescription("6 of 8 points")).assertExists()
-        rule.onNode(hasText("−1 · UNDO", substring = true)).performClick(); rule.waitForIdle()
+        rule.onNode(hasText("−1", substring = true)).assertDoesNotExist()
+        rule.onNode(hasContentDescription("Undo")).performClick(); rule.waitForIdle()
         rule.onNode(hasContentDescription("You score 7")).assertExists()
         rule.onNode(hasContentDescription("You point 3")).performClick(); rule.waitForIdle()
         rule.onNode(hasContentDescription("Undo")).performClick(); rule.waitForIdle()
@@ -345,8 +360,8 @@ open class AppTest {
         rule.onNode(hasContentDescription("Jinx score 0")).performClick(); rule.waitForIdle()
         rule.onNode(hasContentDescription("Jinx score 0")).assertExists()
         // Win, then take the winning point back: the game reopens.
-        press("You", "HOLD")
-        rule.waitFor("YOU WIN GAME 1")
+        press("You", "Hold")
+        rule.waitFor("You win game 1")
         click("Undo")
         rule.onNode(hasContentDescription("You score 7")).assertExists()
     }
@@ -356,14 +371,14 @@ open class AppTest {
         launch()
         pickLegend("Your legend", "Garen"); pickLegend("Their legend", "Zed")
         click("Best of 1")
-        click("START"); click("ROLL")
+        click("Start"); click("Roll")
         rule.onNode(hasContentDescription("rolled", substring = true)).assertExists()
         screenShot("10_high_roll")
         // Tap your half (the time and menu sit in the very middle).
         rule.onNode(hasContentDescription("Start game")).performTouchInput { click(Offset(centerX, height * 0.75f)) }; rule.waitForIdle()
         rule.waitUntilAtLeastOneExists(hasContentDescription("You score 0"), 5_000)
-        press("You", "HOLD", 3)
-        press("Zed", "CONQUER", 2)
+        press("You", "Hold", 3)
+        press("Zed", "Conquer", 2)
         Thread.sleep(300) // let the save land
         rule.waitForIdle()
 
@@ -377,7 +392,7 @@ open class AppTest {
         // Abandon it without saving: nothing kept.
         rule.onNode(hasContentDescription("Match options")).performClick(); rule.waitForIdle()
         click("Abandon match")
-        click("DISCARD")
+        click("Discard")
         rule.waitFor("Log a past match")
         assertTrue(saved().isEmpty())
         assertNull(runBlocking(Dispatchers.IO) { store.activeNow() })
@@ -397,25 +412,25 @@ open class AppTest {
         rule.onNode(hasText("Jinx")).assertDoesNotExist()
         shot("60_new_match_no_legends")
         click("Best of 1")
-        click("START")
-        rule.waitFor("WHO GOES FIRST?")
-        rule.onNode(hasText("OPPONENT")).assertExists()
+        click("Start")
+        rule.waitFor("Who goes first?")
+        rule.onNode(hasText("Opponent")).assertExists()
         screenShot("61_first_no_legends")
-        click("OPPONENT")
-        press("You", "HOLD", 5); press("Opponent", "CONQUER", 3)
+        click("Opponent")
+        press("You", "Hold", 5); press("Opponent", "Conquer", 3)
         shot("62_counter_no_legends")
-        press("You", "HOLD", 3)
-        rule.waitFor("YOU WIN")
-        click("SAVE MATCH")
+        press("You", "Hold", 3)
+        rule.waitFor("Save match")
+        click("Save match")
         rule.waitUntil(10_000) { saved().isNotEmpty() }
         val m = saved().single()
         assertEquals("" to "", m.myLegend to m.oppLegend)
         assertEquals(Outcome.WIN, MatchRules.result(m))
 
         click("Matches")
-        rule.waitFor("vs Opponent")
+        rule.waitUntilAtLeastOneExists(hasContentDescription("vs Opponent"), 10_000); rule.waitForIdle()
         shot("63_history_no_legends")
-        rule.onNode(hasText("vs Opponent")).performClick(); rule.waitForIdle()
+        rule.onNode(hasContentDescription("vs Opponent")).performClick(); rule.waitForIdle()
         rule.waitFor("You vs Opponent")
         shot("64_match_no_legends")
         rule.onNode(hasContentDescription("Back")).performClick(); rule.waitForIdle()
@@ -431,19 +446,19 @@ open class AppTest {
         launch()
         pickLegend("Your legend", "Ahri"); pickLegend("Their legend", "Jinx")
         click("Best of 1")
-        click("START"); click("YOU")
-        press("You", "HOLD", 2)
+        click("Start"); click("You")
+        press("You", "Hold", 2)
         rule.onNode(hasContentDescription("Match options")).performClick(); rule.waitForIdle()
         click("Draw game")
-        rule.waitFor("DRAW")
-        click("SAVE MATCH")
+        rule.waitFor("Save match")
+        click("Save match")
         rule.waitUntil(10_000) { saved().isNotEmpty() }
         assertEquals(Outcome.DRAW, MatchRules.result(saved().single()))
     }
 
     private fun vm(f: (MainViewModel) -> Unit) { scenario!!.onActivity { f(ViewModelProvider(it)[MainViewModel::class.java]) }; rule.waitForIdle() }
 
-    /** Headers are black in both themes: the clock is white on them. The navigation buttons follow the app's theme. */
+    /** The clock and the navigation buttons follow the app's theme; over art and dark screens the clock is white. */
     @Test
     fun systemBarIconsAreReadable() {
         launch()
@@ -451,7 +466,14 @@ open class AppTest {
             s.onActivity { a -> WindowCompat.getInsetsController(a.window, a.window.decorView).let { r = it.isAppearanceLightStatusBars to it.isAppearanceLightNavigationBars } }; r }
         try {
             vm { it.settings.setTheme(ThemeMode.LIGHT) }
-            assertEquals("white clock, dark buttons", false to true, bars())
+            assertEquals("dark clock, dark buttons", true to true, bars())
+            // White over a deck's art, and the theme's again on what opens over it.
+            click("Decks"); click("Import"); type("Deck code or list", "CIAAAAAAAAAQCAAAA4AACAIAABMQAAILAAAAICIMDMOVOX3AM5UHIAIDAAACO6XYAEAQKAAABX3QDGACUABKIAQAAEBQAAAWDBOQCAQAABMHE"); confirm("Import"); rule.waitFor("Imported deck")
+            assertEquals("white clock on art", false to true, bars())
+            rule.onNode(hasContentDescription("Deck options")).performClick(); rule.waitForIdle()
+            click("Import")
+            assertEquals("dark clock on the page over it", true to true, bars())
+            vm { it.selectTab(Tab.Play) }
             vm { it.settings.setTheme(ThemeMode.DARK) }
             assertEquals("white clock, white buttons", false to false, bars())
         } finally { vm { it.settings.setTheme(ThemeMode.SYSTEM) } }
@@ -499,7 +521,7 @@ open class AppTest {
         rule.onNode(hasText("Garen")).assertExists()
         // The library shows the new data.
         click("Cards")
-        rule.waitFor("CARDS", substring = true)
+        rule.waitFor("cards", substring = true)
         val name = Cards.search(CardQuery()).first().name
         val json = context.assets.open("cards/cards.json").bufferedReader().use { it.readText() }
         try {
@@ -520,10 +542,10 @@ open class AppTest {
         click("Decks"); click("+ New deck")
         type("Search legends", "Kai'Sa")
         rule.onAllNodes(hasContentDescription("Legend", substring = true)).onFirst().performClick(); rule.waitForIdle()
-        rule.waitFor("CHOSEN CHAMPION")
+        rule.waitFor("Chosen champion")
         systemBack()
-        rule.waitFor("LEGEND")
-        rule.onNode(hasText("CHOSEN CHAMPION")).assertDoesNotExist()
+        rule.waitFor("Legend")
+        rule.onNode(hasText("Chosen champion")).assertDoesNotExist()
         systemBack()
         rule.waitFor("+ New deck")
 
@@ -554,14 +576,14 @@ open class AppTest {
     @Test
     fun backAtTheTable() {
         launch()
-        click("START")
-        rule.waitFor("WHO GOES FIRST?")
-        click("ROLL")
+        click("Start")
+        rule.waitFor("Who goes first?")
+        click("Roll")
         rule.onNode(hasContentDescription("Start game")).assertExists()
         systemBack()
         rule.onNode(hasContentDescription("Start game")).assertDoesNotExist()
-        rule.waitFor("WHO GOES FIRST?")
-        click("YOU")
+        rule.waitFor("Who goes first?")
+        click("You")
         rule.onNode(hasContentDescription("Show You extras")).performTouchInput { click(Offset(80f, centerY)) }; rule.waitForIdle()
         rule.onNode(hasContentDescription("Hide You extras")).assertExists()
         systemBack()
@@ -585,17 +607,17 @@ open class AppTest {
         rule.onAllNodes(hasText(legend)).onLast().performClick(); rule.waitForIdle()
         vm { assertEquals(listOf<Screen>(Screen.LegendDetail(legend)), it.stack.value) }
         systemBack()
-        rule.onNode(hasText("NOVEMBER 2026")).assertDoesNotExist()
+        rule.onNode(hasText("November 2026")).assertDoesNotExist()
         rule.onAllNodes(hasText(legend)).onLast().assertExists()
         // A page that was left starts fresh: nothing of an earlier visit to "Log a match".
         systemBack()
         rule.onNode(hasText("Jinx")).assertExists()
         click("Log a past match")
         click("Won")
-        rule.waitFor("GAME 2")
+        rule.waitFor("Game 2")
         systemBack()
         click("Log a past match")
-        rule.onNode(hasText("GAME 2")).assertDoesNotExist()
+        rule.onNode(hasText("Game 2")).assertDoesNotExist()
     }
 
     /** Two quick taps on the arrow go back once, and a deleted deck or match is never what back leads to. */
@@ -632,7 +654,7 @@ open class AppTest {
         val id = runBlocking(Dispatchers.IO) { DeckStore(AppDb.get(context).decks()).save(deck) }.id
         click("Cards")
         click("Legends")
-        rule.waitFor("CARDS", substring = true)
+        rule.waitFor("cards", substring = true)
         vm { it.selectTab(Tab.Decks); it.push(Screen.DeckDetail(id)); it.push(Screen.DeckAddCards(id)) }
         rule.onNode(hasText("No cards")).assertDoesNotExist()
         // Its own search stays while a card page is open on top, and the library keeps its filter.
@@ -664,31 +686,30 @@ open class AppTest {
     fun abandonAndSaveABestOfThree() {
         launch()
         pickLegend("Your legend", "Ahri"); pickLegend("Their legend", "Jinx")
-        click("START"); click("YOU")
-        press("You", "HOLD", 8)
-        rule.waitFor("YOU WIN GAME 1")
-        rule.onNode(hasText("JINX", substring = true)).performClick(); rule.waitForIdle()
-        press("Jinx", "CONQUER", 2)
+        click("Start"); click("You")
+        press("You", "Hold", 8)
+        rule.waitFor("You win game 1")
+        rule.onNode(hasText("Jinx", substring = true)).performClick(); rule.waitForIdle()
+        press("Jinx", "Conquer", 2)
         rule.onNode(hasContentDescription("Match options")).performClick(); rule.waitForIdle()
         screenShot("match_menu")
         click("Abandon match")
         rule.waitFor("1 game finished")
         screenShot("abandon_prompt")
-        click("SAVE MATCH")
+        click("Save match")
         rule.waitUntil(10_000) { saved().isNotEmpty() }
         val m = saved().single()
         assertTrue(m.abandoned)
         assertEquals(1, m.games.size)
         assertEquals(2, MatchRules.notPlayed(m))
         assertEquals(0, Stats.record(listOf(m)).total)
-        rule.waitFor("Log a past match")
-        click("Matches")
+        rule.waitUntilAtLeastOneExists(hasContentDescription("Abandoned"), 10_000); rule.waitForIdle()
         rule.onNode(hasContentDescription("Abandoned")).assertExists()
         shot("history_abandoned")
         rule.onNode(hasContentDescription("Abandoned")).performClick(); rule.waitForIdle()
-        rule.waitFor("ABANDONED")
+        rule.waitFor("Abandoned")
         shot("match_abandoned")
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("GAME 3"))
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Game 3"))
         rule.onAllNodes(hasText("Not played")).assertCountEquals(2)
         shot("match_abandoned_games")
     }
@@ -698,7 +719,7 @@ open class AppTest {
         seedHistory()
         launch()
         click("Matches")
-        rule.waitFor("NOVEMBER 2026")
+        rule.waitFor("November 2026")
         shot("11_matches")
 
         // The legend stats live in the Matches tab now.
@@ -709,7 +730,7 @@ open class AppTest {
         rule.waitFor("vs Jinx")
         shot("13_against")
         click("Fields")
-        rule.waitFor("YOURS")
+        rule.waitFor("Yours")
         shot("14b_battlefields")
 
         click("Legends")
@@ -726,12 +747,12 @@ open class AppTest {
         pickLegend("Your legend", "Diana")
         pickLegend("Their legend", "Irelia")
         click("Won")
-        rule.waitFor("GAME 2")
+        rule.waitFor("Game 2")
         rule.onAllNodes(hasText("Lost"))[1].scrollIfNeeded().performClick(); rule.waitForIdle()
-        rule.waitFor("GAME 3")
+        rule.waitFor("Game 3")
         rule.onAllNodes(hasText("Won"))[2].scrollIfNeeded().performClick(); rule.waitForIdle()
         shot("16_log_match")
-        click("SAVE")
+        click("Save")
         rule.waitFor("Log a past match")
         val m = saved().single()
         assertTrue(m.logged)
@@ -743,7 +764,7 @@ open class AppTest {
     fun backgroundDarknessSetting() {
         launch()
         click("Settings")
-        rule.waitFor("SCORE BACKGROUND")
+        rule.waitFor("Score background")
         shot("19_settings")
         rule.onNode(hasContentDescription("Background darkness"))
             .performSemanticsAction(SemanticsActions.SetProgress) { it(0.9f) }
@@ -785,7 +806,7 @@ open class AppTest {
         }
         launch()
         click("Settings")
-        rule.waitFor("BACKUP")
+        rule.waitFor("Backup")
         state("2 matches · 1 deck · 3 cards")
         pick("Back up", Intent.ACTION_CREATE_DOCUMENT)
         state("Backed up")
@@ -804,7 +825,7 @@ open class AppTest {
         assertEquals(0, saved().size)
         pick("Restore", Intent.ACTION_OPEN_DOCUMENT)
         rule.waitFor("Restore this backup?")
-        click("RESTORE")
+        confirm("Restore")
         state("Restored")
         assertEquals(before.map { it.copy(id = 0) }, saved().map { it.copy(id = 0) })
         assertEquals("Void", runBlocking(Dispatchers.IO) { decks.all.first() }.single().name)
@@ -821,7 +842,7 @@ open class AppTest {
     fun themeSetting() {
         launch()
         click("Settings")
-        rule.waitFor("THEME")
+        rule.waitFor("Theme")
         // Card data: built in until OpenRift sends something newer; "Check now" asks right away.
         // The check the app starts when it opens may still be running ("Checking…"): wait for it.
         fun waitForBuiltIn() = rule.waitUntil(10_000) {
@@ -854,10 +875,10 @@ open class AppTest {
         rule.waitFor("Log a past match")
         pickLegend("Your legend", "Riven")
         pickLegend("Their legend", "Mordekaiser")
-        click("START")
-        rule.waitFor("WHO GOES FIRST?")
-        click("YOU")
-        press("You", "HOLD"); press("You", "CONQUER")
+        click("Start")
+        rule.waitFor("Who goes first?")
+        click("You")
+        press("You", "Hold"); press("You", "Conquer")
         rule.mainClock.autoAdvance = false
         var frame = 0
         fun frames(count: Int) = repeat(count) {
@@ -867,13 +888,13 @@ open class AppTest {
         frames(4)
         // Scoring: the button squishes, the number rolls up, the point pops onto the track.
         clock.addAndGet(40_000)
-        val ability = rule.onNode(hasContentDescription("You ABILITY"))
+        val ability = rule.onNode(hasContentDescription("You Ability"))
         ability.performTouchInput { down(center) }
         frames(6)
         ability.performTouchInput { up() }
         frames(26)
         clock.addAndGet(40_000)
-        rule.onNode(hasContentDescription("You HOLD")).performClick()
+        rule.onNode(hasContentDescription("You Hold")).performClick()
         frames(30)
         // Taking a point off (tap the score): the number rolls down.
         clock.addAndGet(40_000)
@@ -899,12 +920,68 @@ open class AppTest {
         fun tap(node: SemanticsNodeInteraction, count: Int) { node.performClick(); frames(count) }
         frames(3)
         tap(rule.onNode(hasText("Matches")), 14)          // tab: crossfade
-        tap(rule.onAllNodes(hasText("vs Garen"))[0], 40)   // open a match: slide in, chart draws in
+        tap(rule.onAllNodes(hasContentDescription("vs Garen"))[0], 40)   // open a match: slide in, chart draws in
         tap(rule.onNode(hasContentDescription("Back")), 20) // back: slide out
         tap(rule.onNode(hasText("Legends")), 40)           // tab: crossfade, win rates count up
         tap(rule.onNode(hasText("Ahri")), 42)              // legend: slide in, big win rate counts up
         rule.mainClock.autoAdvance = true
         rule.waitFor("best run")
+    }
+
+    /**
+     * Records the table's motion (screenshots/anim/): a match starting (the halves meet, the seam snaps in), a win and its
+     * undo (nothing may pop), the undo arrow, saving (the halves part over Matches, where the match arrives).
+     */
+    @Test
+    fun tableAnimationFrames() {
+        if (prefix.isNotEmpty()) return
+        seedHistory()
+        launch()
+        pickLegend("Your legend", "Riven"); pickLegend("Their legend", "Mordekaiser")
+        click("Best of 1")
+        settleImages()
+        fun frames(name: String, count: Int, action: () -> Unit) {
+            rule.mainClock.autoAdvance = false
+            action()
+            repeat(count) { i -> rule.onRoot().captureRoboImage("screenshots/anim/${name}_%03d.png".format(i)); rule.mainClock.advanceTimeBy(32) }
+            rule.mainClock.autoAdvance = true
+            rule.waitForIdle()
+        }
+        frames("table_start", 20) { rule.onNode(hasText("Start")).performClick() }
+        click("You")
+        press("Mordekaiser", "Hold", 3); press("You", "Conquer", 7)
+        clock.addAndGet(40_000)
+        frames("table_win", 36) { rule.onNode(hasContentDescription("You Hold")).performClick() }
+        frames("table_undo", 24) { rule.onNode(hasContentDescription("Undo")).performClick() }
+        rule.onNode(hasContentDescription("You score 7")).assertExists()
+        press("You", "Hold")
+        frames("table_save", 36) { rule.onNode(hasText("Save match")).performClick() }
+        rule.waitUntilAtLeastOneExists(hasContentDescription("vs Mordekaiser"), 10_000)
+    }
+
+    /** Records the library's and a deck's motion (screenshots/anim/): a card's page growing out of its picture and back, filtering, a deck's views. */
+    @Test
+    fun cardAnimationFrames() {
+        if (prefix.isNotEmpty()) return
+        launch()
+        fun frames(name: String, count: Int, action: () -> Unit) {
+            rule.mainClock.autoAdvance = false
+            action()
+            repeat(count) { i -> rule.onRoot().captureRoboImage("screenshots/anim/${name}_%03d.png".format(i)); rule.mainClock.advanceTimeBy(32) }
+            rule.mainClock.autoAdvance = true
+            rule.waitForIdle()
+        }
+        frames("tabs", 10) { rule.onNode(hasText("Cards")).performClick() }
+        settleImages()
+        frames("card_open", 16) { rule.onAllNodes(hasContentDescription("Card ", substring = true))[4].performClick() }
+        settleImages()
+        frames("card_back", 16) { rule.onNode(hasContentDescription("Back")).performClick() }
+        frames("card_filter", 16) { rule.onNode(hasText("Spells")).performClick() }
+        click("Decks"); click("Import"); type("Deck code or list", "CIAAAAAAAAAQCAAAA4AACAIAABMQAAILAAAAICIMDMOVOX3AM5UHIAIDAAACO6XYAEAQKAAABX3QDGACUABKIAQAAEBQAAAWDBOQCAQAABMHE"); confirm("Import"); rule.waitFor("Imported deck")
+        settleImages()
+        frames("deck_list", 18) { rule.onNode(hasContentDescription("List view", substring = true)).performClick() }
+        frames("deck_grid", 18) { rule.onNode(hasContentDescription("Grid view", substring = true)).performClick() }
+        frames("deck_unstacked", 18) { rule.onNode(hasContentDescription("Stacked", substring = true)).performClick() }
     }
 
     /** Records the dice for who goes first (screenshots/anim/roll_*): thrown, rolling, settled, tap back to the board. */
@@ -914,8 +991,8 @@ open class AppTest {
         launch()
         pickLegend("Your legend", "Kai'Sa"); pickLegend("Their legend", "Mordekaiser")
         click("Best of 1")
-        click("START")
-        rule.waitFor("WHO GOES FIRST?")
+        click("Start")
+        rule.waitFor("Who goes first?")
         rule.mainClock.autoAdvance = false
         var frame = 0
         fun frames(count: Int, step: Long = 40) = repeat(count) {
@@ -923,7 +1000,7 @@ open class AppTest {
             rule.mainClock.advanceTimeBy(step)
         }
         frames(3)
-        rule.onNode(hasText("ROLL")).performClick()
+        rule.onNode(hasText("Roll")).performClick()
         frames(110)                    // 4.4 s: thrown in, bouncing, tumbling, settling, the winner lights up
         frames(12, 100)                // stars keep twinkling
         rule.onNode(hasContentDescription("Start game")).performTouchInput { click(Offset(centerX, height * 0.75f)) }
@@ -960,7 +1037,7 @@ open class AppTest {
         settleImages()
         shot("20a_card_suggestions")
         rule.onNode(hasContentDescription("Filter Ionia")).performClick(); rule.waitForIdle()
-        rule.waitFor("${Cards.search(CardQuery(tags = setOf("Ionia"))).size} CARDS")
+        rule.waitFor("${Cards.search(CardQuery(tags = setOf("Ionia"))).size} cards")
         rule.onNode(hasContentDescription("Remove Ionia")).performClick(); rule.waitForIdle()
         rule.onNode(hasContentDescription("Fury filter")).performClick()
         rule.onNode(hasContentDescription("Mind filter")).performClick()
@@ -986,19 +1063,19 @@ open class AppTest {
         val expected = Cards.search(q)
         assertTrue("some Fury/Mind units with might 4-6 and Shield", expected.isNotEmpty())
         assertTrue(expected.all { it.might in 4..6 && "Shield" in it.keywords })
-        rule.waitFor("SHOW ${expected.size} CARDS")
+        rule.waitFor("Show ${expected.size} cards")
         rule.onNode(hasContentDescription("Take out Shield")).assertExists()
         screenShot("20c_card_filters")
-        click("SHOW ${expected.size} CARDS")
+        click("Show ${expected.size} cards")
         rule.onNode(hasContentDescription("Remove Might 4–6")).assertExists()
         rule.onNode(hasContentDescription("Remove Shield")).assertExists()
-        rule.waitFor("${expected.size} CARDS")
+        rule.waitFor("${expected.size} cards")
         rule.onNode(hasContentDescription("Card ${expected.first().name}")).assertExists()
         settleImages()
         shot("20b_cards_filtered")
         // Removing a token widens the search again.
         rule.onNode(hasContentDescription("Remove Shield")).performClick(); rule.waitForIdle()
-        rule.waitFor("${Cards.search(q.copy(keywords = emptySet())).size} CARDS")
+        rule.waitFor("${Cards.search(q.copy(keywords = emptySet())).size} cards")
         rule.onNode(hasContentDescription("Card ${expected.first().name}")).performClick(); rule.waitForIdle()
         rule.waitFor("Cost")
         settleImages()
@@ -1030,7 +1107,7 @@ open class AppTest {
         screenShot("20d_card_text_tags")
         val n = Cards.search(CardQuery(domains = q.domains, type = q.type, rulesText = "draw", tags = setOf("Freljord", "Ionia"), sets = setOf("Unleashed"))).size
         assertTrue("some cards left", n > 1)
-        click("SHOW $n CARDS")
+        click("Show $n cards")
         rule.onNode(hasContentDescription("Remove Text: “draw”")).assertExists()
         rule.onNode(hasContentDescription("Remove Freljord")).assertExists()
         rule.onNode(hasContentDescription("Remove Unleashed")).assertExists()
@@ -1041,12 +1118,12 @@ open class AppTest {
     fun cardSearchUnderstandsWhatYouType() {
         launch()
         click("Cards")
-        rule.waitFor("${Cards.all.size} CARDS")
+        rule.waitFor("${Cards.all.size} cards")
         type("Search cards", "4")
-        rule.waitFor("${Cards.all.size} CARDS")
+        rule.waitFor("${Cards.all.size} cards")
         settleImages(); shot("20e_card_number_typed")
         rule.onNode(hasContentDescription("Filter Might 4")).performClick(); rule.waitForIdle()
-        rule.waitFor("${Cards.all.count { it.might == 4 }} CARDS")
+        rule.waitFor("${Cards.all.count { it.might == 4 }} cards")
         type("Search cards", "tank")
         rule.onNode(hasContentDescription("Filter Tank")).performClick(); rule.waitForIdle()
         vm { assertEquals(CardQuery(numbers = mapOf(Stat.MIGHT to 4..4), keywords = setOf("Tank")), it.cardSearch.value) }
@@ -1055,11 +1132,11 @@ open class AppTest {
         rule.waitFor("No cards")
         shot("20f_no_cards")
         rule.onNode(hasContentDescription("Drop Spells")).performClick(); rule.waitForIdle()
-        rule.waitFor("${Cards.all.count { it.might == 4 && "Tank" in it.keywords }} CARDS")
+        rule.waitFor("${Cards.all.count { it.might == 4 && "Tank" in it.keywords }} cards")
         type("Search cards", "zzzz")
         rule.waitFor("No cards")
         rule.onNode(hasContentDescription("Clear search")).performClick(); rule.waitForIdle()
-        rule.waitFor("${Cards.all.count { it.might == 4 && "Tank" in it.keywords }} CARDS")
+        rule.waitFor("${Cards.all.count { it.might == 4 && "Tank" in it.keywords }} cards")
     }
 
     /** Records browsing the card library (screenshots/anim/cards_*). */
@@ -1089,7 +1166,7 @@ open class AppTest {
     fun accentColour() {
         launch()
         click("Settings")
-        rule.waitFor("ACCENT")
+        rule.waitFor("Accent")
         // A preset, then a custom hue behind "+".
         rule.onNode(hasContentDescription("Accent Lavender")).performScrollTo().performClick(); rule.waitForIdle()
         assertEquals(Accents.presets.first { it.first == "Lavender" }.second, C.Accent)
@@ -1122,7 +1199,7 @@ open class AppTest {
         rule.onNode(hasContentDescription("Champion Kai'Sa, Survivor")).performClick(); rule.waitForIdle()
         settleImages()
         shot("23_new_deck")
-        click("START BUILDING")
+        click("Start building")
         rule.waitFor("Kai'Sa deck")
         rule.onNode(hasContentDescription("Main 1 of 40")).assertExists()
         // Add cards from the library: only Fury/Mind cards are offered; tapping adds a copy.
@@ -1279,8 +1356,8 @@ open class AppTest {
         settleImages()
         shot("27_deck_fields")
         // Stats at the bottom, match runes, copy as text
-        rule.onNode(hasText("POWER")).performScrollTo()
-        rule.waitFor("POWER")
+        rule.onNode(hasText("Power")).performScrollTo()
+        rule.waitFor("Power")
         settleImages()
         shot("28_deck_stats")
         tap("Match")
@@ -1294,7 +1371,7 @@ open class AppTest {
         // Paste it back as a new deck.
         click("Import")
         rule.onNode(hasSetTextAction() and hasText("Deck code or list", substring = true)).performTextInput(clip); rule.waitForIdle()
-        click("IMPORT")
+        confirm("Import")
         rule.waitFor("Imported deck")
         rule.onNode(hasContentDescription("Main 10 of 40")).assertExists()
         rule.onNode(hasContentDescription("Back")).performClick(); rule.waitForIdle()
@@ -1317,7 +1394,7 @@ open class AppTest {
         type("Search legends", "Kai")
         rule.onNode(hasContentDescription("Legend Daughter of the Void")).performClick(); rule.waitForIdle()
         rule.onNode(hasContentDescription("Champion Kai'Sa, Survivor")).performClick(); rule.waitForIdle()
-        click("START BUILDING"); rule.waitFor("Kai'Sa deck")
+        click("Start building"); rule.waitFor("Kai'Sa deck")
         val legend = Cards.all.first { it.name == "Daughter of the Void" }
         val champion = Cards.all.first { it.name == "Kai'Sa, Survivor" }
         val probe = DeckRules.newDeck(legend, champion)
@@ -1374,15 +1451,15 @@ open class AppTest {
         launch()
         pickLegend("Your legend", "Ahri"); pickLegend("Their legend", "Jinx")
         click("Best of 1")
-        click("START"); click("YOU")
-        press("You", "HOLD", 7); press("Jinx", "CONQUER", 7)
+        click("Start"); click("You")
+        press("You", "Hold", 7); press("Jinx", "Conquer", 7)
         shot("05c_counter_small_phone")
         // Every tap scored: the buttons aren't covered by the score (a tap on it would take a point off).
         rule.onNode(hasContentDescription("You score 7")).assertExists()
         rule.onNode(hasContentDescription("Jinx score 7")).assertExists()
         val screen = rule.onRoot().getBoundsInRoot()
         for (who in listOf("You", "Jinx")) {
-            val hold = rule.onNode(hasContentDescription("$who HOLD")).getBoundsInRoot()
+            val hold = rule.onNode(hasContentDescription("$who Hold")).getBoundsInRoot()
             assertTrue("$who button size", hold.right - hold.left >= 84.dp)
             if (who == "You") assertTrue("your buttons in from the bottom edge", screen.bottom - hold.bottom >= 80.dp)
             else assertTrue("their buttons in from the top edge (camera)", hold.top - screen.top >= 80.dp)
@@ -1398,20 +1475,20 @@ open class AppTest {
         pairs.forEachIndexed { i, (mine, theirs) ->
             pickLegend("Your legend", mine)
             pickLegend("Their legend", theirs)
-            click("START")
-            rule.waitFor("WHO GOES FIRST?")
-            click("YOU")
+            click("Start")
+            rule.waitFor("Who goes first?")
+            click("You")
             if (i % 2 == 1) {
                 // Win game 1 so the dots show 1–0.
-                press("You", "HOLD", 8)
-                rule.waitFor("YOU WIN GAME 1")
-                rule.onNode(hasText(theirs.uppercase(), substring = true)).performClick(); rule.waitForIdle()
+                press("You", "Hold", 8)
+                rule.waitFor("You win game 1")
+                rule.onNode(hasText(theirs, substring = true)).performClick(); rule.waitForIdle()
             }
-            press("You", "CONQUER", 2); press(theirs, "HOLD", 3); press("You", "ABILITY")
+            press("You", "Conquer", 2); press(theirs, "Hold", 3); press("You", "Ability")
             if (i % 2 == 1) rule.onNode(hasContentDescription("You games 1")).assertExists()
             shot("seam_${i + 1}")
             rule.onNode(hasContentDescription("Match options")).performClick(); rule.waitForIdle()
-            click("Abandon match"); click("DISCARD")
+            click("Abandon match"); click("Discard")
             rule.waitFor("Log a past match")
         }
     }
@@ -1483,7 +1560,7 @@ open class AppTest {
         click("Decks")
         rule.waitFor("Morde control")
         click("Morde control")
-        rule.waitFor("MAIN DECK", substring = true)
+        rule.waitFor("Main deck", substring = true)
         rule.onNode(hasContentDescription("Grid view", substring = true)).performClick(); rule.waitForIdle()
         settleImages(); shot("53_deck_regular_arts")
         rule.onNode(hasContentDescription("Deck options")).performClick(); rule.waitForIdle()
@@ -1600,14 +1677,14 @@ open class AppTest {
         pickLegend("Their legend", "Mordekaiser")
         settleImages()
         shot("31_new_match_deck")
-        click("START")
-        rule.waitFor("WHO GOES FIRST?")
+        click("Start")
+        rule.waitFor("Who goes first?")
         rule.onNode(hasContentDescription("Your battlefield ${fields[1]}")).performClick(); rule.waitForIdle()
         screenShot("32_first_deck_fields")
-        click("YOU")
-        press("You", "CONQUER", 8)
-        click("SAVE MATCH")
-        rule.waitFor("Log a past match")
+        click("You")
+        press("You", "Conquer", 8)
+        click("Save match")
+        rule.waitUntilAtLeastOneExists(hasContentDescription("vs Mordekaiser"), 10_000); rule.waitForIdle()
         val m = saved().single()
         assertEquals("Kai'Sa Tempo", m.deck?.name)
         assertEquals(fields[1], m.games.single().battlefieldOf(Side.ME))
@@ -1625,14 +1702,14 @@ open class AppTest {
         // The match review links back to the deck.
         rule.onNode(hasContentDescription("Back")).performSemanticsAction(SemanticsActions.OnClick); rule.waitForIdle()
         click("Matches")
-        rule.onNode(hasText("vs Mordekaiser")).performClick(); rule.waitForIdle()
+        rule.onNode(hasContentDescription("vs Mordekaiser")).performClick(); rule.waitForIdle()
         rule.onNode(hasContentDescription("Deck Kai'Sa Tempo")).assertExists()
         shot("35_match_deck_chip")
         rule.onNode(hasContentDescription("Deck Kai'Sa Tempo")).performClick(); rule.waitForIdle()
         rule.onNode(hasContentDescription("Stats tab")).performClick(); rule.waitForIdle()
         rule.onNode(hasContentDescription("Deck record 1–0")).assertExists()
         rule.onNode(hasContentDescription("Matches tab", substring = true)).performClick(); rule.waitForIdle()
-        rule.onNode(hasText("vs Mordekaiser")).assertExists()
+        rule.onNode(hasContentDescription("vs Mordekaiser")).assertExists()
         shot("36_deck_matches_tab")
     }
 
@@ -1652,13 +1729,13 @@ open class AppTest {
         val id = runBlocking(Dispatchers.IO) { store.save(old) }.id
         click("Decks")
         click("My deck")
-        rule.waitFor("MAIN DECK", substring = true)
+        rule.waitFor("Main deck", substring = true)
         rule.onNode(hasContentDescription("Deck options")).performClick(); rule.waitForIdle()
         screenShot("48_deck_menu_import")
         click("Import")
         rule.onNode(hasSetTextAction() and hasText("Deck code or list", substring = true)).performTextInput(code); rule.waitForIdle()
         shot("48b_deck_reimport")
-        click("REPLACE DECK")
+        click("Replace deck")
         rule.waitFor("My deck")
         val expected = DeckCodes.toDeck(code, "x").first!!
         rule.waitUntil(5_000) { runBlocking(Dispatchers.IO) { store.all.first() }.first { it.id == id }.main == expected.main }
@@ -1675,7 +1752,7 @@ open class AppTest {
         launch()
         click("Decks"); click("Import")
         rule.onNode(hasSetTextAction() and hasText("Deck code or list", substring = true)).performTextInput(code); rule.waitForIdle()
-        click("IMPORT"); rule.waitFor("Imported deck")
+        confirm("Import"); rule.waitFor("Imported deck")
         rule.onNode(hasContentDescription("Deck options")).performClick(); rule.waitForIdle()
         screenShot("66_deck_menu_sample")
         var frame = 0
@@ -1687,25 +1764,25 @@ open class AppTest {
             rule.mainClock.autoAdvance = true; rule.waitForIdle()
         }
         frames(45) { click("Sample hand") }
-        rule.waitFor("KEEP HAND")
+        rule.waitFor("Keep hand")
         val cards = { rule.onAllNodes(hasContentDescription("Hand ", substring = true)).fetchSemanticsNodes() }
         assertEquals(4, cards().size)
         settleImages(); shot("66b_sample_hand")
         frames(20) { rule.onAllNodes(hasContentDescription("Hand ", substring = true))[1].performClick() }
-        rule.waitFor("MULLIGAN 1")
+        rule.waitFor("Mulligan 1")
         frames(20) { rule.onAllNodes(hasContentDescription("Hand ", substring = true))[3].performClick() }
-        rule.waitFor("MULLIGAN 2")
+        rule.waitFor("Mulligan 2")
         settleImages(); shot("66c_sample_hand_picked")
         // A third card can't be picked.
         rule.onAllNodes(hasContentDescription("Hand ", substring = true))[0].performClick(); rule.waitForIdle()
-        rule.onNode(hasText("MULLIGAN 2")).assertExists()
-        frames(60) { click("MULLIGAN 2") }
+        rule.onNode(hasText("Mulligan 2")).assertExists()
+        frames(60) { click("Mulligan 2") }
         // Keeping only decides the hand: the button now reads PLAY (no drawing here).
-        rule.waitFor("PLAY ›")
+        rule.waitFor("Play ›")
         assertEquals(4, cards().size)
         settleImages(); shot("66d_sample_hand_mulliganed")
         frames(75) { click("Deal another hand") }
-        rule.waitFor("KEEP HAND")
+        rule.waitFor("Keep hand")
         assertEquals(4, cards().size)
         rule.onNode(hasContentDescription("Back")).performClick(); rule.waitFor("Imported deck")
     }
@@ -1716,10 +1793,10 @@ open class AppTest {
         launch()
         click("Decks"); click("Import")
         rule.onNode(hasSetTextAction() and hasText("Deck code or list", substring = true)).performTextInput(code); rule.waitForIdle()
-        click("IMPORT"); rule.waitFor("Imported deck")
+        confirm("Import"); rule.waitFor("Imported deck")
         rule.onNode(hasContentDescription("Deck options")).performClick(); rule.waitForIdle()
-        click("Sample hand"); rule.waitFor("KEEP HAND")
-        click("KEEP HAND"); rule.waitFor("PLAY ›")
+        click("Sample hand"); rule.waitFor("Keep hand")
+        click("Keep hand"); rule.waitFor("Play ›")
         var frame = 0
         fun frames(n: Int, action: () -> Unit) {
             rule.mainClock.autoAdvance = false
@@ -1727,8 +1804,8 @@ open class AppTest {
             repeat(n) { if (prefix.isEmpty()) { if (it % 4 == 0) Thread.sleep(60); rule.onRoot().captureRoboImage("screenshots/anim/fish_%03d.png".format(frame++)) }; rule.mainClock.advanceTimeBy(20) }
             rule.mainClock.autoAdvance = true; rule.waitForIdle()
         }
-        frames(30) { click("PLAY ›") }
-        rule.waitFor("NEXT TURN")
+        frames(30) { click("Play ›") }
+        rule.waitFor("Next turn")
         val all = { d: String -> rule.onAllNodes(hasContentDescription(d, substring = true)).fetchSemanticsNodes() }
         // A card in a zone (not the zone itself).
         fun cardsIn(prefix: String) = all(prefix).filter { !it.config[SemanticsProperties.ContentDescription].first().endsWith(" zone") }
@@ -1852,7 +1929,7 @@ open class AppTest {
         // What's left stays on top; with nothing left, it closes.
         frames(16) { rule.onNode(hasContentDescription("Close predict")).performSemanticsAction(SemanticsActions.OnClick) }
         assertEquals(0, predicted().size)
-        rule.onNode(hasContentDescription("DRAW")).performClick(); rule.waitForIdle()
+        rule.onNode(hasContentDescription("Draw")).performClick(); rule.waitForIdle()
         assertEquals(seen[1], inHand().last())
         repeat(4) { rule.onNode(hasContentDescription("Undo")).performClick(); rule.waitForIdle() }
         assertEquals(before, inHand().size)
@@ -1864,12 +1941,12 @@ open class AppTest {
         rule.onNode(hasContentDescription("Undo")).performClick(); rule.waitForIdle()
 
         // DRAW takes one; NEXT TURN readies everything, channels 2 and draws 1.
-        rule.onNode(hasContentDescription("DRAW")).performClick(); rule.waitForIdle()
+        rule.onNode(hasContentDescription("Draw")).performClick(); rule.waitForIdle()
         assertEquals(3, inHand().size)
         rule.onNode(hasContentDescription("More points")).performClick(); rule.waitForIdle()
         rule.onNode(hasContentDescription("Points 1")).assertExists()
         // NEXT TURN: cards and runes ready, two runes fly out of the rune deck, a card from the deck.
-        frames(24) { rule.onNode(hasContentDescription("NEXT TURN")).performClick() }
+        frames(24) { rule.onNode(hasContentDescription("Next turn")).performClick() }
         rule.mainClock.autoAdvance = false
         settleImages(); shot("67e_goldfish_next_turn")
         rule.mainClock.advanceTimeBy(2000); rule.mainClock.autoAdvance = true; rule.waitForIdle()
@@ -1881,12 +1958,12 @@ open class AppTest {
         // ↶ undoes any change.
         rule.onNode(hasContentDescription("Undo")).performClick(); rule.waitForIdle()
         rule.onAllNodes(hasText("Turn 1")).onFirst().assertExists()
-        rule.onNode(hasContentDescription("NEXT TURN")).performClick(); rule.waitForIdle()
+        rule.onNode(hasContentDescription("Next turn")).performClick(); rule.waitForIdle()
         rule.mainClock.advanceTimeBy(2000); rule.waitForIdle()
         rule.onAllNodes(hasText("Turn 2")).assertCountEquals(1)
 
         // A big hand: a tap raises a card above the fan to read it; another tap lowers it.
-        repeat(4) { rule.onNode(hasContentDescription("DRAW")).performClick(); rule.waitForIdle() }
+        repeat(4) { rule.onNode(hasContentDescription("Draw")).performClick(); rule.waitForIdle() }
         assertEquals(8, inHand().size)
         settleImages(); shot("67i_goldfish_big_hand")
         val middle = inHand()[3]
@@ -1950,7 +2027,7 @@ open class AppTest {
 
         // A full trash scrolls; a card further down opens from, and goes back to, where it shows.
         repeat(16) {
-            rule.onNode(hasContentDescription("DRAW")).performClick(); rule.waitForIdle()
+            rule.onNode(hasContentDescription("Draw")).performClick(); rule.waitForIdle()
             dragTo(rule.onAllNodes(hasContentDescription("In hand ", substring = true)).onLast(), rule.onNode(hasContentDescription("Trash ", substring = true)).fetchSemanticsNode().boundsInRoot.center)
         }
         rule.onNode(hasContentDescription("Trash 18")).performTouchInput { down(center); up() }; rule.waitForIdle()
@@ -1988,17 +2065,17 @@ open class AppTest {
         rule.onNode(hasContentDescription("Back")).performClick(); rule.waitForIdle()
         rule.onNode(hasText("End this game?")).assertExists()
         screenShot("67h_goldfish_end")
-        click("KEEP PLAYING")
-        rule.onNode(hasText("NEXT TURN")).assertExists()
+        click("Keep playing")
+        rule.onNode(hasText("Next turn")).assertExists()
         rule.onNode(hasContentDescription("Back")).performClick(); rule.waitForIdle()
-        click("END GAME")
-        rule.waitFor("PLAY ›")
+        click("End game")
+        rule.waitFor("Play ›")
         // ⋮ → New hand ends the game too, and deals a fresh hand.
-        click("PLAY ›"); rule.waitFor("NEXT TURN")
+        click("Play ›"); rule.waitFor("Next turn")
         rule.onNode(hasContentDescription("Game options")).performClick(); rule.waitForIdle()
         rule.onNode(hasContentDescription("New hand")).performClick(); rule.waitForIdle()
-        click("END GAME")
-        rule.waitFor("KEEP HAND")
+        click("End game")
+        rule.waitFor("Keep hand")
     }
 
     /**
@@ -2011,11 +2088,11 @@ open class AppTest {
         launch()
         click("Decks"); click("Import")
         rule.onNode(hasSetTextAction() and hasText("Deck code or list", substring = true)).performTextInput(code); rule.waitForIdle()
-        click("IMPORT"); rule.waitFor("Imported deck")
+        confirm("Import"); rule.waitFor("Imported deck")
         rule.onNode(hasContentDescription("Deck options")).performClick(); rule.waitForIdle()
-        click("Sample hand"); rule.waitFor("KEEP HAND")
-        click("KEEP HAND"); rule.waitFor("PLAY ›")
-        click("PLAY ›"); rule.waitFor("NEXT TURN")
+        click("Sample hand"); rule.waitFor("Keep hand")
+        click("Keep hand"); rule.waitFor("Play ›")
+        click("Play ›"); rule.waitFor("Next turn")
         val hand = { rule.onAllNodes(hasContentDescription("In hand ", substring = true)) }
         val pool = { rule.onAllNodes(hasContentDescription("Rune ", substring = true) and !hasContentDescription("Rune deck", substring = true)) }
         val legend = { rule.onNode(hasContentDescription("Legend ", substring = true) and !hasContentDescription("zone", substring = true)) }
@@ -2068,14 +2145,14 @@ open class AppTest {
         dragTo(legend(), center("Your battlefield"))
         assertGlides("The legend dropped back", track(40, legend) { legend().performTouchInput { up() } })
         // DRAW: the card glides from the deck into the hand.
-        assertGlides("A drawn card", track(40, { hand().onLast() }) { rule.onNode(hasContentDescription("DRAW")).performClick() })
+        assertGlides("A drawn card", track(40, { hand().onLast() }) { rule.onNode(hasContentDescription("Draw")).performClick() })
         // Quick draws: the hand reflows under cards still gliding; none stalls and pushes off again.
         rule.mainClock.autoAdvance = false
         val xs = mutableListOf<Float>()
         val drawn = hand().fetchSemanticsNodes().size // the first card drawn: out of the deck while its slot moves on
         fun sample(n: Int) = repeat(n) { rule.mainClock.advanceTimeBy(16); xs += hand()[drawn].fetchSemanticsNode().boundsInRoot.center.x }
-        repeat(2) { rule.onNode(hasContentDescription("DRAW")).performClick(); sample(4) }
-        rule.onNode(hasContentDescription("DRAW")).performClick(); sample(40)
+        repeat(2) { rule.onNode(hasContentDescription("Draw")).performClick(); sample(4) }
+        rule.onNode(hasContentDescription("Draw")).performClick(); sample(40)
         rule.mainClock.autoAdvance = true; rule.waitForIdle()
         assertTrue("The hand moves as cards come in: $xs", abs(xs.last() - xs.first()) > 20f)
         // After the last draw its slot stays where it is (each draw before it moved the slot).
@@ -2090,11 +2167,11 @@ open class AppTest {
         // NEXT TURN: a channeled rune glides out of the rune deck, the legend and a ready card stay where they are.
         legend().performClick(); rule.waitForIdle()
         assertTrue(desc(legend()).endsWith(", exhausted"))
-        assertStill("The legend readying", track(40, legend) { rule.onNode(hasContentDescription("NEXT TURN")).performClick() })
+        assertStill("The legend readying", track(40, legend) { rule.onNode(hasContentDescription("Next turn")).performClick() })
         rule.mainClock.advanceTimeBy(2000); rule.waitForIdle()
-        assertGlides("A channeled rune", track(40, { pool().onLast() }) { rule.onNode(hasContentDescription("NEXT TURN")).performClick() })
+        assertGlides("A channeled rune", track(40, { pool().onLast() }) { rule.onNode(hasContentDescription("Next turn")).performClick() })
         rule.mainClock.advanceTimeBy(2000); rule.waitForIdle()
-        assertStill("A card on the board", track(40, dropped) { rule.onNode(hasContentDescription("NEXT TURN")).performClick() })
+        assertStill("A card on the board", track(40, dropped) { rule.onNode(hasContentDescription("Next turn")).performClick() })
         rule.mainClock.advanceTimeBy(2000); rule.waitForIdle()
         // A tapped hand card rises above the fan.
         val names = hand().fetchSemanticsNodes().map { it.config[SemanticsProperties.ContentDescription].first() }
@@ -2131,11 +2208,11 @@ open class AppTest {
         launch()
         click("Decks"); click("Import")
         rule.onNode(hasSetTextAction() and hasText("Deck code or list", substring = true)).performTextInput(code); rule.waitForIdle()
-        click("IMPORT"); rule.waitFor("Imported deck")
+        confirm("Import"); rule.waitFor("Imported deck")
         rule.onNode(hasContentDescription("Deck options")).performClick(); rule.waitForIdle()
-        click("Sample hand"); rule.waitFor("KEEP HAND")
-        click("KEEP HAND"); rule.waitFor("PLAY ›")
-        click("PLAY ›"); rule.waitFor("NEXT TURN")
+        click("Sample hand"); rule.waitFor("Keep hand")
+        click("Keep hand"); rule.waitFor("Play ›")
+        click("Play ›"); rule.waitFor("Next turn")
         fun node(d: String) = rule.onNode(hasContentDescription(d))
         fun some(d: String) = rule.onAllNodes(hasContentDescription(d, substring = true))
         fun names(d: String) = some(d).fetchSemanticsNodes().map { it.config[SemanticsProperties.ContentDescription].first().removePrefix(d) }
@@ -2167,7 +2244,7 @@ open class AppTest {
 
         // Everything is on screen, and nothing overlaps.
         assertEquals(kept, names("In hand "))
-        val places = listOf("Your battlefield", "Their battlefield", "Base", "Legend zone", "Champion zone", "Rune deck 10", "Deck 35", "Trash 0", "DRAW", "NEXT TURN", "Back", "Undo", "Game options", "More points", "Fewer points")
+        val places = listOf("Your battlefield", "Their battlefield", "Base", "Legend zone", "Champion zone", "Rune deck 10", "Deck 35", "Trash 0", "Draw", "Next turn", "Back", "Undo", "Game options", "More points", "Fewer points")
             .associateWith { node(it).fetchSemanticsNode().boundsInRoot }
         for ((n, b) in places) assertTrue("$n is on screen: $b in $root", b.left >= root.left && b.top >= root.top && b.right <= root.right && b.bottom <= root.bottom)
         val list = places.entries.toList()
@@ -2182,7 +2259,7 @@ open class AppTest {
         assertEquals(kept.size - 1, names("In hand ").size)
         drag(rule.onNode(hasContentDescription("Champion ", substring = true) and !hasContentDescription("Champion zone")), "Base")
         node("Champion zone").assertDoesNotExist()
-        repeat(3) { node("NEXT TURN").performClick(); rule.waitForIdle(); rule.mainClock.advanceTimeBy(2000); rule.waitForIdle() }
+        repeat(3) { node("Next turn").performClick(); rule.waitForIdle(); rule.mainClock.advanceTimeBy(2000); rule.waitForIdle() }
         drag(some("In hand ").onFirst(), "Trash 0")
         hold(some("Base ").onFirst()); node("Exile").performClick(); rule.waitForIdle()
         drag(some("In hand ").onFirst(), "Base")
@@ -2199,7 +2276,7 @@ open class AppTest {
         node("New hand").performClick(); rule.waitForIdle()
         screenShot("68j_sideways_end")
         // And back upright, the game goes on.
-        click("KEEP PLAYING")
+        click("Keep playing")
         RuntimeEnvironment.setQualifiers("+port"); scenario!!.recreate(); rule.waitForIdle()
         rule.onNode(hasText("Turn 4")).assertExists()
         settleImages(); shot("68k_upright_again")
@@ -2214,12 +2291,12 @@ open class AppTest {
         fun orientation(): Int { var o = 0; scenario!!.onActivity { o = it.requestedOrientation }; return o }
         launch()
         turn(true)
-        click("START"); rule.waitFor("WHO GOES FIRST?")
+        click("Start"); rule.waitFor("Who goes first?")
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, orientation())
         turn(false) // what Android does then
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, orientation())
-        click("YOU")
-        press("You", "HOLD", 2)
+        click("You")
+        press("You", "Hold", 2)
         rule.onNode(hasContentDescription("Match options")).performClick(); rule.waitForIdle()
         click("Settings")
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, orientation())
@@ -2227,7 +2304,7 @@ open class AppTest {
         rule.onNode(hasContentDescription("You score 2")).assertExists()
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, orientation())
         rule.onNode(hasContentDescription("Match options")).performClick(); rule.waitForIdle()
-        click("Abandon match"); click("DISCARD"); rule.waitFor("Log a past match")
+        click("Abandon match"); click("Discard"); rule.waitFor("Log a past match")
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, orientation())
     }
 
@@ -2254,7 +2331,7 @@ open class AppTest {
         tabs.forEach { assertTrue("$it in $root", it.left < root.width * 0.12f && it.top >= 0 && it.bottom <= root.bottom) }
         for (i in 1 until tabs.size) assertTrue(tabs[i].top >= tabs[i - 1].bottom - 1f)
         pickLegend("Your legend", "Ahri")
-        rule.onNode(hasText("START")).assertIsDisplayed(); rule.onNode(hasText("Log a past match")).assertIsDisplayed()
+        rule.onNode(hasText("Start")).assertIsDisplayed(); rule.onNode(hasText("Log a past match")).assertIsDisplayed()
         page("play")
         rule.onNode(hasContentDescription("Their legend")).performClick(); rule.waitForIdle()
         page("legends")
@@ -2263,13 +2340,13 @@ open class AppTest {
         click("Log a past match"); click("Won"); page("log"); back()
 
         seedHistory(); rule.waitForIdle()
-        click("Matches"); rule.onAllNodes(hasText("vs Jinx")).onFirst().assertIsDisplayed(); page("matches")
+        click("Matches"); rule.onAllNodes(hasContentDescription("vs Jinx")).onFirst().assertIsDisplayed(); page("matches")
         click("Legends"); page("stats")
         rule.onNode(hasText("Ahri") and hasClickAction()).performClick(); rule.waitForIdle(); page("legend"); back()
         click("Fields"); page("fields")
         click("History")
-        rule.onAllNodes(hasText("vs Jinx")).onFirst().performClick(); rule.waitForIdle()
-        rule.onNode(hasText("REMATCH")).assertIsDisplayed()
+        rule.onAllNodes(hasContentDescription("vs Jinx")).onFirst().performClick(); rule.waitForIdle()
+        rule.onNode(hasText("Rematch")).assertIsDisplayed()
         page("match"); back()
 
         click("Cards"); page("cards")
@@ -2288,7 +2365,7 @@ open class AppTest {
         type("Deck code or list", code)
         turn(false); turn(true) // what was pasted is still there
         page("import")
-        click("IMPORT"); rule.waitFor("Imported deck")
+        confirm("Import"); rule.waitFor("Imported deck")
         page("deck")
         rule.onNode(hasContentDescription("Add cards")).assertIsDisplayed()
         rule.onNode(hasContentDescription("List view")).performClick(); rule.waitForIdle(); page("deck_list")
@@ -2325,19 +2402,19 @@ open class AppTest {
         screenShot("${name}_%02d_sideways_deck_menu".format(n++))
         click("Card arts"); page("arts"); back()
         rule.onNode(hasContentDescription("Deck options")).performClick(); rule.waitForIdle()
-        click("Sample hand"); rule.waitFor("KEEP HAND")
+        click("Sample hand"); rule.waitFor("Keep hand")
         rule.onAllNodes(hasContentDescription("Hand ", substring = true)).onFirst().performClick(); rule.waitForIdle()
         page("hand")
         val hand = rule.onAllNodes(hasContentDescription("Hand ", substring = true)).fetchSemanticsNodes().map { it.boundsInRoot }
         assertEquals(4, hand.size)
-        val button = rule.onNode(hasContentDescription("MULLIGAN 1")).fetchSemanticsNode().boundsInRoot
+        val button = rule.onNode(hasContentDescription("Mulligan 1")).fetchSemanticsNode().boundsInRoot
         hand.forEach { assertTrue("$it above $button", it.top >= 0 && it.bottom <= button.top) }
         back(); back()
         page("decks")
         click("+ New deck"); page("new_deck"); back()
         click("Settings"); page("settings")
         turn(false)
-        rule.onNode(hasText("Theme".uppercase())).assertExists()
+        rule.onNode(hasText("Theme")).assertExists()
     }
 
     @Test
@@ -2346,7 +2423,7 @@ open class AppTest {
         launch()
         click("Decks"); click("Import")
         rule.onNode(hasSetTextAction() and hasText("Deck code or list", substring = true)).performTextInput(code); rule.waitForIdle()
-        click("IMPORT"); rule.waitFor("Imported deck")
+        confirm("Import"); rule.waitFor("Imported deck")
         addCards(); rule.waitFor("Search cards")
         rule.onNode(hasContentDescription("Main 40 of 40")).assertExists()
         settleImages(); shot("49_tray_full_grid")
@@ -2374,14 +2451,14 @@ open class AppTest {
         doneAdding()
         rule.onNode(hasContentDescription("Stacked, on")).assertExists()
         val y = { t: String -> rule.onNode(hasText(t), useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y }
-        listOf("BATTLEFIELDS", "RUNES", "SIDEBOARD").map(y).let { assertTrue("$it", it[0] < it[1] && it[1] < it[2]) }
-        rule.onNode(hasText("RUNES")).performScrollTo(); rule.waitForIdle()
-        val before = y("RUNES")
+        listOf("Battlefields", "Runes", "Sideboard").map(y).let { assertTrue("$it", it[0] < it[1] && it[1] < it[2]) }
+        rule.onNode(hasText("Runes")).performScrollTo(); rule.waitForIdle()
+        val before = y("Runes")
         val cards = rule.onAllNodes(hasContentDescription("Deck card", substring = true))
         val i = cards.fetchSemanticsNodes().indexOfFirst { it.boundsInRoot.top > 200f && it.boundsInRoot.bottom < before }
         cards[i].performClick(); rule.waitForIdle()
         rule.onAllNodes(hasContentDescription("Back")).onFirst().performClick(); rule.waitForIdle()
-        assertEquals(before, y("RUNES"), 1f)
+        assertEquals(before, y("Runes"), 1f)
         settleImages(); shot("49e_deck_page_order")
     }
 
@@ -2393,13 +2470,13 @@ open class AppTest {
         click("Decks")
         click("Import")
         rule.onNode(hasSetTextAction() and hasText("Deck code or list", substring = true)).performTextInput(code); rule.waitForIdle()
-        click("IMPORT")
+        confirm("Import")
         rule.waitFor("Imported deck")
         rule.onNode(hasContentDescription("Main 40 of 40")).assertExists()
         rule.onNode(hasContentDescription("Side 8 of 10")).assertExists()
         deckView("List view")
         // The sideboard sits under the main deck; ⇄ moves cards between boards.
-        rule.onNode(hasText("SIDEBOARD")).performScrollTo(); rule.waitForIdle()
+        rule.onNode(hasText("Sideboard")).performScrollTo(); rule.waitForIdle()
         settleImages()
         shot("45_deck_sideboard")
         // Tap a row to open its controls, then ⇄ Move.
@@ -2412,7 +2489,7 @@ open class AppTest {
         rule.onNode(hasContentDescription("Move one to maybe")).performClick(); rule.waitForIdle()
         rule.onNode(hasContentDescription("Thermo Beam maybe 1")).assertExists()
         rule.onNode(hasContentDescription("Side 7 of 10")).assertExists()
-        rule.onNode(hasText("MAYBEBOARD")).performScrollTo(); rule.waitForIdle()
+        rule.onNode(hasText("Maybeboard")).performScrollTo(); rule.waitForIdle()
         shot("47_deck_maybe")
         // The maybeboard follows the view like every other section.
         rule.onNode(hasContentDescription("Grid view", substring = true)).performScrollTo().performClick(); rule.waitForIdle()
@@ -2446,10 +2523,10 @@ open class AppTest {
         rule.onNode(hasContentDescription("Your deck")).performClick(); rule.waitForIdle()
         rule.onNode(hasContentDescription("Pick deck Imported deck")).performClick(); rule.waitForIdle()
         pickLegend("Their legend", "Mordekaiser")
-        click("START")
-        rule.waitFor("WHO GOES FIRST?")
-        click("YOU")
-        press("You", "CONQUER", 8)
+        click("Start")
+        rule.waitFor("Who goes first?")
+        click("You")
+        press("You", "Conquer", 8)
         rule.onAllNodes(hasContentDescription("Sideboard")).assertCountEquals(0)
     }
 
@@ -2543,8 +2620,8 @@ open class AppTest {
         hold(cards[0]); hold(null); hold(cards[0]); hold(cards[1]); hold(cards[2])
         rule.onNode(hasContentDescription("2 of Flame Chompers")).assertExists()
         rule.onNode(hasContentDescription("1 of ${Cards.bySlug(cards[1])!!.name}")).assertExists()
-        rule.waitFor("ADD 4 CARDS")
-        rule.onNode(hasText("BETA")).assertIsDisplayed()
+        rule.waitFor("Add 4 cards")
+        rule.onNode(hasText("Beta")).assertIsDisplayed()
         shot("81_scanner")
         // Another printing of the same card, picked from its row.
         val ahri = Cards.bySlug(cards[1])!!
@@ -2559,7 +2636,7 @@ open class AppTest {
         rule.waitFor("Add 5 cards?")
         screenShot("83_scanner_leave")
         click("Cancel")
-        click("ADD 5 CARDS")
+        click("Add 5 cards")
         rule.waitUntilAtLeastOneExists(hasContentDescription("3 owned"), timeoutMillis = 10_000)
         rule.waitFor("5 copies", substring = true)
         shot("84_collection")
@@ -2573,7 +2650,7 @@ open class AppTest {
         // What's missing: everything else.
         rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasContentDescription("Show missing"))
         rule.onNode(hasContentDescription("Show missing")).performClick(); rule.waitForIdle()
-        rule.waitFor("${Cards.all.size - 3} CARDS")
+        rule.waitFor("${Cards.all.size - 3} cards")
         shot("86_collection_missing")
         // Kept over a restart.
         scenario!!.close(); launch(); click("Cards"); click("Collection")

@@ -1,6 +1,7 @@
 package io.github.mustypit.rifttracker.ui
 
 import androidx.compose.foundation.layout.ColumnScope
+import io.github.mustypit.rifttracker.game.Outcome
 import androidx.compose.material3.TextButton
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -89,7 +90,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: (() -> Unit)? = null) {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         HeaderBlock(onBack = onBack) {
-            Text("Settings", color = Color.White, fontWeight = FontWeight.Black, fontSize = 30.sp)
+            Text("Settings", color = C.OnHeader, fontWeight = FontWeight.Bold, fontSize = 30.sp)
         }
         val look: @Composable ColumnScope.() -> Unit = {
             SectionLabel("Theme")
@@ -101,14 +102,14 @@ fun SettingsScreen(vm: MainViewModel, onBack: (() -> Unit)? = null) {
         }
         val rest: @Composable ColumnScope.() -> Unit = {
             SectionLabel("Score background")
-            Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Card).padding(16.dp)) {
+            Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().block(14.dp).padding(16.dp)) {
                 // Live preview, drawn exactly like a half of the scoring screen.
                 Box(Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(14.dp)).background(C.Stage), contentAlignment = Alignment.Center) {
                     if (previewArt != null) {
                         Image(previewArt, null, contentScale = ContentScale.Crop, alignment = BiasAlignment(0f, -0.4f), modifier = Modifier.matchParentSize())
                     }
                     Box(Modifier.matchParentSize().legendVeil(darkness))
-                    Text("5", style = TextStyle(fontSize = 110.sp, fontWeight = FontWeight.Black, color = Color.White, shadow = Shadow(Color.Black.copy(alpha = 0.5f), blurRadius = 28f)))
+                    Text("5", style = TextStyle(fontSize = 110.sp, fontWeight = FontWeight.Bold, color = Color.White, shadow = Shadow(Color.Black.copy(alpha = 0.5f), blurRadius = 28f)))
                 }
                 Slider(
                     value = darkness,
@@ -153,7 +154,7 @@ private fun CardsRow() {
         }
     }
     Row(
-        Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Card).padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+        Modifier.padding(horizontal = 16.dp).fillMaxWidth().block(14.dp).padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = C.Ink, modifier = Modifier.weight(1f).semantics { contentDescription = "Cards $label" })
@@ -186,7 +187,7 @@ private fun BackupRow(vm: MainViewModel) {
         else -> counted(history.size, decks.size, collection.copies)
     }
     Row(
-        Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Card).padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+        Modifier.padding(horizontal = 16.dp).fillMaxWidth().block(14.dp).padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = C.Ink, modifier = Modifier.weight(1f).semantics { contentDescription = "Backup $label" })
@@ -200,7 +201,7 @@ private fun BackupRow(vm: MainViewModel) {
     }
     (state as? BackupState.Ready)?.let { ready ->
         Prompt("Restore this backup?", onCancel = vm::cancelRestore, detail = "Adds " + ready.plan.let { counted(it.matches.size, it.decks.size, it.copies) }) {
-            BigButton("RESTORE", C.Solid, C.OnSolid, onClick = vm::restoreBackup)
+            BigButton("Restore", C.Solid, C.OnSolid, onClick = vm::restoreBackup)
         }
     }
 }
@@ -240,36 +241,32 @@ private fun AccentPicker(accent: Color, onPick: (Color) -> Unit, modifier: Modif
                     .clickable { custom = true; if (isPreset) onPick(Accents.fromHue(Accents.hueOf(accent))) }
                     .semantics { contentDescription = "Custom accent" + if (custom) " on" else "" },
                 contentAlignment = Alignment.Center,
-            ) { if (!custom) Text("+", color = C.Muted, fontWeight = FontWeight.Black, fontSize = 18.sp) }
+            ) { if (!custom) Text("+", color = C.Muted, fontWeight = FontWeight.Bold, fontSize = 18.sp) }
         }
         if (custom) HueSlider(accent, onPick)
     }
 }
 
-/** A real match row, two filter tokens and the tab bar, in [accent]. */
+/** A match row and two filter tokens in [accent]. */
 @Composable
 private fun AccentSample(accent: Color) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.Card)) {
+    Column(Modifier.fillMaxWidth().block(14.dp)) {
         Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.size(30.dp, 40.dp).clip(RoundedCornerShape(8.dp)).background(C.Green), contentAlignment = Alignment.Center) {
-                Text("W", color = C.GreenInk, fontWeight = FontWeight.Black)
-            }
-            LegendAvatar("Ahri", 40.dp)
+            LegendAvatar("Irelia", 48.dp)
             Column(Modifier.weight(1f)) {
-                Text("vs Irelia", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, color = C.Ink)
+                Text("Irelia", fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = C.Ink)
                 Text("Ahri · Best of 3", color = C.Muted, fontSize = 12.sp)
             }
-            Text("2–0", fontWeight = FontWeight.Black, fontSize = 18.sp, color = C.Ink)
+            Text("2–0", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = C.Ink)
+            Box(Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)).background(C.outcomeBadge(Outcome.WIN)), contentAlignment = Alignment.Center) {
+                Text("W", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            }
         }
         Row(Modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("Might ≥ 4", "Shield").forEach {
-                Text(it, color = Accents.inkOn(accent), fontWeight = FontWeight.ExtraBold, fontSize = 12.sp,
+                Text(it, color = Accents.inkOn(accent), fontWeight = FontWeight.SemiBold, fontSize = 12.sp,
                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(accent).padding(horizontal = 9.dp, vertical = 5.dp))
             }
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(C.Line))
-        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            repeat(4) { i -> Box(Modifier.size(if (i == 0) 48.dp else 22.dp, if (i == 0) 22.dp else 8.dp).clip(RoundedCornerShape(11.dp)).background(if (i == 0) accent else C.Line)) }
         }
     }
 }

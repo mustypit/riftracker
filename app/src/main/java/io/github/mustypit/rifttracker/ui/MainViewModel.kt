@@ -140,6 +140,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun selectTab(t: Tab) { _tab.value = t; _stack.value = emptyList() }
     fun push(s: Screen) { _stack.value = _stack.value + s }
+
+    /** The picture the open card page came from ([CardFlight]): it grows out of that one and shrinks back into it. */
+    private val _cardFlight = MutableStateFlow<CardFlight?>(null)
+    val cardFlight: StateFlow<CardFlight?> = _cardFlight.asStateFlow()
+
+    /** Opens a card's page; [from] is the picture tapped (null: the page slides in like any other). */
+    fun openCard(slug: String, from: CardFlight? = null) {
+        _cardFlight.value = from
+        push(Screen.CardDetail(slug))
+    }
     fun back(): Boolean {
         if (_stack.value.isNotEmpty()) { _stack.value = _stack.value.dropLast(1); return true }
         if (_tab.value != Tab.Play) { _tab.value = Tab.Play; return true }
@@ -238,7 +248,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The last point taken off a side track, until something else happens (for undo). */
     private val _lastRemoved = MutableStateFlow<Pair<Side, GameRules.Removed>?>(null)
-    val lastRemoved: StateFlow<Pair<Side, GameRules.Removed>?> = _lastRemoved.asStateFlow()
 
     /** Tapping a point on the side track: removes [side]'s [n]-th point (0 = oldest). */
     fun removePointAt(side: Side, n: Int) {
@@ -268,33 +277,37 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Ends the running match early. [save] keeps it in history with the games played so far (the rest
-     * marked "not played", no winner) and goes back to Play like a finished match; otherwise it's deleted.
+     * marked "not played", no winner) and shows it in Matches like a finished match; otherwise it's deleted.
      */
     fun abandonMatch(save: Boolean = false) = viewModelScope.launch {
         saving.withLock {
             val m = _active.value
-            if (m != null && save) store.save(MatchRules.abandon(m, now))
+            if (m != null && save) _justSaved.value = store.save(MatchRules.abandon(m, now)).id
             else m?.takeIf { it.id != 0L }?.let { store.delete(it.id) }
             _active.value = null
             _roll.value = null
             clearPending()
         }
-        if (save) selectTab(Tab.Play)
+        if (save) selectTab(Tab.Matches)
     }
 
     /**
-     * Saves the decided match to history and goes back to the New match screen (still filled in with
-     * the same players, so a rematch is one tap). The match can be reviewed later from Matches.
+     * Saves the decided match and shows it arriving in Matches. Play stays filled in with the same players for a rematch.
      */
     fun finishMatch() = viewModelScope.launch {
         saving.withLock {
             val m = _active.value ?: return@withLock
-            store.save(m.copy(endedAt = now))
+            _justSaved.value = store.save(m.copy(endedAt = now)).id
             _active.value = null
             clearPending()
         }
-        selectTab(Tab.Play)
+        selectTab(Tab.Matches)
     }
+
+    /** The match just saved at the table: Matches lets it in a moment after opening, so it's seen arriving. */
+    private val _justSaved = MutableStateFlow<Long?>(null)
+    val justSaved: StateFlow<Long?> = _justSaved.asStateFlow()
+    fun showedSaved() { _justSaved.value = null }
 
     fun rematch(m: Match) {
         selectTab(Tab.Play)
