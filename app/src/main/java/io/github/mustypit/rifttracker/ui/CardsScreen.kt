@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -777,8 +778,8 @@ fun CardDetailScreen(vm: MainViewModel, slug: String, flight: FlightPage? = null
                 CardImage(card, showBanned = false, printing = shown, modifier = Modifier.flying(flight).shadow(16.dp, RoundedCornerShape(12.dp)), corner = 12.dp)
             }
         }
-        Column(Modifier.weight(1f).fillMaxHeight().aroundFlight(flight).verticalScroll(rememberScrollState())) { details() }
-    } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Column(Modifier.weight(1f).fillMaxHeight().aroundFlight(flight).verticalScroll(rememberScrollState()).navigationBarsPadding()) { details() }
+    } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
         Box(Modifier.zIndex(1f).fillMaxWidth().statusBarsPadding().padding(bottom = 20.dp)) {
             IconButton(onClick = { vm.back() }, modifier = Modifier.aroundFlight(flight).padding(start = 8.dp, top = 4.dp)) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = C.Ink)

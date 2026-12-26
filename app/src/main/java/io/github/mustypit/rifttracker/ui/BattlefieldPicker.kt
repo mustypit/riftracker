@@ -123,6 +123,7 @@ fun BattlefieldPicker(title: String, recentNames: List<String?>, selected: Strin
                 items(list, key = { it.id }) { b -> BattlefieldTile(b, b.name == selected) { onPick(b.name) } }
             }
             if (groups.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Text("No battlefield called “$query”.", color = C.Muted) }
+            item(span = { GridItemSpan(maxLineSpan) }) { NavRoom() }
         }
     }
 }

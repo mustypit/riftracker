@@ -274,11 +274,12 @@ fun MatchDetailScreen(vm: MainViewModel, id: Long) {
             Spacer(Modifier.weight(1f))
             rematch()
         }
-        LazyColumn(Modifier.weight(1f).fillMaxHeight(), contentPadding = PaddingValues(bottom = 24.dp), content = games)
+        LazyColumn(Modifier.weight(1f).fillMaxHeight(), contentPadding = PaddingValues(bottom = 24.dp)) { games(); item { NavRoom() } }
     } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item { HeaderBlock(onBack = { vm.back() }, content = head) }
         games()
         item { Box(Modifier.padding(16.dp)) { rematch() } }
+        item { NavRoom() }
     }
     editing?.let { (i, side) ->
         BattlefieldPicker(
@@ -507,10 +508,11 @@ fun LegendDetailScreen(vm: MainViewModel, legend: String) {
     }
     if (isSideways()) Row(Modifier.fillMaxSize()) {
         HeaderBlock(onBack = { vm.back() }, modifier = Modifier.width(SIDE_PANE).fillMaxHeight(), pane = true, content = head)
-        LazyColumn(Modifier.weight(1f).fillMaxHeight(), contentPadding = PaddingValues(bottom = 24.dp), content = body)
+        LazyColumn(Modifier.weight(1f).fillMaxHeight(), contentPadding = PaddingValues(bottom = 24.dp)) { body(); item { NavRoom() } }
     } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item { HeaderBlock(onBack = { vm.back() }, content = head) }
         body()
+        item { NavRoom() }
     }
 }
 

@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import io.github.mustypit.rifttracker.game.Legends
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.text.style.TextAlign
@@ -88,7 +89,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: (() -> Unit)? = null) {
             .mapNotNull { n -> Legends.byName(n)?.let { LegendArt.get(context, it.id) } }.firstOrNull()
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
         HeaderBlock(onBack = onBack) {
             Text("Settings", color = C.OnHeader, fontWeight = FontWeight.Bold, fontSize = 30.sp)
         }

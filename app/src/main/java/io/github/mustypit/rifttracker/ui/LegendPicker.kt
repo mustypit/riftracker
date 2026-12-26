@@ -203,6 +203,7 @@ fun LegendPicker(title: String, recentNames: List<String>, selected: String, onP
             if (groups.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) { Text("No legend called “$query”.", color = C.Muted) }
             }
+            item(span = { GridItemSpan(maxLineSpan) }) { NavRoom() }
         }
     }
 }

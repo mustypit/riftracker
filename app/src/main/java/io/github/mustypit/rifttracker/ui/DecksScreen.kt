@@ -314,6 +314,7 @@ fun NewDeckScreen(vm: MainViewModel) {
                 }
             }
         }
+        item(span = { GridItemSpan(maxLineSpan) }) { NavRoom() }
     }
 }
 }
@@ -409,8 +410,8 @@ fun DeckScreen(vm: MainViewModel, id: Long) {
                 DeckTabs(tab, matchCount = matches.size) { tab = it }
                 if (tab == DeckTab.Deck) Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) { toolbar() }
             }
-            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(scroll).padding(bottom = 96.dp)) { page() }
-        } else Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = 96.dp)) {
+            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(scroll).navigationBarsPadding().padding(bottom = 96.dp)) { page() }
+        } else Column(Modifier.fillMaxSize().verticalScroll(scroll).navigationBarsPadding().padding(bottom = 96.dp)) {
             header(Modifier.height(216.dp))
             DeckTabs(tab, matchCount = matches.size) { tab = it }
             page()
@@ -418,7 +419,7 @@ fun DeckScreen(vm: MainViewModel, id: Long) {
         // Add cards: a round button in the corner.
         val source = remember { MutableInteractionSource() }
         Box(
-            Modifier.align(Alignment.BottomEnd).padding(20.dp).size(58.dp).squishWhenPressed(source).shadow(8.dp, CircleShape).clip(CircleShape).background(C.Solid)
+            Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(20.dp).size(58.dp).squishWhenPressed(source).shadow(8.dp, CircleShape).clip(CircleShape).background(C.Solid)
                 .clickable(interactionSource = source, indication = ripple()) { vm.push(Screen.DeckAddCards(id)) }
                 .semantics { contentDescription = "Add cards" },
             contentAlignment = Alignment.Center,
@@ -1114,7 +1115,7 @@ fun DeckArtsScreen(vm: MainViewModel, id: Long) {
         (listOf(deck.legend) + deck.main.keys + deck.side.keys + deck.maybe.keys).distinct()
             .mapNotNull(Cards::bySlug).filter { it.printings.size > 1 }
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
         HeaderBlock(onBack = { vm.back() }) {
             Text("Card arts", color = C.OnHeader, fontWeight = FontWeight.Bold, fontSize = 30.sp)
             Text(deck.name, color = C.Muted, fontWeight = FontWeight.Medium, fontSize = 14.sp)

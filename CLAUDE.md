@@ -480,6 +480,8 @@ none: setup forms and the legend picker are screens/overlays, not dialogs. Dialo
 - **System bars** (`MainActivity`): the clock and the navigation bar follow the app's theme; a screen with art or a dark stage under the
   clock asks for white icons with `StatusIcons.Wish` (deck page, sample hand, goldfish). The tab bar's height is consumed as an inset, so `imePadding()` on a tab's
   screen leaves the right room for the keyboard.
+- Every screen that opens over the tabs leaves room for Android's three navigation buttons: `navigationBarsPadding()` inside a scrolling
+  page, `NavRoom()` last in a lazy list. (Dec 2026, found on the emulator: the deck's + sat half under them.) Robolectric has no such bar.
 - The counter and goldfishing are full screen (`ui/FullScreen.kt`): system bars hidden (swipe to show), art edge to edge. They're
   hidden again whenever the window gets the focus: Android 9 forgot it when the phone was turned (found on the emulator).
 - Play tab icon: solid crossed swords with points, guards, grips and pommels (`RiftIcons.CrossedSwords`,

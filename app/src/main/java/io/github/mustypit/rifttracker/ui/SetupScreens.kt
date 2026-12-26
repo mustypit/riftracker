@@ -46,6 +46,7 @@ import io.github.mustypit.rifttracker.game.MatchRules
 import io.github.mustypit.rifttracker.game.Outcome
 import io.github.mustypit.rifttracker.game.Side
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
@@ -97,7 +98,7 @@ private fun DeckPicker(vm: MainViewModel, onDeck: (Deck) -> Unit, onJustLegend: 
     val recentIds = history.sortedByDescending { it.startedAt }.mapNotNull { it.deck?.id }.distinct().filter { id -> decks.any { it.id == id } }.take(3)
     val recent = recentIds.mapNotNull { id -> decks.firstOrNull { it.id == id } }
     val rest = decks.filter { it.id !in recentIds }
-    Column(Modifier.fillMaxSize().background(C.Paper).verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().background(C.Paper).verticalScroll(rememberScrollState()).navigationBarsPadding()) {
         HeaderBlock(onBack = onClose) { Text("Your deck", color = C.OnHeader, fontWeight = FontWeight.Bold, fontSize = 26.sp) }
         @Composable fun row(d: Deck) {
             val ms = remember(history, d.id) { Stats.deckMatches(history, d.id) }
@@ -210,7 +211,7 @@ fun LogMatchScreen(vm: MainViewModel) {
     var pick by rememberSaveable { mutableStateOf<Pick?>(null) }
 
     Box(Modifier.fillMaxSize()) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding()) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().imePadding()) {
         HeaderBlock(onBack = { vm.back() }) {
             Text("Log a match", color = C.OnHeader, fontWeight = FontWeight.Bold, fontSize = 30.sp)
         }

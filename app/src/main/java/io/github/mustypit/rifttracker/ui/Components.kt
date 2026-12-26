@@ -8,6 +8,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.animation.core.tween
@@ -51,6 +52,7 @@ import io.github.mustypit.rifttracker.game.MatchRules
 import io.github.mustypit.rifttracker.game.Outcome
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -190,3 +192,7 @@ fun BigButton(text: String, color: Color, ink: Color, modifier: Modifier = Modif
         contentAlignment = Alignment.Center,
     ) { Text(text, color = ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, textAlign = TextAlign.Center) }
 }
+
+/** Last in a list: room for the phone's navigation buttons, where the tab bar hasn't already taken it. */
+@Composable
+fun NavRoom() = Spacer(Modifier.navigationBarsPadding())
